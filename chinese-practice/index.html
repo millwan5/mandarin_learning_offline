@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>说吧 Mandarin Practice</title>
+  <meta name="description" content="Offline Mandarin speaking practice: flashcards, quizzes and spaced repetition.">
+  <meta name="theme-color" content="#b3261e">
+  <meta name="color-scheme" content="light dark">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="说吧">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-zh" lang="zh-CN">说吧</span> Mandarin</div>
+    <div class="stats" aria-live="polite">
+      <span class="pill" id="streakPill" title="Streak: days in a row you hit your goal">🔥 <b id="streakCount">0</b></span>
+      <span class="pill" id="goalPill" title="Minutes practiced today / daily goal"><b id="goalMinutes">0</b>/<span id="goalTarget">15</span> min</span>
+    </div>
+  </header>
+  <div class="goalbar" aria-hidden="true"><div id="goalFill"></div></div>
+
+  <nav class="filters" id="filters" aria-label="Category filter"></nav>
+
+  <main>
+    <!-- Flashcards -->
+    <section id="view-cards" class="view active" aria-label="Flashcards">
+      <div class="queue-info" id="queueInfo"></div>
+      <div class="card" id="card" role="button" tabindex="0" aria-label="Flashcard. Tap to reveal.">
+        <div class="card-label" id="cardLabel">Say it in Mandarin</div>
+        <div class="card-english" id="cardEnglish"></div>
+        <div class="card-back" id="cardBack" hidden>
+          <div class="hanzi" id="cardHanzi" lang="zh-CN"></div>
+          <div class="pinyin" id="cardPinyin" lang="zh-Latn-pinyin"></div>
+          <div class="trap" id="cardTrap" hidden></div>
+        </div>
+        <div class="card-hint" id="cardHint">Say it out loud, then tap to check</div>
+      </div>
+      <div class="row" id="cardActions" hidden>
+        <button class="btn btn-miss" id="btnMiss">Missed it</button>
+        <button class="btn btn-speak" id="btnSpeakCard" aria-label="Play audio">🔊</button>
+        <button class="btn btn-got" id="btnGot">Got it</button>
+      </div>
+      <div class="empty" id="cardsEmpty" hidden>
+        <p>Nothing due right now in this filter. 👏</p>
+        <button class="btn" id="btnStudyAhead">Practice anyway</button>
+      </div>
+    </section>
+
+    <!-- Quiz -->
+    <section id="view-quiz" class="view" aria-label="Quiz">
+      <div class="seg" role="tablist">
+        <button class="seg-btn active" data-quiz="blank" role="tab">Fill the blank</button>
+        <button class="seg-btn" data-quiz="order" role="tab">Word order</button>
+      </div>
+      <div class="quiz" id="quizBox"></div>
+    </section>
+
+    <!-- Struggled -->
+    <section id="view-struggled" class="view" aria-label="Struggled with">
+      <h2>Struggled with</h2>
+      <p class="muted">Phrases you've missed most. Copy them to paste into a chat with a tutor or AI.</p>
+      <div class="row">
+        <button class="btn" id="btnCopy">Copy as text</button>
+        <button class="btn" id="btnDrillStruggled">Drill these</button>
+      </div>
+      <ol class="list" id="struggledList"></ol>
+    </section>
+
+    <!-- More -->
+    <section id="view-more" class="view" aria-label="Settings and data">
+      <h2>Daily goal</h2>
+      <div class="seg" id="goalSeg">
+        <button class="seg-btn" data-goal="10">10 min</button>
+        <button class="seg-btn" data-goal="15">15 min</button>
+        <button class="seg-btn" data-goal="20">20 min</button>
+      </div>
+      <p class="muted" id="goalInfo"></p>
+
+      <h2>Add your own phrase</h2>
+      <form id="addForm" autocomplete="off">
+        <label>Chinese (simplified)<input name="hanzi" lang="zh-CN" required placeholder="我想喝茶。"></label>
+        <label>Pinyin with tone marks<input name="pinyin" required placeholder="Wǒ xiǎng hē chá."></label>
+        <div class="tones" id="toneKeys" aria-label="Insert tone mark"></div>
+        <label>English<input name="english" required placeholder="I'd like some tea."></label>
+        <label>Category
+          <select name="category" id="addCategory"></select>
+        </label>
+        <label>Cantonese trap (optional)<input name="cantoneseNote" placeholder="喝 hē, not 饮"></label>
+        <button class="btn btn-got wide" type="submit">Add phrase</button>
+      </form>
+      <ul class="list" id="customList"></ul>
+
+      <h2>Voice</h2>
+      <p class="muted" id="voiceInfo">Checking for a Chinese voice…</p>
+
+      <h2>Backup</h2>
+      <div class="row">
+        <button class="btn" id="btnExport">Export JSON</button>
+        <label class="btn file-btn">Import JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label>
+      </div>
+      <p class="muted">Progress lives only on this device. Export now and then.</p>
+      <button class="btn btn-danger wide" id="btnReset">Reset all progress</button>
+      <p class="muted small" id="storageInfo"></p>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Main">
+    <button class="tab active" data-view="cards"><span>🃏</span>Cards</button>
+    <button class="tab" data-view="quiz"><span>🧩</span>Quiz</button>
+    <button class="tab" data-view="struggled"><span>📌</span>Struggled</button>
+    <button class="tab" data-view="more"><span>⚙️</span>More</button>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <div class="update" id="updateBar" hidden>
+    New version ready. <button class="btn" id="btnUpdate">Update</button>
+  </div>
+
+  <script src="phrases.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
