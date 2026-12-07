@@ -5,69 +5,118 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>说吧 Mandarin Practice</title>
   <meta name="description" content="Offline Mandarin speaking practice: flashcards, quizzes and spaced repetition.">
-  <meta name="theme-color" content="#b3261e">
+  <meta name="theme-color" content="#fffdfa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#181614" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="说吧">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-zh" lang="zh-CN">说吧</span> Mandarin</div>
+    <div class="brand"><span id="brandMascot"></span><span class="brand-zh" lang="zh-CN">说吧</span></div>
     <div class="stats" aria-live="polite">
-      <span class="pill" id="streakPill" title="Streak: days in a row you hit your goal">🔥 <b id="streakCount">0</b></span>
-      <span class="pill" id="goalPill" title="Minutes practiced today / daily goal"><b id="goalMinutes">0</b>/<span id="goalTarget">15</span> min</span>
+      <div class="stat" id="streakStat" title="Days in a row you hit your goal">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M13 2c.5 3.5 5 5.5 5 11a6 6 0 0 1-12 0c0-2.2.9-3.8 2-5 .3 1.6 1 2.6 2 3C10.3 8.2 11 4.6 13 2z"/></svg>
+        <b id="streakCount">0</b>
+      </div>
+      <div class="stat" id="goalStat" title="Minutes practiced today / daily goal">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+          <circle cx="16" cy="16" r="12" class="ring-bg"/>
+          <circle cx="16" cy="16" r="12" class="ring-fg" id="goalRing"/>
+        </svg>
+        <span><b id="goalMinutes">0</b>/<span id="goalTarget">15</span> min</span>
+      </div>
     </div>
   </header>
-  <div class="goalbar" aria-hidden="true"><div id="goalFill"></div></div>
 
-  <nav class="filters" id="filters" aria-label="Category filter"></nav>
+  <div class="filterbar" id="filterBar">
+    <button class="filter-btn" id="filterBtn" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+      <span id="filterLabel"></span>
+      <span class="filter-count" id="filterCount"></span>
+    </button>
+  </div>
 
   <main>
     <!-- Flashcards -->
     <section id="view-cards" class="view active" aria-label="Flashcards">
-      <div class="queue-info" id="queueInfo"></div>
-      <div class="card" id="card" role="button" tabindex="0" aria-label="Flashcard. Tap to reveal.">
-        <div class="card-label" id="cardLabel">Say it in Mandarin</div>
-        <div class="card-english" id="cardEnglish"></div>
-        <div class="card-back" id="cardBack" hidden>
-          <div class="hanzi" id="cardHanzi" lang="zh-CN"></div>
-          <div class="pinyin" id="cardPinyin" lang="zh-Latn-pinyin"></div>
-          <div class="trap" id="cardTrap" hidden></div>
+      <div id="sessionArea">
+        <div class="session-bar">
+          <div class="progress" role="progressbar" aria-label="Session progress"><div id="sessionFill"></div></div>
+          <span class="session-count" id="sessionCount"></span>
         </div>
-        <div class="card-hint" id="cardHint">Say it out loud, then tap to check</div>
+        <div class="queue-info" id="queueInfo"></div>
+        <div class="card-stage">
+          <div class="card" id="card" role="button" tabindex="0" aria-label="Flashcard. Tap to reveal.">
+            <div class="card-label" id="cardLabel"></div>
+            <div class="card-english" id="cardEnglish"></div>
+            <div class="card-back" id="cardBack" hidden>
+              <div class="pinyin" id="cardPinyin"></div>
+              <div class="hanzi hz" id="cardHanzi" lang="zh-CN"></div>
+              <div class="note tip" id="cardTip" hidden></div>
+              <div class="note pattern" id="cardPattern" hidden></div>
+              <div class="words" id="cardWords" hidden></div>
+            </div>
+            <div class="card-hint" id="cardHint">Say it out loud, then tap to check</div>
+          </div>
+        </div>
+        <div class="row actions" id="cardActions" hidden>
+          <button class="btn btn-miss" id="btnMiss">Missed it</button>
+          <button class="btn btn-icon" id="btnSpeakCard" aria-label="Play audio"></button>
+          <button class="btn btn-primary" id="btnGot">Got it</button>
+        </div>
       </div>
-      <div class="row" id="cardActions" hidden>
-        <button class="btn btn-miss" id="btnMiss">Missed it</button>
-        <button class="btn btn-speak" id="btnSpeakCard" aria-label="Play audio">🔊</button>
-        <button class="btn btn-got" id="btnGot">Got it</button>
+      <div class="panel" id="sessionDone" hidden>
+        <div id="doneMascot"></div>
+        <h2>Session complete</h2>
+        <div class="tiles-3">
+          <div class="stat-tile gold"><span>Accuracy</span><b id="doneAcc">0%</b></div>
+          <div class="stat-tile blue"><span>Cards</span><b id="doneCards">0</b></div>
+          <div class="stat-tile green"><span>Today</span><b id="doneMin">0 min</b></div>
+        </div>
+        <button class="btn btn-primary wide" id="btnNextSession">Next session</button>
       </div>
-      <div class="empty" id="cardsEmpty" hidden>
-        <p>Nothing due right now in this filter. 👏</p>
-        <button class="btn" id="btnStudyAhead">Practice anyway</button>
+      <div class="panel" id="cardsEmpty" hidden>
+        <div id="emptyMascot"></div>
+        <h2>All caught up</h2>
+        <p class="muted">Nothing is due in this filter right now.</p>
+        <button class="btn btn-primary wide" id="btnStudyAhead">Practice anyway</button>
       </div>
     </section>
 
     <!-- Quiz -->
     <section id="view-quiz" class="view" aria-label="Quiz">
       <div class="seg" role="tablist">
-        <button class="seg-btn active" data-quiz="blank" role="tab">Fill the blank</button>
+        <button class="seg-btn active" data-quiz="blank" role="tab">Fill blank</button>
         <button class="seg-btn" data-quiz="order" role="tab">Word order</button>
+        <button class="seg-btn" data-quiz="match" role="tab">Match words</button>
       </div>
       <div class="quiz" id="quizBox"></div>
+    </section>
+
+    <!-- Library -->
+    <section id="view-library" class="view" aria-label="Library">
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input id="libSearch" type="search" placeholder="Search English or pinyin" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <p class="muted small" id="libInfo"></p>
+      <ul class="list" id="libList"></ul>
     </section>
 
     <!-- Struggled -->
     <section id="view-struggled" class="view" aria-label="Struggled with">
       <h2>Struggled with</h2>
-      <p class="muted">Phrases you've missed most. Copy them to paste into a chat with a tutor or AI.</p>
+      <p class="muted">The phrases you miss most. Copy them to paste into a chat with a tutor or AI.</p>
       <div class="row">
         <button class="btn" id="btnCopy">Copy as text</button>
-        <button class="btn" id="btnDrillStruggled">Drill these</button>
+        <button class="btn btn-primary" id="btnDrillStruggled">Drill these</button>
       </div>
       <ol class="list" id="struggledList"></ol>
     </section>
@@ -82,45 +131,77 @@
       </div>
       <p class="muted" id="goalInfo"></p>
 
+      <h2>Sound effects</h2>
+      <button class="switch" id="soundSwitch" role="switch" aria-checked="true"><span class="knob"></span><span class="switch-label">On</span></button>
+
+      <h2>Chinese characters</h2>
+      <button class="switch" id="hanziSwitch" role="switch" aria-checked="true"><span class="knob"></span><span class="switch-label">Shown small under the pinyin</span></button>
+
       <h2>Add your own phrase</h2>
       <form id="addForm" autocomplete="off">
         <label>Chinese (simplified)<input name="hanzi" lang="zh-CN" required placeholder="我想喝茶。"></label>
-        <label>Pinyin with tone marks<input name="pinyin" required placeholder="Wǒ xiǎng hē chá."></label>
-        <div class="tones" id="toneKeys" aria-label="Insert tone mark"></div>
+        <label>Pinyin<input name="pinyin" required placeholder="Wǒ xiǎng hē chá."></label>
+        <p class="muted small">Type tone numbers (ni3 hao3) and they turn into marks (nǐ hǎo).</p>
         <label>English<input name="english" required placeholder="I'd like some tea."></label>
-        <label>Category
-          <select name="category" id="addCategory"></select>
-        </label>
-        <label>Cantonese trap (optional)<input name="cantoneseNote" placeholder="喝 hē, not 饮"></label>
-        <button class="btn btn-got wide" type="submit">Add phrase</button>
+        <label>Category<select name="category" id="addCategory"></select></label>
+        <label>Memory tip (optional)<input name="tip" placeholder="hē sounds like a happy sigh after a sip"></label>
+        <button class="btn btn-primary wide" type="submit">Add phrase</button>
       </form>
       <ul class="list" id="customList"></ul>
 
       <h2>Voice</h2>
-      <p class="muted" id="voiceInfo">Checking for a Chinese voice…</p>
+      <p class="muted" id="voiceInfo"></p>
 
       <h2>Backup</h2>
       <div class="row">
         <button class="btn" id="btnExport">Export JSON</button>
-        <label class="btn file-btn">Import JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label>
+        <label class="btn">Import JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label>
       </div>
       <p class="muted">Progress lives only on this device. Export now and then.</p>
-      <button class="btn btn-danger wide" id="btnReset">Reset all progress</button>
+      <button class="btn btn-miss wide" id="btnReset">Reset all progress</button>
       <p class="muted small" id="storageInfo"></p>
     </section>
   </main>
 
   <nav class="tabbar" aria-label="Main">
-    <button class="tab active" data-view="cards"><span>🃏</span>Cards</button>
-    <button class="tab" data-view="quiz"><span>🧩</span>Quiz</button>
-    <button class="tab" data-view="struggled"><span>📌</span>Struggled</button>
-    <button class="tab" data-view="more"><span>⚙️</span>More</button>
+    <button class="tab active" data-view="cards">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="13" height="14" rx="3"/><path d="M8 3h10a3 3 0 0 1 3 3v11"/></svg>Cards</button>
+    <button class="tab" data-view="quiz">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><path d="M17 14v6M14 17h6"/></svg>Quiz</button>
+    <button class="tab" data-view="library">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>Library</button>
+    <button class="tab" data-view="struggled">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h12l-2.5 4 2.5 4H5"/></svg>Struggled</button>
+    <button class="tab" data-view="more">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>More</button>
   </nav>
 
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <div class="update" id="updateBar" hidden>
-    New version ready. <button class="btn" id="btnUpdate">Update</button>
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-inner">
+      <div class="sheet-title" id="sheetTitle"></div>
+      <div class="sheet-body" id="sheetBody"></div>
+      <div class="row">
+        <button class="btn btn-icon" id="sheetSpeak" aria-label="Play audio"></button>
+        <button class="btn btn-primary" id="sheetNext">Continue</button>
+      </div>
+    </div>
   </div>
+
+  <div class="backdrop" id="backdrop" hidden></div>
+  <div class="sheet plain" id="filterSheet" role="dialog" aria-label="Filter" hidden>
+    <div class="sheet-inner">
+      <div class="grabber"></div>
+      <h2>Topic</h2>
+      <div class="chips" id="topicChips"></div>
+      <h2>Level</h2>
+      <div class="chips" id="levelChips"></div>
+      <button class="btn btn-primary wide" id="filterDone">Done</button>
+    </div>
+  </div>
+
+  <canvas id="confetti" hidden></canvas>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <div class="update" id="updateBar" hidden>New version ready <button class="btn" id="btnUpdate">Update</button></div>
 
   <script src="phrases.js"></script>
   <script src="app.js"></script>
