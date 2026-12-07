@@ -357,21 +357,27 @@
   let drillMode = false;
   let session = { total: 0, done: 0, first: {} };
 
-  // new cards: easiest level first, rotating through topics so sessions stay varied
+  // new cards: levels take turns (basic, pattern, longer, ...) and each level rotates through topics,
+  // so every session mixes easy and complex phrases
   function orderFresh(list) {
-    const out = [];
-    [1, 2, 3].forEach((lv) => {
+    const perLevel = [1, 2, 3].map((lv) => {
       const groups = new Map();
       list.filter((p) => (p.level || 1) === lv).forEach((p) => {
         if (!groups.has(p.category)) groups.set(p.category, []);
         groups.get(p.category).push(p);
       });
-      const cols = [...groups.values()];
+      const cols = [...groups.values()], out = [];
       for (let i = 0, more = true; more; i++) {
         more = false;
         cols.forEach((g) => { if (i < g.length) { out.push(g[i]); more = true; } });
       }
+      return out;
     });
+    const out = [];
+    for (let i = 0, more = true; more; i++) {
+      more = false;
+      perLevel.forEach((l) => { if (i < l.length) { out.push(l[i]); more = true; } });
+    }
     return out;
   }
   function buildQueue(ahead) {
