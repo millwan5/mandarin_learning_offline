@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate icons/icon-192.png and icons/icon-512.png with the standard library only.
+"""Generate the app icons in icons/ with the standard library only.
 Draws the mascot from the shape list in mascot.js (the same list the app uses) on a
 full-bleed cream square, kept inside the maskable safe zone.
 Run from the chinese-practice folder:  python3 tools/make_icons.py"""
@@ -79,11 +79,18 @@ def fill(buf, W, pts, colour):
             if xb >= xa:
                 buf[(y * W + xa) * 3:(y * W + xb + 1) * 3] = colour * (xb - xa + 1)
 
-def make(size, shapes):
+TOP, BOTTOM = (255, 247, 228), (255, 214, 150)       # background: cream fading to apricot
+
+def make(size, shapes, span=0.84):
     W = size * SS
-    buf = bytearray(bytes(BG) * (W * W))
-    k = 0.76 * W / ART_W                              # mascot spans 76% of the icon
+    buf = bytearray()
+    for y in range(W):                                # vertical gradient
+        f = y / (W - 1)
+        buf += bytes(round(a + (b - a) * f) for a, b in zip(TOP, BOTTOM)) * W
+    k = span * W / ART_W                              # how much of the icon the mascot spans
     ox, oy = (W - ART_W * k) / 2, (W - ART_H * k) / 2
+    ground = [(W / 2 + math.cos(a / 24 * math.pi) * W * span * 0.3, oy + ART_H * k * 0.985 + math.sin(a / 24 * math.pi) * W * span * 0.035) for a in range(48)]
+    fill(buf, W, ground, (240, 178, 110))             # soft shadow under the feet
     for s in shapes:
         for poly in polygons(s):
             fill(buf, W, [(ox + x * k, oy + y * k) for x, y in poly], rgb(s["f"]))
@@ -105,7 +112,8 @@ def make(size, shapes):
 if __name__ == "__main__":
     os.makedirs("icons", exist_ok=True)
     art = load_shapes()
-    for s in (192, 512):
-        with open("icons/icon-%d.png" % s, "wb") as f:
-            f.write(make(s, art))
-        print("wrote icons/icon-%d.png" % s)
+    # "any" icons fill the square; the maskable one keeps the cat inside the safe circle
+    for name, s, span in (("app-180", 180, 0.84), ("app-192", 192, 0.84), ("app-512", 512, 0.84), ("app-mask-512", 512, 0.62)):
+        with open("icons/%s.png" % name, "wb") as f:
+            f.write(make(s, art, span))
+        print("wrote icons/%s.png" % name)

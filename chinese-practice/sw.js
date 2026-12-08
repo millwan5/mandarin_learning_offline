@@ -1,6 +1,6 @@
 /* Service worker: precache everything, serve cache-first.
  * To ship an update: change any file, then bump CACHE_VERSION. */
-const CACHE_VERSION = "v7";
+const CACHE_VERSION = "v8";
 const CACHE_NAME = "mandarin-practice-" + CACHE_VERSION;
 const PRECACHE = [
   "./",
@@ -12,8 +12,10 @@ const PRECACHE = [
   "./patterns.js",
   "./dialogues.js",
   "./manifest.json",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png"
+  "./icons/app-180.png",
+  "./icons/app-192.png",
+  "./icons/app-512.png",
+  "./icons/app-mask-512.png"
 ];
 
 self.addEventListener("install", (event) => {
