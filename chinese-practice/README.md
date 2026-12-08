@@ -18,7 +18,7 @@ Offline-first PWA for speaking everyday Mandarin. Plain HTML, CSS and JavaScript
 Three tabs, plus Settings behind the gear icon:
 
 - **Today.** One Start button. It runs your due reviews, then new cards, then a short quiz on those same phrases. Below it: minutes toward the daily goal, phrases and words learned, and a four-week calendar.
-- **Practice.** Pick one thing to drill: Flashcards, Quiz, Patterns, Dialogues or Trouble phrases. The topic and level filter applies to Flashcards and Quiz.
+- **Practice.** Pick one thing to drill: Flashcards, Quiz, Climb, Patterns, Dialogues or Trouble phrases. The topic and level filter applies to Flashcards and Quiz.
 - **Library.** My phrases (every card you have got right, newest first), My words (the vocabulary inside them) and All. Tap anything to see it again with its tip, pattern, words and audio. The + button adds your own phrase.
 
 How the pieces work:
@@ -26,6 +26,7 @@ How the pieces work:
 - **Pinyin first.** Pinyin is the main text everywhere, with characters small underneath (they can be hidden in Settings). Syllables are coloured by tone (can be turned off).
 - **Flashcards in sessions of 10.** See the English, say it out loud, tap to flip. Got it / Missed it. Each card has Listen and Slow audio, a memory tip, its sentence pattern and a few useful words.
 - **Spaced repetition.** Leitner boxes 1 to 5 (today, 1, 3, 7, 14 days). A miss sends the card back to box 1 and re-shows it a few cards later.
+- **Climb.** An arcade round: build each phrase from tiles for a score. Three lives. Every 4 right answers moves you up a stage: longer phrases, then a timer, decoy tiles and complex sentences. Your best score and stage are saved.
 - **Quiz rounds.** Each round mixes fill the blank, word order (one clause at a time for long sentences) and matching words. A missed question comes back once at the end of the round.
 - **Patterns.** Choose a pattern such as "suīrán … dànshì …" and drill every phrase that uses it.
 - **Dialogues.** The app speaks one side. You say the other out loud, then check. Roles can be swapped.

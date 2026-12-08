@@ -72,6 +72,8 @@
   }
   // every icon: 2px round outline, plus one softly tinted shape (class f)
   const ICON = {
+    game: svg('<path class="f" d="M7 3.5h10V9a5 5 0 0 1-10 0z"/><path d="M7 5.5H4v1a3 3 0 0 0 3 3M17 5.5h3v1a3 3 0 0 1-3 3M12 14v4M8.5 20.5h7"/>'),
+    heart: svg('<path class="f" d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>'),
     today: svg('<circle class="f" cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
     practice: svg('<rect class="f" x="5" y="7" width="3.5" height="10" rx="1.4"/><rect class="f" x="15.5" y="7" width="3.5" height="10" rx="1.4"/><path d="M2.5 10.5v3M21.5 10.5v3M8.5 12h7"/>'),
     library: svg('<path class="f" d="M12 6.5C10.5 5 8 4.5 3.5 4.5v13c4.5 0 7 .5 8.5 2 1.5-1.5 4-2 8.5-2v-13c-4.5 0-7 .5-8.5 2z"/><path d="M12 6.5v13"/>'),
@@ -176,7 +178,8 @@
       settings: { goal: 15, filter: "all", level: 0, sound: true, hanzi: true, tones: true, lib: "mine" },
       daily: {},         // "YYYY-MM-DD" -> seconds practiced
       metDays: [],       // days the goal was reached
-      dialogs: {}        // dialogue id -> times completed
+      dialogs: {},       // dialogue id -> times completed
+      game: { best: 0, stage: 0, plays: 0 } // Climb records
     };
   }
   let storageOk = true;
@@ -204,8 +207,10 @@
       settings: Object.assign(d.settings, isObj(s.settings) ? s.settings : {}),
       daily: isObj(s.daily) ? s.daily : {},
       metDays: Array.isArray(s.metDays) ? s.metDays.filter((x) => typeof x === "string") : [],
-      dialogs: isObj(s.dialogs) ? s.dialogs : {}
+      dialogs: isObj(s.dialogs) ? s.dialogs : {},
+      game: d.game
     };
+    if (isObj(s.game)) ["best", "stage", "plays"].forEach((k) => { if (Number.isFinite(s.game[k]) && s.game[k] > 0) out.game[k] = Math.floor(s.game[k]); });
     if (out.settings.filter !== "all" && !CATEGORIES.includes(out.settings.filter)) out.settings.filter = "all";
     if (![0, 1, 2, 3].includes(out.settings.level)) out.settings.level = 0;
     if (![10, 15, 20].includes(out.settings.goal)) out.settings.goal = 15;
@@ -593,7 +598,7 @@
   function exitRun() {
     hush();
     hideSheet();
-    session = null; quiz = null; dlg = null; current = null;
+    session = null; quiz = null; dlg = null; current = null; game = null;
     combo(false);
     show(runBack);
   }
@@ -1122,6 +1127,221 @@
     box.appendChild(grid);
   }
 
+  /* ---------------- climb: an arcade round that gets harder as you go ---------------- */
+  let game = null;
+  const CLIMB_STEP = 4; // right answers needed to reach the next stage
+  function climbRules(stage) {
+    return {
+      levels: stage <= 2 ? [1] : stage <= 5 ? [1, 2, 2] : [2, 3, 3],
+      min: stage <= 1 ? 2 : stage <= 3 ? 3 : stage <= 5 ? 4 : 5,
+      max: stage <= 1 ? 3 : stage <= 2 ? 4 : stage <= 3 ? 5 : stage <= 4 ? 6 : stage <= 5 ? 7 : 8,
+      extra: stage <= 2 ? 0 : stage <= 4 ? 1 : stage <= 6 ? 2 : 3,
+      timed: stage >= 3
+    };
+  }
+  function climbNote(stage) {
+    if (stage === 2) return "longer phrases";
+    if (stage === 3) return "a timer and a decoy tile";
+    if (stage === 5) return "two decoy tiles";
+    if (stage === 6) return "complex sentences";
+    if (stage === 7) return "three decoy tiles";
+    return "less time";
+  }
+  // which tiles to build: the whole phrase if it fits the stage, else one clause of it
+  function climbPlan(p, min, max) {
+    const ch = segment(p);
+    if (!ch.length || !ch[0].pinyin || ch.length < min) return null;
+    if (ch.length <= max) return { from: 0, to: ch.length };
+    const clauses = [];
+    let s = 0;
+    ch.forEach((c, i) => { if (c.end || i === ch.length - 1) { clauses.push({ from: s, to: i + 1 }); s = i + 1; } });
+    const ok = clauses.filter((c) => c.to - c.from >= Math.max(3, min) && c.to - c.from <= max);
+    return ok.length ? pick(ok) : null;
+  }
+  function climbPick(g, rules) {
+    const level = pick(rules.levels);
+    for (let i = 0; i < 600; i++) {
+      const p = pick(ALL);
+      if (g.used.has(p.id)) continue;
+      if (i < 400 && (p.level || 1) !== level) continue;
+      const plan = i < 500 ? climbPlan(p, rules.min, rules.max) : climbPlan(p, 2, 8);
+      if (plan) return { p, plan };
+    }
+    g.used.clear();
+    const p = ALL.find((x) => climbPlan(x, 2, 8));
+    return { p, plan: climbPlan(p, 2, 8) };
+  }
+  function startGame() {
+    session = null; quiz = null; dlg = null;
+    game = { stage: 1, inStage: 0, score: 0, lives: 3, streak: 0, right: 0, used: new Set(), missed: [], q: null };
+    enterRun("practice");
+    climbNext();
+  }
+  function climbNext() {
+    const g = game;
+    if (!g) return;
+    const stage = g.stage, rules = climbRules(stage);
+    const pk = climbPick(g, rules);
+    const p = pk.p, all = segment(p), chunks = all.slice(pk.plan.from, pk.plan.to);
+    g.used.add(p.id);
+    const partial = chunks.length < all.length;
+    const target = chunks.map((c) => c.text).join("");
+    const own = new Set(chunks.map((c) => c.text));
+    let tiles = chunks.map((c) => ({ c }));
+    const pool = getChunkPool();
+    for (let k = 0, t = 0; k < rules.extra && t < 60; t++) {
+      const c = pick(pool);
+      if (own.has(c.text)) continue;
+      own.add(c.text);
+      tiles.push({ c });
+      k++;
+    }
+    tiles = shuffle(tiles);
+    if (tiles.length === chunks.length && tiles.map((t) => t.c.text).join("") === target) tiles = tiles.slice(1).concat(tiles[0]);
+
+    showRunPart("quizBox");
+    hideSheet();
+    setRunProgress(g.inStage, CLIMB_STEP);
+    $("runCount").textContent = "Stage " + stage;
+    const box = $("quizBox");
+    box.innerHTML = "";
+
+    const hud = el("div", "climb-hud");
+    const hearts = el("div", "hearts");
+    const drawHearts = () => {
+      hearts.innerHTML = "";
+      for (let i = 0; i < 3; i++) { const h = el("span", i < g.lives ? "" : "lost"); h.innerHTML = ICON.heart; hearts.appendChild(h); }
+      hearts.setAttribute("aria-label", plural(g.lives, "life").replace("lifes", "lives") + " left");
+    };
+    drawHearts();
+    const score = el("b", "climb-score", String(g.score));
+    score.id = "climbScore";
+    hud.append(hearts, score);
+    const timer = el("div", "climb-timer" + (rules.timed ? "" : " off"));
+    const bar = el("div");
+    timer.appendChild(bar);
+    box.append(hud, timer, el("div", "quiz-kicker", partial ? "Build the missing part" : "Build the phrase"), el("div", "prompt-en", p.english));
+    if (partial) {
+      const ctx = el("div", "context");
+      const before = all.slice(0, pk.plan.from).map((c) => c.raw).join(" ");
+      const after = all.slice(pk.plan.to).map((c) => c.raw).join(" ");
+      if (before) ctx.append(before + " ");
+      ctx.appendChild(el("span", "gap"));
+      if (after) ctx.append(" " + after);
+      box.appendChild(ctx);
+    }
+    const line = el("div", "answer-line");
+    const bank = el("div", "tiles");
+    const foot = el("div", "climb-foot");
+    box.append(line, bank, foot);
+
+    const q = { done: false, left: 1, target };
+    g.q = q;
+    const limit = Math.max(8, 10 + 3 * tiles.length - (stage - 3)) * 1000;
+    const picked = [];
+
+    const finish = (ok, timeout) => {
+      if (q.done || game !== g) return;
+      q.done = true;
+      [...line.children].forEach((b) => { b.classList.add(ok ? "right" : "wrong"); b.disabled = true; });
+      [...bank.children].forEach((b) => { b.disabled = true; });
+      sfx(ok ? "ok" : "bad");
+      buzz(ok ? 8 : 30);
+      combo(ok);
+      speak(p.hanzi, true);
+      if (ok) {
+        g.right++;
+        g.streak++;
+        const pts = 10 * stage + Math.min(g.streak - 1, 10) * 2 + (rules.timed ? Math.round(q.left * 10 * stage) : 0);
+        g.score += pts;
+        score.textContent = String(g.score);
+        score.classList.add("bump");
+        hud.appendChild(el("span", "climb-plus", "+" + pts));
+        spark(line);
+        g.inStage++;
+        let up = false;
+        if (g.inStage >= CLIMB_STEP) { g.stage++; g.inStage = 0; up = true; }
+        setRunProgress(up ? CLIMB_STEP : g.inStage, CLIMB_STEP);
+        $("runCount").textContent = "Stage " + stage;
+        if (up) { sfx("done"); confetti(); toast("Stage " + g.stage + ": " + climbNote(g.stage)); }
+        setTimeout(() => { if (game === g && g.q === q) climbNext(); }, up ? 1300 : 900);
+        return;
+      }
+      g.lives--;
+      g.streak = 0;
+      g.missed.push(p);
+      drawHearts();
+      hearts.classList.add("hit");
+      const ans = el("div", "climb-answer");
+      const py = el("div", "pinyin");
+      py.textContent = p.pinyin;
+      ans.append(el("div", "climb-why", timeout ? "Out of time. It was:" : "It was:"), py, el("div", "en", p.english));
+      const next = btn("btn btn-primary wide", g.lives > 0 ? "Next" : "See score", () => { if (game !== g) return; if (g.lives > 0) climbNext(); else climbOver(); });
+      foot.append(ans, next);
+      next.focus({ preventScroll: true });
+    };
+
+    const makeTile = (t) => { const b = btn("tile"); b.appendChild(stack(t.c.pinyin, t.c.text)); return b; };
+    tiles.forEach((t) => {
+      const b = makeTile(t);
+      b.onclick = () => {
+        if (q.done || b.classList.contains("used") || picked.length >= chunks.length) return;
+        b.classList.add("used");
+        picked.push(t);
+        const lb = makeTile(t);
+        lb.onclick = () => { // tap a placed tile to send it back
+          if (q.done) return;
+          picked.splice(picked.indexOf(t), 1);
+          lb.remove();
+          b.classList.remove("used");
+        };
+        line.appendChild(lb);
+        if (picked.length === chunks.length) finish(picked.map((x) => x.c.text).join("") === target, false);
+      };
+      bank.appendChild(b);
+    });
+
+    if (rules.timed) {
+      let last = performance.now(), spent = 0;
+      const frame = (now) => {
+        if (game !== g || g.q !== q || q.done) return;
+        spent += Math.min(now - last, 200); // time away from the app does not count
+        last = now;
+        q.left = Math.max(0, 1 - spent / limit);
+        bar.style.transform = "scaleX(" + q.left + ")";
+        bar.classList.toggle("low", q.left < 0.25);
+        if (q.left <= 0) { finish(false, true); return; }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }
+  }
+  function climbOver() {
+    const g = game;
+    if (!g) return;
+    const rec = state.game;
+    const best = g.score > rec.best;
+    if (best) rec.best = g.score;
+    if (g.stage > rec.stage) rec.stage = g.stage;
+    rec.plays++;
+    save();
+    const sections = [];
+    if (g.missed.length) {
+      const list = el("div", "mini-list");
+      g.missed.forEach((p) => list.appendChild(miniRow(p)));
+      sections.push(["Worth another look", list]);
+    }
+    g.q = null;
+    panel({
+      title: best && g.score > 0 ? "New best score" : "Game over",
+      mood: best && g.score > 0 ? "cheer" : "happy",
+      text: "You built " + plural(g.right, "phrase") + " and reached stage " + g.stage + ".",
+      tiles: [["Score", String(g.score), "gold"], ["Stage", String(g.stage), "blue"], ["Best", String(rec.best), "green"]],
+      sections, cheer: best && g.score > 0,
+      buttons: [["Play again", "btn-primary", startGame], ["Done", "", exitRun]]
+    });
+  }
+
   /* ---------------- dialogues: the app speaks one side, you say the other ---------------- */
   let dlg = null;
   function startDialogue(d, role) {
@@ -1475,7 +1695,8 @@
     const modes = [
       ["cards", "go", "Flashcards", "Learn new phrases and review old ones", () => startCards(filtered(), { back: "practice" })],
       ["quiz", "info", "Quiz", "Test yourself in a short round", () => startQuiz(filtered(), { back: "practice" })],
-      ["pattern", "gold", "Patterns", "Drill one sentence pattern at a time", () => show("patterns")],
+      ["game", "gold", "Climb", state.game.best ? "Best score " + state.game.best + ", stage " + state.game.stage : "Build phrases for a score, easy to advanced", startGame],
+      ["pattern", "info", "Patterns", "Drill one sentence pattern at a time", () => show("patterns")],
       ["dialogue", "vio", "Dialogues", "Play one side of a short conversation", () => show("dialogues")],
       ["trouble", "bad", "Trouble phrases", n ? plural(n, "phrase") + " you keep missing" : "Phrases you miss collect here", () => show("trouble")]
     ];
@@ -1790,7 +2011,7 @@
   // exposed for automated tests
   window.__shuoba = {
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, mascot, celebrate,
-    get state() { return state; }, get all() { return ALL; }
+    climbRules, get game() { return game; }, get state() { return state; }, get all() { return ALL; }
   };
 
   init();
