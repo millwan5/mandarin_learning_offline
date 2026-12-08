@@ -8,6 +8,7 @@ Offline-first PWA for speaking everyday Mandarin. Plain HTML, CSS and JavaScript
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | The app |
 | `phrases.js` | The phrase library: 1,331 phrases across 12 topics and 3 levels, each with a memory tip, plus sentence patterns and vocabulary |
+| `mascot.js` | The mascot as a list of shapes, shared by the app and the icon script |
 | `patterns.js` | 89 sentence patterns used to group phrases for the Patterns drill |
 | `dialogues.js` | 24 short dialogues, two per topic |
 | `manifest.json` | Install metadata (standalone, theme colour, icons) |

@@ -1,79 +1,99 @@
 #!/usr/bin/env python3
 """Generate icons/icon-192.png and icons/icon-512.png with the standard library only.
-Design: the app mascot (a little mandarin orange) on a full-bleed cream square (maskable-safe).
+Draws the mascot from the shape list in mascot.js (the same list the app uses) on a
+full-bleed cream square, kept inside the maskable safe zone.
 Run from the chinese-practice folder:  python3 tools/make_icons.py"""
-import math, os, struct, zlib
+import json, math, os, re, struct, zlib
 
 BG = (255, 243, 220)
-BODY = [(0, (255, 209, 102)), (0.38, (255, 166, 43)), (0.8, (245, 138, 18)), (1, (224, 112, 10))]  # light to dark
-LEAF_A, LEAF_B, STEM, INK, WHITE, BLUSH = (139, 224, 143), (47, 163, 90), (138, 90, 43), (58, 31, 12), (255, 255, 255), (255, 90, 77)
+ART_W, ART_H = 1312, 1199   # the drawing space used in mascot.js
+SS = 3                      # supersampling for smooth edges
 
-def unit(u, v, cx, cy, rx, ry, deg=0):
-    """0 at the centre of an ellipse, 1 on its edge."""
-    a = math.radians(deg)
-    x, y = u - cx, v - cy
-    x, y = x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a)
-    return math.hypot(x / rx, y / ry)
+def load_shapes():
+    text = open("mascot.js", encoding="utf-8").read()
+    shapes = json.loads(text[text.index("= [") + 2:text.rindex("]") + 1])
+    return [s for s in shapes if s.get("m", "happy") == "happy"]
 
-def curve(p0, p1, p2, n=16):  # quadratic bezier as points
-    return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
-             (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]) for t in (i / n for i in range(n + 1))]
+def rgb(hex_colour):
+    return bytes(int(hex_colour[i:i + 2], 16) for i in (1, 3, 5))
 
-def near(u, v, pts, r):
-    return any((u - x) ** 2 + (v - y) ** 2 <= r * r for x, y in pts)
+def flatten(d, steps=20):
+    """Path data (absolute M, L, C, Q, Z only) -> list of point lists."""
+    tok = re.findall(r"[MLCQZ]|-?\d+\.?\d*", d)
+    out, cur, i = [], [], 0
+    def nums(n):
+        nonlocal i
+        v = [float(x) for x in tok[i:i + n]]; i += n
+        return v
+    while i < len(tok):
+        c = tok[i]; i += 1
+        if c == "M":
+            if cur: out.append(cur)
+            cur = [tuple(nums(2))]
+        elif c == "L":
+            cur.append(tuple(nums(2)))
+        elif c == "C":
+            x0, y0 = cur[-1]; x1, y1, x2, y2, x3, y3 = nums(6)
+            for k in range(1, steps + 1):
+                t = k / steps; u = 1 - t
+                cur.append((u**3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t**3 * x3,
+                            u**3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t**3 * y3))
+        elif c == "Q":
+            x0, y0 = cur[-1]; x1, y1, x2, y2 = nums(4)
+            for k in range(1, steps + 1):
+                t = k / steps; u = 1 - t
+                cur.append((u * u * x0 + 2 * u * t * x1 + t * t * x2, u * u * y0 + 2 * u * t * y1 + t * t * y2))
+    if cur: out.append(cur)
+    return out
 
-MOUTH = curve((55, 77.5), (60, 83), (65, 77.5))
-STALK = curve((59, 27), (58, 22), (60, 17))
-# leaf = the lens where two circles overlap, from the stalk (60, 24) out to (91, 11)
-(ax, ay), (bx, by), sag = (60, 24), (91, 11), 9
-L = math.hypot(bx - ax, by - ay)
-R = (L * L / 4 + sag * sag) / (2 * sag)
-mx, my, nx, ny = (ax + bx) / 2, (ay + by) / 2, -(by - ay) / L, (bx - ax) / L
-C1, C2 = (mx + nx * (R - sag), my + ny * (R - sag)), (mx - nx * (R - sag), my - ny * (R - sag))
+def ellipse(x, y, rx, ry, rot=0, n=48):
+    a = math.radians(rot)
+    return [(x + rx * math.cos(t) * math.cos(a) - ry * math.sin(t) * math.sin(a),
+             y + rx * math.cos(t) * math.sin(a) + ry * math.sin(t) * math.cos(a))
+            for t in (2 * math.pi * k / n for k in range(n))]
 
-def mix(a, b, t):
-    t = max(0, min(1, t))
-    return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+def polygons(shape):
+    if shape["t"] == "ellipse":
+        return [ellipse(shape["x"], shape["y"], shape["rx"], shape["ry"], shape.get("r", 0))]
+    if shape["t"] == "path":
+        return flatten(shape["d"])
+    polys, r = [], shape["w"] / 2          # stroke: a box per segment plus a disc per point
+    for pts in flatten(shape["d"]):
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            L = math.hypot(x1 - x0, y1 - y0) or 1
+            nx, ny = -(y1 - y0) / L * r, (x1 - x0) / L * r
+            polys.append([(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)])
+        polys += [ellipse(x, y, r, r, 0, 20) for x, y in pts]
+    return polys
 
-def ramp(stops, t):
-    for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
-        if t <= t1:
-            return mix(c0, c1, (t - t0) / (t1 - t0))
-    return stops[-1][1]
+def fill(buf, W, pts, colour):
+    """Scanline fill of one polygon into an RGB buffer of width and height W."""
+    ys = [p[1] for p in pts]
+    edges = list(zip(pts, pts[1:] + pts[:1]))
+    for y in range(max(0, int(min(ys))), min(W, int(max(ys)) + 1)):
+        yc = y + 0.5
+        xs = sorted(x0 + (yc - y0) * (x1 - x0) / (y1 - y0)
+                    for (x0, y0), (x1, y1) in edges if (y0 <= yc < y1) or (y1 <= yc < y0))
+        for a, b in zip(xs[0::2], xs[1::2]):
+            xa, xb = max(0, math.ceil(a - 0.5)), min(W - 1, math.floor(b - 0.5))
+            if xb >= xa:
+                buf[(y * W + xa) * 3:(y * W + xb + 1) * 3] = colour * (xb - xa + 1)
 
-def colour(u, v):
-    """Colour at a point in the mascot's 120 x 120 drawing space."""
-    c = BG
-    if near(u, v, STALK, 2.3): c = STEM
-    if (u - C1[0]) ** 2 + (v - C1[1]) ** 2 <= R * R and (u - C2[0]) ** 2 + (v - C2[1]) ** 2 <= R * R:
-        c = mix(LEAF_A, LEAF_B, (u - 60) / 31 * 0.5 + (v - 5) / 24 * 0.5)
-    if unit(u, v, 60, 67, 47, 42) <= 1:
-        c = ramp(BODY, math.hypot(u - 47, v - 47) / 72)                              # soft round shading
-        c = mix(c, WHITE, 0.75 * (1 - unit(u, v, 38, 43, 17, 10, -28)))              # gloss
-        for bx_ in (27, 93): c = mix(c, BLUSH, 0.6 * (1 - unit(u, v, bx_, 81, 10, 7)))  # blush
-        for ex in (41, 79):
-            if unit(u, v, ex, 69, 7, 8.6) <= 1: c = INK
-            if unit(u, v, ex - 2.6, 65.4, 2.9, 2.9) <= 1 or unit(u, v, ex + 2.6, 72.6, 1.3, 1.3) <= 1: c = WHITE
-        if near(u, v, MOUTH, 1.5): c = INK
-    return c
-
-def make(size):
-    ss = 3                       # supersampling for smooth edges
-    scale = 120 / (size * 0.66)  # mascot fills the middle two thirds (inside the maskable safe zone)
-    off = (size - size * 0.66) / 2
+def make(size, shapes):
+    W = size * SS
+    buf = bytearray(bytes(BG) * (W * W))
+    k = 0.76 * W / ART_W                              # mascot spans 76% of the icon
+    ox, oy = (W - ART_W * k) / 2, (W - ART_H * k) / 2
+    for s in shapes:
+        for poly in polygons(s):
+            fill(buf, W, [(ox + x * k, oy + y * k) for x, y in poly], rgb(s["f"]))
     rows = []
-    for y in range(size):
+    for y in range(size):                             # average each SS x SS block
         row = bytearray([0])
+        lines = [buf[(y * SS + j) * W * 3:(y * SS + j + 1) * W * 3] for j in range(SS)]
         for x in range(size):
-            r = g = b = 0
-            for sy in range(ss):
-                for sx in range(ss):
-                    u = (x + (sx + 0.5) / ss - off) * scale
-                    v = (y + (sy + 0.5) / ss - off) * scale + 4
-                    c = colour(u, v) if 10 < u < 110 and 2 < v < 112 else BG
-                    r += c[0]; g += c[1]; b += c[2]
-            n = ss * ss
-            row += bytes((round(r / n), round(g / n), round(b / n)))
+            for c in range(3):
+                row.append(sum(sum(l[x * SS * 3 + c:(x + 1) * SS * 3:3]) for l in lines) // (SS * SS))
         rows.append(bytes(row))
     raw = b"".join(rows)
 
@@ -84,7 +104,8 @@ def make(size):
 
 if __name__ == "__main__":
     os.makedirs("icons", exist_ok=True)
+    art = load_shapes()
     for s in (192, 512):
         with open("icons/icon-%d.png" % s, "wb") as f:
-            f.write(make(s))
+            f.write(make(s, art))
         print("wrote icons/icon-%d.png" % s)

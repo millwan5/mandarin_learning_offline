@@ -80,36 +80,28 @@
     health: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/>'),
     tech: svg('<rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 18h2"/>')
   };
-  /* ---------------- mascot: a little mandarin orange ---------------- */
-  const MASCOT_DEFS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' +
-    '<radialGradient id="mBody" cx="36%" cy="26%" r="82%"><stop offset="0" stop-color="#ffd166"/><stop offset=".38" stop-color="#ffa62b"/><stop offset=".8" stop-color="#f58a12"/><stop offset="1" stop-color="#e0700a"/></radialGradient>' +
-    '<radialGradient id="mGloss" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>' +
-    '<radialGradient id="mBlush" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff5a4d" stop-opacity=".6"/><stop offset="1" stop-color="#ff5a4d" stop-opacity="0"/></radialGradient>' +
-    '<radialGradient id="mShadow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>' +
-    '<linearGradient id="mLeaf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8be08f"/><stop offset="1" stop-color="#2fa35a"/></linearGradient>' +
-    '<radialGradient id="mEye" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#6b3d1e"/><stop offset="1" stop-color="#2b1608"/></radialGradient>' +
-    "</defs></svg>";
-
+  /* ---------------- mascot: an orange cat that is also a mandarin orange ---------------- */
+  // drawn from the shape list in mascot.js; moods: happy, cheer
   function mascot(mood, size) {
-    const eyes = mood === "cheer"
-      ? '<path d="M33 71q8-11 16 0M71 71q8-11 16 0" stroke="#3a1f0c" stroke-width="4.6" fill="none" stroke-linecap="round"/>'
-      : '<g class="eye"><ellipse cx="41" cy="69" rx="7" ry="8.6" fill="url(#mEye)"/><ellipse cx="79" cy="69" rx="7" ry="8.6" fill="url(#mEye)"/>' +
-        '<circle cx="38.4" cy="65.4" r="2.9" fill="#fff"/><circle cx="76.4" cy="65.4" r="2.9" fill="#fff"/>' +
-        '<circle cx="43.6" cy="72.6" r="1.3" fill="#fff" opacity=".85"/><circle cx="81.6" cy="72.6" r="1.3" fill="#fff" opacity=".85"/></g>';
-    const mouth = mood === "cheer"
-      ? '<path d="M52 76h16a8 8.5 0 0 1-16 0z" fill="#3a1f0c"/><ellipse cx="60" cy="82" rx="4.4" ry="2.6" fill="#ff7d6e"/>'
-      : '<path d="M55 77.5q5 5.5 10 0" stroke="#3a1f0c" stroke-width="3" fill="none" stroke-linecap="round"/>';
+    const one = (s) => {
+      if (s.t === "ellipse") {
+        return '<ellipse cx="' + s.x + '" cy="' + s.y + '" rx="' + s.rx + '" ry="' + s.ry + '"' +
+          (s.r ? ' transform="rotate(' + s.r + " " + s.x + " " + s.y + ')"' : "") + ' fill="' + s.f + '"/>';
+      }
+      if (s.t === "stroke") return '<path d="' + s.d + '" fill="none" stroke="' + s.f + '" stroke-width="' + s.w + '" stroke-linecap="round" stroke-linejoin="round"/>';
+      return '<path d="' + s.d + '" fill="' + s.f + '"/>';
+    };
+    let out = "", group = "";
+    MASCOT.forEach((s) => {
+      if (s.m && s.m !== mood) return;
+      const g = s.g || "";
+      if (g !== group) { if (group) out += "</g>"; if (g) out += '<g class="eye">'; group = g; }
+      out += one(s);
+    });
+    if (group) out += "</g>";
     return '<svg class="mascot ' + mood + '" viewBox="0 0 120 120" width="' + size + '" height="' + size + '" aria-hidden="true">' +
-      '<ellipse class="shadow" cx="60" cy="110" rx="34" ry="6.5" fill="url(#mShadow)"/>' +
-      '<g class="body">' +
-      '<path d="M59 27c-1-4-.5-7 1-10" stroke="#8a5a2b" stroke-width="4.6" fill="none" stroke-linecap="round"/>' +
-      '<path d="M60 24c2-13 17-19 31-13 1 13-14 22-31 13z" fill="url(#mLeaf)"/>' +
-      '<path d="M63 22.5c8-5 16-8 24-9" stroke="#1f8748" stroke-opacity=".55" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
-      '<ellipse cx="60" cy="67" rx="47" ry="42" fill="url(#mBody)"/>' +
-      '<ellipse cx="60" cy="27.5" rx="9" ry="2.6" fill="#c9650a" opacity=".35"/>' +
-      '<ellipse cx="38" cy="43" rx="17" ry="10" fill="url(#mGloss)" transform="rotate(-28 38 43)"/>' +
-      '<ellipse cx="27" cy="81" rx="10" ry="7" fill="url(#mBlush)"/><ellipse cx="93" cy="81" rx="10" ry="7" fill="url(#mBlush)"/>' +
-      eyes + mouth + "</g></svg>";
+      '<ellipse class="shadow" cx="62" cy="112" rx="30" ry="3.6" fill="rgba(0,0,0,.1)"/>' +
+      '<g class="body"><g transform="translate(1.5 4) scale(.0892)">' + out + "</g></g></svg>";
   }
   /* ---------------- storage ---------------- */
   function defaultState() {
@@ -1461,7 +1453,6 @@
 
   /* ---------------- wire up ---------------- */
   function init() {
-    document.body.insertAdjacentHTML("afterbegin", MASCOT_DEFS); // shared gradients for every mascot
     $("brandMascot").innerHTML = mascot("happy", 36);
     $("streakIcon").innerHTML = ICON.flame;
     $("btnSettings").innerHTML = ICON.gear;
@@ -1593,7 +1584,7 @@
 
   // exposed for automated tests
   window.__shuoba = {
-    segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan,
+    segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, mascot,
     get state() { return state; }, get all() { return ALL; }
   };
 
