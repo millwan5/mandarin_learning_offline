@@ -621,3 +621,16 @@ main { position: relative; }
 .climb-answer .en { font-size: .92rem; opacity: .85; }
 .climb-why { font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 @media (prefers-reduced-motion: reduce) { .climb-plus { animation: none; opacity: 0; } }
+
+/* ---------- brand: the app icon as a badge, with a two-tone wordmark ---------- */
+.brand { gap: 10px; }
+.brand-badge {
+  width: 44px; height: 44px; flex: none; display: grid; place-items: center; overflow: hidden;
+  border-radius: 13px; background: linear-gradient(180deg, #fff7e4, #ffd696);
+  box-shadow: 0 2px 0 #f0b26e, 0 6px 14px rgba(240, 112, 15, .22);
+  transition: transform .15s ease;
+}
+.brand-badge:active { transform: scale(.92) rotate(-6deg); }
+.brand-badge .mascot { display: block; margin-top: 2px; }
+.brand-name { font-size: 1.3rem; letter-spacing: -.01em; }
+.brand-name b { color: #f0700f; font-weight: 800; }
