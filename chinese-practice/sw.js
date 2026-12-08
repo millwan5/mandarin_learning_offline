@@ -1,6 +1,6 @@
 /* Service worker: precache everything, serve cache-first.
  * To ship an update: change any file, then bump CACHE_VERSION. */
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 const CACHE_NAME = "mandarin-practice-" + CACHE_VERSION;
 const PRECACHE = [
   "./",
@@ -8,6 +8,8 @@ const PRECACHE = [
   "./style.css",
   "./app.js",
   "./phrases.js",
+  "./patterns.js",
+  "./dialogues.js",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png"

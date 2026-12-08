@@ -1,4 +1,4 @@
-/* 说吧 Mandarin practice. Plain JS, no dependencies. */
+/* Shuō ba Mandarin practice. Plain JS, no dependencies. */
 (function () {
   "use strict";
 
@@ -7,11 +7,13 @@
   const MAX_BOX = 5;
   const SESSION_SIZE = 10;
   const IDLE_MS = 60 * 1000; // stop counting practice time after 60s without a tap
-  const LEVELS = ["All levels", "Basics", "Patterns", "Longer"];
+  const LEVELS = ["All levels", "Basics", "Everyday", "Complex"];
   // ids used by the first release, so early progress carries over
   const LEGACY = {"f01":"我饿了。","f02":"你想吃什么？","f03":"我们去吃饭吧。","f04":"我要一杯咖啡。","f05":"这个好吃吗？","f06":"不要辣，谢谢。","f07":"服务员，买单！","f08":"我吃饱了。","f09":"你喝什么？","f10":"今天我请客。","f11":"可以打包吗？","f12":"这家店的面很好吃。","w01":"我今天很忙。","w02":"我在开会。","w03":"你几点下班？","w04":"我明天要加班。","w05":"这个工作很有意思。","w06":"我做完了。","w07":"你可以帮我一下吗？","w08":"你做什么工作？","w09":"我明白了。","w10":"我们明天再说吧。","w11":"我今天在家工作。","w12":"我的老板人很好。","p01":"你周末有空吗？","p02":"我们几点见面？","p03":"明天见！","p04":"我打算下个月去北京。","p05":"我们一起去吧。","p06":"你什么时候回来？","p07":"我下班以后回家。","p08":"我们在哪儿见？","p09":"我可能会晚一点到。","p10":"今天晚上你想做什么？","p11":"下个星期我要去旅游。","p12":"我们改天吧。","e01":"我今天很开心。","e02":"我有点儿累。","e03":"我很担心他。","e04":"我不太舒服。","e05":"太好了！","e06":"我很想你。","e07":"别担心。","e08":"我觉得很无聊。","e09":"我有点儿紧张。","e10":"你别生气。","e11":"没关系。","e12":"我真的很喜欢。","d01":"你最近怎么样？","d02":"我听得懂，但是不会说。","d03":"请再说一遍。","d04":"请说慢一点。","d05":"洗手间在哪儿？","d06":"这个多少钱？","d07":"我住在这附近。","d08":"现在几点了？","d09":"我先走了。","d10":"你叫什么名字？","d11":"我在学中文。","d12":"他们都不在家。"};
   const $ = (id) => document.getElementById(id);
   const reduceMotion = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const PATTERN_DATA = typeof PATTERNS !== "undefined" ? PATTERNS : [];
+  const DIALOGUE_DATA = typeof DIALOGUES !== "undefined" ? DIALOGUES : [];
 
   /* ---------------- small helpers ---------------- */
   function el(tag, cls, text) {
@@ -20,15 +22,12 @@
     if (text != null) e.textContent = text;
     return e;
   }
-  function svg(inner) {
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
+  function btn(cls, label, fn) {
+    const b = el("button", cls, label);
+    b.type = "button";
+    if (fn) b.onclick = fn;
+    return b;
   }
-  const ICON = {
-    speaker: svg('<path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
-    check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
-    cross: svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
-    trash: svg('<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>')
-  };
   function shuffle(a) {
     a = a.slice();
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -37,35 +36,91 @@
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
   function isObj(x) { return x && typeof x === "object" && !Array.isArray(x); }
   function plainPinyin(s) { return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ü/g, "u").toLowerCase(); }
+  function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+  function matches(n) { return n + (n === 1 ? " match" : " matches"); }
 
-  /* ---------------- mascot (original character: a little speech bubble) ---------------- */
+  /* ---------------- icons: one set, 24px grid, 2px round strokes ---------------- */
+  function svg(inner) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
+  }
+  const ICON = {
+    today: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
+    practice: svg('<path d="M6.5 7.5v9M3.5 10v4M17.5 7.5v9M20.5 10v4M6.5 12h11"/>'),
+    library: svg('<path d="M12 6.5C10.5 5 8 4.5 3.5 4.5v13c4.5 0 7 .5 8.5 2 1.5-1.5 4-2 8.5-2v-13c-4.5 0-7 .5-8.5 2zM12 6.5v13"/>'),
+    gear: svg('<path d="M10.1 2.9L13.9 2.9L13.8 5.2L15.6 6L17.1 4.2L19.8 6.9L18 8.4L18.8 10.2L21.1 10.1L21.1 13.9L18.8 13.8L18 15.6L19.8 17.1L17.1 19.8L15.6 18L13.8 18.8L13.9 21.1L10.1 21.1L10.2 18.8L8.4 18L6.9 19.8L4.2 17.1L6 15.6L5.2 13.8L2.9 13.9L2.9 10.1L5.2 10.2L6 8.4L4.2 6.9L6.9 4.2L8.4 6L10.2 5.2z"/><circle cx="12" cy="12" r="2.8"/>'),
+    speaker: svg('<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>'),
+    slow: svg('<path d="M4.5 15a6.5 6.5 0 0 1 13 0z"/><circle cx="20" cy="12.5" r="1.8"/><path d="M8 15v2.5M14 15v2.5M4.5 15l-2 .8M9 10.2l2 4.8M13 10.2L11 15"/>'),
+    check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    cross: svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+    plus: svg('<path d="M12 5v14M5 12h14"/>'),
+    search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
+    copy: svg('<rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/>'),
+    chevron: svg('<path d="M9 5.5l6.5 6.5L9 18.5"/>'),
+    back: svg('<path d="M15 5.5L8.5 12l6.5 6.5"/>'),
+    trash: svg('<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>'),
+    filter: svg('<path d="M4 6.5h16M7 12h10M10 17.5h4"/>'),
+    flame: svg('<path d="M12.5 2.5c.5 3.5 5 5.5 5 10.5a5.5 5.5 0 0 1-11 0c0-2 .8-3.6 1.8-4.7.3 1.5 1 2.4 1.9 2.8-.2-3 .5-6.4 2.3-8.6z"/>'),
+    cards: svg('<rect x="3.5" y="7.5" width="12.5" height="13" rx="2.5"/><path d="M8 4h10a2.5 2.5 0 0 1 2.5 2.5V17"/>'),
+    quiz: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.9M12 16.6v.1"/>'),
+    pattern: svg('<rect x="2.5" y="8" width="7.5" height="8" rx="2"/><rect x="14" y="8" width="7.5" height="8" rx="2"/><path d="M10 12h4"/>'),
+    dialogue: svg('<path d="M4.5 4.5h9A2 2 0 0 1 15.5 6.5v4.5a2 2 0 0 1-2 2H8.5L5 16v-3h-.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z"/><path d="M18.5 10h1a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H19v3L15.5 18.5H12"/>'),
+    trouble: svg('<path d="M5 21V4.5h13l-2.5 4 2.5 4H5"/>'),
+    download: svg('<path d="M12 4v11M7.5 11l4.5 4.5L16.5 11M4.5 19.5h15"/>'),
+    upload: svg('<path d="M12 15.5V4.5M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/>'),
+    food: svg('<path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0zM9 20h6M10 8L8.5 2.5M13.5 8l.5-5.5"/>'),
+    work: svg('<rect x="3" y="7.5" width="18" height="12" rx="2.5"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3 13h18"/>'),
+    plans: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+    feelings: svg('<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/>'),
+    "daily life": svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'),
+    "small talk": svg('<path d="M5.5 4.5h13A2.5 2.5 0 0 1 21 7v7a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4h-.5A2.5 2.5 0 0 1 3 14V7a2.5 2.5 0 0 1 2.5-2.5z"/>'),
+    people: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>'),
+    shopping: svg('<path d="M5 8h14l1 12.5H4zM8.5 8V7a3.5 3.5 0 0 1 7 0v1"/>'),
+    travel: svg('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+    home: svg('<path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>'),
+    health: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/>'),
+    tech: svg('<rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 18h2"/>')
+  };
+  /* ---------------- mascot: a little mandarin orange ---------------- */
+  const MASCOT_DEFS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' +
+    '<radialGradient id="mBody" cx="36%" cy="26%" r="82%"><stop offset="0" stop-color="#ffd166"/><stop offset=".38" stop-color="#ffa62b"/><stop offset=".8" stop-color="#f58a12"/><stop offset="1" stop-color="#e0700a"/></radialGradient>' +
+    '<radialGradient id="mGloss" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>' +
+    '<radialGradient id="mBlush" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff5a4d" stop-opacity=".6"/><stop offset="1" stop-color="#ff5a4d" stop-opacity="0"/></radialGradient>' +
+    '<radialGradient id="mShadow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>' +
+    '<linearGradient id="mLeaf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8be08f"/><stop offset="1" stop-color="#2fa35a"/></linearGradient>' +
+    '<radialGradient id="mEye" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#6b3d1e"/><stop offset="1" stop-color="#2b1608"/></radialGradient>' +
+    "</defs></svg>";
+
   function mascot(mood, size) {
-    const ink = "#43110d";
     const eyes = mood === "cheer"
-      ? '<path d="M36 50q8-9 16 0M68 50q8-9 16 0" stroke="' + ink + '" stroke-width="5" fill="none" stroke-linecap="round"/>'
-      : '<g class="eye"><ellipse cx="44" cy="48" rx="9" ry="10" fill="#fff"/><ellipse cx="76" cy="48" rx="9" ry="10" fill="#fff"/>' +
-        '<circle cx="46" cy="49" r="4.6" fill="' + ink + '"/><circle cx="78" cy="49" r="4.6" fill="' + ink + '"/>' +
-        '<circle cx="47.6" cy="47.2" r="1.5" fill="#fff"/><circle cx="79.6" cy="47.2" r="1.5" fill="#fff"/></g>';
+      ? '<path d="M33 71q8-11 16 0M71 71q8-11 16 0" stroke="#3a1f0c" stroke-width="4.6" fill="none" stroke-linecap="round"/>'
+      : '<g class="eye"><ellipse cx="41" cy="69" rx="7" ry="8.6" fill="url(#mEye)"/><ellipse cx="79" cy="69" rx="7" ry="8.6" fill="url(#mEye)"/>' +
+        '<circle cx="38.4" cy="65.4" r="2.9" fill="#fff"/><circle cx="76.4" cy="65.4" r="2.9" fill="#fff"/>' +
+        '<circle cx="43.6" cy="72.6" r="1.3" fill="#fff" opacity=".85"/><circle cx="81.6" cy="72.6" r="1.3" fill="#fff" opacity=".85"/></g>';
     const mouth = mood === "cheer"
-      ? '<path d="M47 62q13 18 26 0z" fill="' + ink + '"/>'
-      : '<path d="M51 64q9 8 18 0" stroke="' + ink + '" stroke-width="4.5" fill="none" stroke-linecap="round"/>';
+      ? '<path d="M52 76h16a8 8.5 0 0 1-16 0z" fill="#3a1f0c"/><ellipse cx="60" cy="82" rx="4.4" ry="2.6" fill="#ff7d6e"/>'
+      : '<path d="M55 77.5q5 5.5 10 0" stroke="#3a1f0c" stroke-width="3" fill="none" stroke-linecap="round"/>';
     return '<svg class="mascot ' + mood + '" viewBox="0 0 120 120" width="' + size + '" height="' + size + '" aria-hidden="true">' +
-      '<ellipse class="shadow" cx="58" cy="111" rx="26" ry="5" fill="rgba(0,0,0,.13)"/>' +
-      '<g class="body"><path d="M60 14c26 0 46 17 46 39S86 92 60 92c-5 0-9.8-.6-14.2-1.8L27 101l5.5-17.5C21 76.5 14 65.5 14 53c0-22 20-39 46-39z" fill="#e0453a"/>' +
-      '<path d="M29 45c3-10 12-17 23-19" stroke="#fff" stroke-opacity=".35" stroke-width="5" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="31" cy="63" r="5.5" fill="#ff9288" opacity=".75"/><circle cx="89" cy="63" r="5.5" fill="#ff9288" opacity=".75"/>' +
+      '<ellipse class="shadow" cx="60" cy="110" rx="34" ry="6.5" fill="url(#mShadow)"/>' +
+      '<g class="body">' +
+      '<path d="M59 27c-1-4-.5-7 1-10" stroke="#8a5a2b" stroke-width="4.6" fill="none" stroke-linecap="round"/>' +
+      '<path d="M60 24c2-13 17-19 31-13 1 13-14 22-31 13z" fill="url(#mLeaf)"/>' +
+      '<path d="M63 22.5c8-5 16-8 24-9" stroke="#1f8748" stroke-opacity=".55" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
+      '<ellipse cx="60" cy="67" rx="47" ry="42" fill="url(#mBody)"/>' +
+      '<ellipse cx="60" cy="27.5" rx="9" ry="2.6" fill="#c9650a" opacity=".35"/>' +
+      '<ellipse cx="38" cy="43" rx="17" ry="10" fill="url(#mGloss)" transform="rotate(-28 38 43)"/>' +
+      '<ellipse cx="27" cy="81" rx="10" ry="7" fill="url(#mBlush)"/><ellipse cx="93" cy="81" rx="10" ry="7" fill="url(#mBlush)"/>' +
       eyes + mouth + "</g></svg>";
   }
-
   /* ---------------- storage ---------------- */
   function defaultState() {
     return {
       version: 2,
-      progress: {},      // id -> { box, due, got, missed, seen }
+      progress: {},      // id -> { box, due, got, missed, seen, at }
       custom: [],        // user phrases
-      settings: { goal: 15, filter: "all", level: 0, sound: true, hanzi: true },
+      settings: { goal: 15, filter: "all", level: 0, sound: true, hanzi: true, tones: true, lib: "mine" },
       daily: {},         // "YYYY-MM-DD" -> seconds practiced
-      metDays: []        // days the goal was reached
+      metDays: [],       // days the goal was reached
+      dialogs: {}        // dialogue id -> times completed
     };
   }
   let storageOk = true;
@@ -92,11 +147,13 @@
       custom: Array.isArray(s.custom) ? s.custom.filter(validPhrase) : [],
       settings: Object.assign(d.settings, isObj(s.settings) ? s.settings : {}),
       daily: isObj(s.daily) ? s.daily : {},
-      metDays: Array.isArray(s.metDays) ? s.metDays.filter((x) => typeof x === "string") : []
+      metDays: Array.isArray(s.metDays) ? s.metDays.filter((x) => typeof x === "string") : [],
+      dialogs: isObj(s.dialogs) ? s.dialogs : {}
     };
     if (out.settings.filter !== "all" && !CATEGORIES.includes(out.settings.filter)) out.settings.filter = "all";
     if (![0, 1, 2, 3].includes(out.settings.level)) out.settings.level = 0;
     if (![10, 15, 20].includes(out.settings.goal)) out.settings.goal = 15;
+    if (!["mine", "words", "all"].includes(out.settings.lib)) out.settings.lib = "mine";
     out.custom.forEach((p) => { if (!p.tip && p.cantoneseNote) p.tip = p.cantoneseNote; if (!p.level) p.level = 1; });
     // carry progress over from first-release ids
     const byHanzi = {};
@@ -116,8 +173,7 @@
     } catch (e) {
       storageOk = false;
     }
-    $("storageInfo").textContent = storageOk
-      ? "Saved on this device."
+    $("storageInfo").textContent = storageOk ? ""
       : "Warning: this browser is not saving progress (private mode or storage full). Export a backup.";
   }
 
@@ -138,6 +194,7 @@
     ALL = STARTER_PHRASES.concat(state.custom);
     MAP = new Map(ALL.map((p) => [p.id, p]));
     chunkPool = null;
+    patternCache = null;
   }
   function byId(id) { return MAP.get(id); }
   function filtered() {
@@ -147,6 +204,24 @@
   function prog(id) {
     if (!state.progress[id]) state.progress[id] = { box: 0, due: 0, got: 0, missed: 0, seen: 0 };
     return state.progress[id];
+  }
+  function isLearned(p) { const pr = state.progress[p.id]; return !!(pr && pr.got > 0); }
+  // every phrase you have got right at least once, newest first
+  function learned() {
+    return ALL.filter(isLearned).sort((a, b) => (state.progress[b.id].at || 0) - (state.progress[a.id].at || 0));
+  }
+  // the vocabulary inside those phrases
+  function learnedWords(list) {
+    const m = new Map();
+    (list || learned()).forEach((p) => (p.words || []).forEach((w) => {
+      if (m.has(w.h)) m.get(w.h).ids.push(p.id);
+      else m.set(w.h, { h: w.h, p: w.p, e: w.e, ids: [p.id] });
+    }));
+    return [...m.values()];
+  }
+  function dueList(list) {
+    const now = Date.now();
+    return list.filter((p) => { const pr = state.progress[p.id]; return pr && pr.box > 0 && pr.due <= now; });
   }
 
   /* ---------------- segmentation (pinyin word -> hanzi chunk) ---------------- */
@@ -167,23 +242,30 @@
     return n;
   }
   const segCache = new Map();
+  // chunks: { text (characters), pinyin, raw (pinyin with its punctuation), end (a clause ends here) }
   function segment(p) {
     const key = p.hanzi + "|" + p.pinyin;
     if (segCache.has(key)) return segCache.get(key);
     const chars = Array.from(p.hanzi.normalize("NFC")).filter((c) => !PUNCT.test(c));
-    const words = p.pinyin.normalize("NFC").split(/\s+/).map((w) => w.replace(/[^\p{L}'’]/gu, "")).filter(Boolean);
-    const counts = words.map(syllableCount);
+    const words = [];
+    p.pinyin.normalize("NFC").split(/\s+/).forEach((raw) => {
+      const w = raw.replace(/[^\p{L}'’]/gu, "");
+      const end = /[,;:，；：.!?。！？]["”']?$/.test(raw);
+      if (w) words.push({ w, raw, end });
+      else if (words.length) { words[words.length - 1].raw += " " + raw; words[words.length - 1].end = true; }
+    });
+    const counts = words.map((x) => syllableCount(x.w));
     const total = counts.reduce((a, b) => a + b, 0);
     let chunks;
     if (total === chars.length && counts.every((c) => c > 0)) {
       let i = 0;
-      chunks = words.map((w, k) => {
+      chunks = words.map((x, k) => {
         const text = chars.slice(i, i + counts[k]).join("");
         i += counts[k];
-        return { text, pinyin: /^[A-Z]/.test(w) && k > 0 ? w : w.toLowerCase() };
+        return { text, pinyin: /^[A-Z]/.test(x.w) && k > 0 ? x.w : x.w.toLowerCase(), raw: x.raw, end: x.end };
       });
     } else {
-      chunks = chars.map((c) => ({ text: c, pinyin: "" })); // fallback: one tile per character
+      chunks = chars.map((c) => ({ text: c, pinyin: "", raw: c, end: false })); // fallback: one tile per character
     }
     segCache.set(key, chunks);
     return chunks;
@@ -206,6 +288,35 @@
     return s;
   }
 
+  /* ---------------- tone colours ---------------- */
+  const TONE_MARKS = ["āēīōūǖ", "áéíóúǘ", "ǎěǐǒǔǚ", "àèìòùǜ"];
+  const NOT_V = "(?![" + VOWELS + "])";
+  const SYLLABLE = new RegExp("[^" + VOWELS + "]*[" + VOWELS + "]+(?:(?:ng|n)?r" + NOT_V + "|ng" + NOT_V + "|n" + NOT_V + ")?", "gi");
+  function toneOf(syl) {
+    const s = syl.toLowerCase();
+    for (let t = 0; t < 4; t++) for (const ch of s) if (TONE_MARKS[t].includes(ch)) return t + 1;
+    return 0;
+  }
+  function syllables(word) { return word.match(SYLLABLE) || []; }
+  // pinyin text with each syllable wrapped in a span coloured by its tone
+  function toned(text) {
+    const frag = document.createDocumentFragment();
+    if (!state.settings.tones) { frag.append(text); return frag; }
+    text.normalize("NFC").split(/(\p{L}+)/u).forEach((part, i) => {
+      if (!part) return;
+      if (i % 2 === 0) { frag.append(part); return; }
+      let last = 0, m;
+      SYLLABLE.lastIndex = 0;
+      while ((m = SYLLABLE.exec(part))) {
+        if (m.index > last) frag.append(part.slice(last, m.index));
+        frag.appendChild(el("span", "t" + toneOf(m[0]), m[0]));
+        last = SYLLABLE.lastIndex;
+      }
+      if (last < part.length) frag.append(part.slice(last));
+    });
+    return frag;
+  }
+
   /* ---------------- speech ---------------- */
   const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
   let zhVoice = null;
@@ -222,32 +333,46 @@
       null;
     renderVoiceInfo();
   }
+  // only speaks up when something is wrong
   function renderVoiceInfo() {
     const e = $("voiceInfo");
-    if (!synth) e.textContent = "This browser has no speech support. Everything else works.";
-    else if (zhVoice) e.textContent = "Using voice: " + zhVoice.name + " (" + zhVoice.lang + ").";
-    else if (voicesLoaded) e.textContent = "No Mandarin voice found. iPhone: Settings > Accessibility > Spoken Content > Voices > Chinese. Android: Settings > Text-to-speech > install Chinese.";
-    else e.textContent = "Voice list not loaded yet. Tap a speaker button to try.";
+    let msg = "";
+    if (!synth) msg = "This browser has no speech support. Everything else still works.";
+    else if (voicesLoaded && !zhVoice) msg = "No Mandarin voice found on this device. iPhone: Settings > Accessibility > Spoken Content > Voices > Chinese. Android: Settings > Text-to-speech > install Chinese.";
+    e.textContent = msg;
+    e.hidden = !msg;
   }
   if (synth) {
     pickVoice();
     if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice); else synth.onvoiceschanged = pickVoice;
   }
-  // quiet = automatic playback: never nag with error toasts
-  function speak(text, quiet) {
+  // quiet = automatic playback: never nag with error toasts. slow = about 60% speed.
+  function speak(text, quiet, slow) {
     if (!synth) { if (!quiet) toast("Speech isn't supported in this browser."); return; }
-    if (voicesLoaded && !zhVoice) { if (!quiet) toast("No Mandarin voice on this device. See More > Voice."); return; }
+    if (voicesLoaded && !zhVoice) { if (!quiet) toast("No Mandarin voice on this device. See Settings."); return; }
     try {
       synth.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "zh-CN";
-      u.rate = 0.85;
+      u.rate = slow ? 0.55 : 0.9;
       if (zhVoice) u.voice = zhVoice;
       u.onerror = (e) => { if (!quiet && e.error !== "interrupted" && e.error !== "canceled") toast("Couldn't play audio (" + e.error + ")."); };
       synth.speak(u);
     } catch (e) {
       if (!quiet) toast("Couldn't play audio.");
     }
+  }
+  function hush() { try { if (synth) synth.cancel(); } catch (e) { /* nothing playing */ } }
+  // Listen + Slow buttons for one phrase or word
+  function fillListen(node, getText) {
+    const mk = (icon, label, slow) => {
+      const b = btn("pill", null, (e) => { e.stopPropagation(); speak(getText(), false, slow); });
+      b.innerHTML = ICON[icon];
+      b.appendChild(el("span", null, label));
+      return b;
+    };
+    node.innerHTML = "";
+    node.append(mk("speaker", "Listen", false), mk("slow", "Slow", true));
   }
 
   /* ---------------- sound effects (generated, no files) ---------------- */
@@ -323,30 +448,120 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
   }
 
-  /* ---------------- filter ---------------- */
+  /* ---------------- bottom sheets ---------------- */
+  function openSheet(id) {
+    closeSheets();
+    $(id).hidden = false;
+    $("backdrop").hidden = false;
+  }
+  function closeSheets() {
+    ["filterSheet", "detailSheet", "addSheet"].forEach((id) => { $(id).hidden = true; });
+    $("backdrop").hidden = true;
+  }
+
+  /* ---------------- filter (Practice only) ---------------- */
   function renderFilter() {
     const s = state.settings;
     $("filterLabel").textContent = (s.filter === "all" ? "All topics" : s.filter) + " · " + LEVELS[s.level];
-    $("filterCount").textContent = filtered().length + " phrases";
+    $("filterCount").textContent = plural(filtered().length, "phrase");
     const topics = $("topicChips"), levels = $("levelChips");
     topics.innerHTML = ""; levels.innerHTML = "";
     ["all"].concat(CATEGORIES).forEach((c) => {
-      const b = el("button", "chip" + (s.filter === c ? " active" : ""), c === "all" ? "All topics" : c);
+      const b = btn("chip topic" + (s.filter === c ? " active" : ""), null, () => { s.filter = c; save(); renderFilter(); });
+      b.innerHTML = ICON[c === "all" ? "library" : c] || "";
+      b.appendChild(el("span", null, c === "all" ? "All topics" : c));
       b.setAttribute("aria-pressed", s.filter === c);
-      b.onclick = () => { s.filter = c; applyFilter(); };
       topics.appendChild(b);
     });
     LEVELS.forEach((name, i) => {
-      const b = el("button", "chip" + (s.level === i ? " active" : ""), name);
+      const b = btn("chip" + (s.level === i ? " active" : ""), name, () => { s.level = i; save(); renderFilter(); });
       b.setAttribute("aria-pressed", s.level === i);
-      b.onclick = () => { s.level = i; applyFilter(); };
       levels.appendChild(b);
     });
   }
-  function applyFilter() { save(); renderFilter(); buildQueue(false); newQuiz(); }
-  function openFilter(open) {
-    $("filterSheet").hidden = !open;
-    $("backdrop").hidden = !open;
+
+  /* ---------------- a running session: cards, quiz or dialogue ---------------- */
+  let runBack = "today";
+  function enterRun(back) {
+    runBack = back || "today";
+    hideSheet();
+    closeSheets();
+    show("run");
+  }
+  function exitRun() {
+    hush();
+    hideSheet();
+    session = null; quiz = null; dlg = null; current = null;
+    show(runBack);
+  }
+  function showRunPart(id) {
+    ["cardArea", "quizBox", "dialogBox", "runPanel"].forEach((x) => { $(x).hidden = x !== id; });
+    window.scrollTo(0, 0);
+  }
+  function setRunProgress(done, total) {
+    $("runFill").style.width = (total ? Math.min(1, done / total) * 100 : 0) + "%";
+    $("runCount").textContent = total ? Math.min(done, total) + "/" + total : "";
+  }
+  function miniRow(p) {
+    const b = btn("mini");
+    b.append(el("span", "mini-py", p.pinyin), el("span", "mini-en", p.english));
+    b.onclick = () => openDetail(p);
+    return b;
+  }
+  function wordChips(words) {
+    const frag = document.createDocumentFragment();
+    words.forEach((x) => {
+      const b = btn("word", null, (e) => { e.stopPropagation(); speak(x.h); });
+      const hz = el("span", "hz", x.h); hz.lang = "zh-CN";
+      b.append(el("span", "py", x.p), hz, el("span", "en", x.e));
+      frag.appendChild(b);
+    });
+    return frag;
+  }
+  // the screen between and after rounds
+  function panel(o) {
+    showRunPart("runPanel");
+    setRunProgress(1, 1);
+    $("runCount").textContent = "";
+    const box = $("runPanel");
+    box.innerHTML = mascot(o.mood || "cheer", 132);
+    box.appendChild(el("h1", null, o.title));
+    if (o.text) box.appendChild(el("p", "muted", o.text));
+    if (o.tiles) {
+      const t = el("div", "tiles-3");
+      o.tiles.forEach(([label, value, color]) => {
+        const d = el("div", "stat-tile " + color);
+        d.append(el("span", null, label), el("b", null, value));
+        t.appendChild(d);
+      });
+      box.appendChild(t);
+    }
+    (o.sections || []).forEach(([title, node]) => {
+      box.appendChild(el("h2", "panel-h", title));
+      box.appendChild(node);
+    });
+    const row = el("div", "actions stackable");
+    o.buttons.forEach(([label, cls, fn]) => row.appendChild(btn("btn wide " + cls, label, fn)));
+    box.appendChild(row);
+    if (o.cheer) { sfx("done"); confetti(); }
+  }
+  // "new this session": the phrases and words that were learned for the first time
+  function learnedSections(s) {
+    const out = [];
+    if (!s) return out;
+    const phrases = s.newIds.map(byId).filter(Boolean);
+    if (phrases.length) {
+      const list = el("div", "mini-list");
+      phrases.forEach((p) => list.appendChild(miniRow(p)));
+      out.push([plural(phrases.length, "new phrase") + " learned", list]);
+      const words = learnedWords(phrases).filter((w) => !s.wordsBefore.has(w.h));
+      if (words.length) {
+        const w = el("div", "words");
+        w.appendChild(wordChips(words));
+        out.push([plural(words.length, "new word"), w]);
+      }
+    }
+    return out;
   }
 
   /* ---------------- flashcards (Leitner) ---------------- */
@@ -354,8 +569,7 @@
   let current = null;
   let revealed = false;
   let busy = false;
-  let drillMode = false;
-  let session = { total: 0, done: 0, first: {} };
+  let session = null;
 
   // new cards: levels take turns (basic, pattern, longer, ...) and each level rotates through topics,
   // so every session mixes easy and complex phrases
@@ -380,79 +594,69 @@
     }
     return out;
   }
-  function buildQueue(ahead) {
-    drillMode = false;
-    const now = Date.now();
-    const list = filtered();
-    const byBox = (a, b) => prog(a.id).box - prog(b.id).box || prog(a.id).due - prog(b.id).due;
-    const due = list.filter((p) => { const pr = state.progress[p.id]; return pr && pr.box > 0 && pr.due <= now; }).sort(byBox);
-    const fresh = orderFresh(list.filter((p) => !state.progress[p.id] || state.progress[p.id].box === 0));
-    let ids = due.concat(fresh);
-    if (ahead && !ids.length) ids = list.slice().sort(byBox);
-    startSession(ids.slice(0, SESSION_SIZE).map((p) => p.id), { due: due.length, fresh: fresh.length });
-  }
-  function startSession(ids, counts) {
-    queue = ids;
-    session = { total: ids.length, done: 0, first: {}, counts };
-    $("sessionDone").hidden = true;
+  // o: { flow, label, back, ids }. Due cards first, then new ones, then whatever is left.
+  function startCards(list, o) {
+    o = o || {};
+    let ids = o.ids;
+    if (!ids) {
+      const byBox = (a, b) => prog(a.id).box - prog(b.id).box || prog(a.id).due - prog(b.id).due;
+      const due = dueList(list).sort(byBox);
+      const fresh = orderFresh(list.filter((p) => !state.progress[p.id] || state.progress[p.id].box === 0));
+      const inQueue = new Set(due.concat(fresh));
+      const rest = list.filter((p) => !inQueue.has(p)).sort(byBox);
+      ids = due.concat(fresh, rest).slice(0, SESSION_SIZE).map((p) => p.id);
+    }
+    ids = ids.filter(byId);
+    if (!ids.length) { toast("No phrases here yet."); return; }
+    queue = ids.slice();
+    session = {
+      ids, total: ids.length, done: 0, first: {}, newIds: [], o, list,
+      wordsBefore: new Set(learnedWords().map((w) => w.h))
+    };
     busy = false;
+    enterRun(o.back);
+    showRunPart("cardArea");
     nextCard();
   }
   function nextCard() {
-    current = queue.length ? byId(queue.shift()) : null;
-    if (!current && queue.length) return nextCard(); // skip ids that no longer exist
+    current = byId(queue.shift());
     revealed = false;
     renderCard();
-    if (current && !reduceMotion) {
+    if (!reduceMotion) {
       const c = $("card");
       c.classList.remove("card-in"); void c.offsetWidth; c.classList.add("card-in");
     }
-  }
-  function renderCard() {
-    const has = !!current;
-    const finished = !has && session.total > 0 && session.done >= session.total;
-    $("sessionArea").hidden = !has;
-    $("cardsEmpty").hidden = has || finished;
-    $("sessionDone").hidden = !finished;
-    if (!has) {
-      if (!finished) $("emptyMascot").innerHTML = mascot("happy", 130);
-      return;
-    }
-    $("cardActions").hidden = !revealed;
-    $("sessionFill").style.width = (session.total ? (session.done / session.total) * 100 : 0) + "%";
-    $("sessionCount").textContent = session.done + "/" + session.total;
-    const c = session.counts;
-    $("queueInfo").textContent = drillMode ? "Drilling the phrases you miss most"
-      : c ? c.due + " due for review · " + c.fresh + " new" : "";
-    const pr = state.progress[current.id];
-    $("cardLabel").textContent = "Say it in Mandarin · " + (pr && pr.box ? "review, box " + pr.box : "new");
-    $("cardEnglish").textContent = current.english;
-    $("card").classList.toggle("revealed", revealed);
-    $("cardBack").hidden = !revealed;
-    $("cardHint").hidden = revealed;
-    if (!revealed) return;
-    $("cardPinyin").textContent = current.pinyin;
-    $("cardPinyin").classList.toggle("long", current.pinyin.length > 34);
-    $("cardHanzi").textContent = current.hanzi;
-    fillNote($("cardTip"), "Memory tip", current.tip);
-    fillNote($("cardPattern"), "Pattern", current.pattern);
-    const w = $("cardWords");
-    w.innerHTML = "";
-    w.hidden = !(current.words && current.words.length);
-    (current.words || []).forEach((x) => {
-      const b = el("button", "word");
-      b.type = "button";
-      const hz = el("span", "hz", x.h); hz.lang = "zh-CN";
-      b.append(el("span", "py", x.p), hz, el("span", "en", x.e));
-      b.onclick = (e) => { e.stopPropagation(); speak(x.h); };
-      w.appendChild(b);
-    });
   }
   function fillNote(node, label, text) {
     node.hidden = !text;
     node.innerHTML = "";
     if (!text) return;
     node.append(el("b", null, label), document.createTextNode(text));
+  }
+  function renderCard() {
+    if (!current || !session) return;
+    $("cardActions").hidden = !revealed;
+    setRunProgress(session.done, session.total);
+    const pr = state.progress[current.id];
+    const label = $("cardLabel");
+    label.textContent = pr && pr.box ? "Review" : "New";
+    label.className = "card-label " + (pr && pr.box ? "review" : "new");
+    $("cardEnglish").textContent = current.english;
+    $("card").classList.toggle("revealed", revealed);
+    $("cardBack").hidden = !revealed;
+    $("cardHint").hidden = revealed;
+    if (!revealed) return;
+    const py = $("cardPinyin");
+    py.innerHTML = "";
+    py.appendChild(toned(current.pinyin));
+    py.classList.toggle("long", current.pinyin.length > 34);
+    $("cardHanzi").textContent = current.hanzi;
+    fillNote($("cardTip"), "Memory tip", current.tip);
+    fillNote($("cardPattern"), "Pattern", current.pattern);
+    const w = $("cardWords");
+    w.innerHTML = "";
+    w.hidden = !(current.words && current.words.length);
+    w.appendChild(wordChips(current.words || []));
   }
   function reveal() {
     if (!current || revealed || busy) return;
@@ -464,6 +668,7 @@
     c.classList.remove("card-in");
     c.classList.add("flip-out");
     setTimeout(() => {
+      if (!current) { busy = false; c.classList.remove("flip-out"); return; }
       finish();
       c.classList.remove("flip-out");
       c.classList.add("flip-in");
@@ -472,11 +677,12 @@
     }, 150);
   }
   function grade(gotIt) {
-    if (!current || !revealed || busy) return;
+    if (!current || !revealed || busy || !session) return;
     const id = current.id, pr = prog(id);
     pr.seen++;
     if (!(id in session.first)) session.first[id] = gotIt;
     if (gotIt) {
+      if (!pr.got) { pr.at = Date.now(); session.newIds.push(id); }
       pr.got++;
       pr.box = pr.box === 0 ? 2 : Math.min(pr.box + 1, MAX_BOX);
       pr.due = addDays(startOfToday(), BOX_DAYS[pr.box]);
@@ -489,13 +695,13 @@
     }
     save();
     sfx(gotIt ? "ok" : "bad");
-    $("sessionFill").style.width = (session.done / session.total) * 100 + "%";
-    $("sessionCount").textContent = session.done + "/" + session.total;
+    setRunProgress(session.done, session.total);
     const c = $("card");
     const go = () => {
       c.classList.remove("out-right", "out-left");
       busy = false;
-      if (queue.length) nextCard(); else finishSession();
+      if (!session) return;
+      if (queue.length) nextCard(); else finishCards();
     };
     if (reduceMotion) return go();
     busy = true;
@@ -503,21 +709,44 @@
     c.classList.add(gotIt ? "out-right" : "out-left");
     setTimeout(go, 200);
   }
-  function finishSession() {
+  function firstTry(s) {
+    const firsts = Object.values(s.first);
+    return firsts.length ? Math.round((firsts.filter(Boolean).length / firsts.length) * 100) : 100;
+  }
+  function finishCards() {
     current = null;
-    const firsts = Object.values(session.first);
-    const acc = firsts.length ? Math.round((firsts.filter(Boolean).length / firsts.length) * 100) : 100;
-    $("doneAcc").textContent = acc + "%";
-    $("doneCards").textContent = session.total;
-    $("doneMin").textContent = Math.floor(todaySeconds() / 60) + " min";
-    $("doneMascot").innerHTML = mascot("cheer", 150);
-    renderCard();
-    sfx("done");
-    confetti();
+    hush();
+    const s = session;
+    if (s.o.flow) {
+      panel({
+        mood: "happy", title: "Cards done",
+        text: "Now a quick quiz on the phrases you just practised.",
+        buttons: [
+          ["Start quiz", "btn-primary", () => { if (!startQuiz(s.ids.map(byId), { exact: true, n: 6, flow: s, back: runBack })) doneCards(s); }],
+          ["Skip the quiz", "", () => doneCards(s)]
+        ]
+      });
+      sfx("ok");
+      return;
+    }
+    doneCards(s);
+  }
+  function doneCards(s, quizScore) {
+    const tiles = [["Cards", String(s.total), "blue"], ["Today", Math.floor(todaySeconds() / 60) + " min", "green"]];
+    tiles.unshift(quizScore ? ["Quiz", quizScore, "gold"] : ["First try", firstTry(s) + "%", "gold"]);
+    panel({
+      title: s.o.flow ? (goalMet() ? "Goal done for today" : "Round complete") : "Session complete",
+      text: s.o.flow && !goalMet() ? minutesLeft() + " min to go for today's goal." : "",
+      tiles, sections: learnedSections(s), cheer: true,
+      buttons: [
+        [s.o.flow && !goalMet() ? "Keep going" : "One more round", "btn-primary", () => startCards(s.list, s.o)],
+        ["Done", "", exitRun]
+      ]
+    });
   }
 
-  /* ---------------- quizzes ---------------- */
-  let quizType = "blank";
+  /* ---------------- quiz: a short round that mixes three question types ---------------- */
+  let quiz = null;
   const FILLER = new Set(["了", "吗", "吧", "的", "呢", "啊", "呀", "得", "地", "着", "过", "个"]);
   function weightedPick(list) {
     // favour phrases you have met, and among those the ones you miss
@@ -526,24 +755,106 @@
     for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; }
     return list[list.length - 1];
   }
-  function newQuiz() {
-    const box = $("quizBox");
+  // which stretch of the sentence to rebuild: all of a short one, one clause of a long one
+  function orderPlan(p) {
+    const ch = segment(p);
+    if (ch.length >= 3 && ch.length <= 8) return { from: 0, to: ch.length };
+    const clauses = [];
+    let s = 0;
+    ch.forEach((c, i) => { if (c.end || i === ch.length - 1) { clauses.push({ from: s, to: i + 1 }); s = i + 1; } });
+    const ok = clauses.filter((c) => c.to - c.from >= 3 && c.to - c.from <= 8);
+    return ok.length ? pick(ok) : null;
+  }
+  function matchWords(list) {
+    const seen = new Set(), out = [];
+    list.forEach((p) => (p.words || []).forEach((w) => {
+      const key = plainPinyin(w.p);
+      if (seen.has(w.h) || seen.has(key) || seen.has(w.e)) return;
+      seen.add(w.h); seen.add(key); seen.add(w.e);
+      out.push(w);
+    }));
+    return out.length >= 4 ? shuffle(out).slice(0, 5) : null;
+  }
+  // o: { exact (use exactly these phrases), n, flow (the card session this follows), back }
+  function startQuiz(pool, o) {
+    o = o || {};
+    const n = o.n || 8;
+    const usable = pool.filter((p) => p && segment(p).length >= 2);
+    if (usable.length < 2) { toast("Not enough phrases here for a quiz."); return false; }
+    let chosen;
+    if (o.exact) chosen = shuffle(usable).slice(0, n - 1);
+    else {
+      chosen = [];
+      const left = usable.slice();
+      while (chosen.length < n - 1 && left.length) {
+        const p = weightedPick(left);
+        chosen.push(p);
+        left.splice(left.indexOf(p), 1);
+      }
+    }
+    let flip = Math.random() < 0.5;
+    const items = chosen.map((p) => {
+      const plan = orderPlan(p);
+      flip = !flip;
+      return plan && flip ? { type: "order", p, plan } : { type: "blank", p };
+    });
+    const words = matchWords(chosen) || matchWords(shuffle(usable).slice(0, 40));
+    if (words) items.splice(Math.ceil(items.length / 2), 0, { type: "match", words });
+    quiz = { items, i: -1, asked: items.length, right: 0, missed: [], o, pool };
+    enterRun(o.back);
+    nextQuestion();
+    return true;
+  }
+  function nextQuestion() {
     hideSheet();
+    if (!quiz) return;
+    quiz.i++;
+    if (quiz.i >= quiz.items.length) return finishQuiz();
+    setRunProgress(quiz.i, quiz.items.length);
+    showRunPart("quizBox");
+    const box = $("quizBox");
     box.innerHTML = "";
     box.classList.remove("quiz"); void box.offsetWidth; box.classList.add("quiz");
-    if (quizType === "match") return matchQuiz(box);
-    const pool = filtered().filter((p) => {
-      const n = segment(p).length;
-      return quizType === "order" ? n >= 3 && n <= 9 : n >= 2;
-    });
-    if (!pool.length) { box.appendChild(el("p", "muted", "Not enough phrases in this filter for this quiz.")); return; }
-    const p = weightedPick(pool);
-    if (quizType === "blank") blankQuiz(p, box); else orderQuiz(p, box);
+    const item = quiz.items[quiz.i];
+    if (item.type === "match") matchQuiz(item, box);
+    else if (item.type === "order") orderQuiz(item, box);
+    else blankQuiz(item, box);
   }
-  function finishQuiz(p, ok) {
-    if (p && !ok) { prog(p.id).missed++; save(); }
+  function answered(item, ok) {
+    if (!quiz) return;
+    if (!item.retry) {
+      if (ok) quiz.right++;
+      else if (item.p) quiz.missed.push(item.p);
+    }
+    if (item.p && !ok) {
+      prog(item.p.id).missed++;
+      save();
+      if (!item.retry) { // ask it once more at the end, the other way round
+        const plan = item.type === "blank" ? orderPlan(item.p) : null;
+        quiz.items.push(plan ? { type: "order", p: item.p, plan, retry: true } : { type: "blank", p: item.p, retry: true });
+      }
+    }
+    setRunProgress(quiz.i + 1, quiz.items.length);
     sfx(ok ? "ok" : "bad");
-    showSheet(ok, p, ok ? pick(["Nice!", "Correct!", "Great job!", "You got it!"]) : "Correct answer:");
+    const title = !item.p ? "All matched!" : ok ? pick(["Nice!", "Correct!", "Great job!", "You got it!"]) : "Correct answer:";
+    showSheet(ok, item.p, title);
+  }
+  function finishQuiz() {
+    const q = quiz;
+    const score = q.right + "/" + q.asked;
+    if (q.o.flow) { doneCards(q.o.flow, score); return; }
+    const sections = [];
+    if (q.missed.length) {
+      const list = el("div", "mini-list");
+      q.missed.forEach((p) => list.appendChild(miniRow(p)));
+      sections.push(["Worth another look", list]);
+    }
+    panel({
+      title: q.right === q.asked ? "Perfect round" : "Quiz complete",
+      tiles: [["Score", score, "gold"], ["Missed", String(q.missed.length), "blue"], ["Today", Math.floor(todaySeconds() / 60) + " min", "green"]],
+      sections, cheer: true,
+      buttons: [["Another round", "btn-primary", () => startQuiz(q.pool, q.o)], ["Done", "", exitRun]]
+    });
   }
   function showSheet(ok, p, title) {
     const s = $("sheet");
@@ -552,12 +863,14 @@
     $("sheetTitle").appendChild(el("span", null, title));
     const body = $("sheetBody");
     body.innerHTML = "";
-    $("sheetSpeak").hidden = !p;
     if (p) {
+      const py = el("div", "pinyin"); py.textContent = p.pinyin;
       const hz = el("div", "hanzi hz", p.hanzi); hz.lang = "zh-CN";
-      body.append(el("div", "pinyin", p.pinyin), hz, el("div", "en", p.english));
-      if (p.tip) { const n = el("div", "note tip"); fillNote(n, "Memory tip", p.tip); body.appendChild(n); }
-      $("sheetSpeak").onclick = () => speak(p.hanzi);
+      body.append(py, hz, el("div", "en", p.english));
+      if (!ok && p.tip) { const n = el("div", "note tip"); fillNote(n, "Memory tip", p.tip); body.appendChild(n); }
+      const listen = el("div", "listen");
+      fillListen(listen, () => p.hanzi);
+      body.appendChild(listen);
       speak(p.hanzi, true);
     }
     s.hidden = false;
@@ -565,7 +878,8 @@
   }
   function hideSheet() { $("sheet").hidden = true; }
 
-  function blankQuiz(p, box) {
+  function blankQuiz(item, box) {
+    const p = item.p;
     const chunks = segment(p);
     let idxs = chunks.map((c, i) => i).filter((i) => !FILLER.has(chunks[i].text));
     if (!idxs.length) idxs = chunks.map((c, i) => i);
@@ -592,7 +906,7 @@
     const opts = shuffle([answer].concat(same.concat(pool).slice(0, 3)));
     const grid = el("div", "options");
     opts.forEach((c) => {
-      const b = el("button", "opt");
+      const b = btn("opt");
       b.appendChild(stack(c.pinyin, c.text));
       b.dataset.t = c.text;
       b.onclick = () => {
@@ -603,25 +917,36 @@
         [...grid.children].forEach((x) => { if (!ok && x.dataset.t === answer.text) x.classList.add("right"); x.disabled = true; });
         blankEl.classList.add("filled");
         blankEl.appendChild(stack(answer.pinyin, answer.text));
-        finishQuiz(p, ok);
+        answered(item, ok);
       };
       grid.appendChild(b);
     });
     box.appendChild(grid);
   }
 
-  function orderQuiz(p, box) {
-    const chunks = segment(p);
+  function orderQuiz(item, box) {
+    const p = item.p, all = segment(p), plan = item.plan;
+    const chunks = all.slice(plan.from, plan.to);
+    const partial = chunks.length < all.length;
     const target = chunks.map((c) => c.text).join("");
     let tiles = shuffle(chunks.map((c, i) => ({ c, i })));
     if (tiles.map((t) => t.c.text).join("") === target) tiles = tiles.slice(1).concat(tiles[0]); // never start solved
-    box.append(el("div", "quiz-kicker", "Put it in order"), el("div", "prompt-en", p.english));
+    box.append(el("div", "quiz-kicker", partial ? "Build the missing part" : "Put it in order"), el("div", "prompt-en", p.english));
+    if (partial) {
+      const ctx = el("div", "context");
+      const before = all.slice(0, plan.from).map((c) => c.raw).join(" ");
+      const after = all.slice(plan.to).map((c) => c.raw).join(" ");
+      if (before) ctx.append(before + " ");
+      ctx.appendChild(el("span", "gap"));
+      if (after) ctx.append(" " + after);
+      box.appendChild(ctx);
+    }
     const line = el("div", "answer-line");
     const bank = el("div", "tiles");
-    const check = el("button", "btn btn-primary wide", "Check");
+    const check = btn("btn btn-primary wide", "Check");
     check.disabled = true;
     const picked = [];
-    const makeTile = (t) => { const b = el("button", "tile"); b.appendChild(stack(t.c.pinyin, t.c.text)); return b; };
+    const makeTile = (t) => { const b = btn("tile"); b.appendChild(stack(t.c.pinyin, t.c.text)); return b; };
     tiles.forEach((t) => {
       const b = makeTile(t);
       b.onclick = () => {
@@ -645,47 +970,34 @@
       const ok = picked.map((t) => t.c.text).join("") === target;
       [...line.children].forEach((b) => { b.classList.add(ok ? "right" : "wrong"); b.disabled = true; });
       check.hidden = true;
-      finishQuiz(p, ok);
+      answered(item, ok);
     };
     box.append(line, bank, check);
   }
 
-  function matchQuiz(box) {
-    const collect = (list) => {
-      const seen = new Set(), out = [];
-      list.forEach((p) => (p.words || []).forEach((w) => {
-        const key = plainPinyin(w.p);
-        if (seen.has(w.h) || seen.has(key) || seen.has(w.e)) return;
-        seen.add(w.h); seen.add(key); seen.add(w.e);
-        out.push(w);
-      }));
-      return out;
-    };
-    let words = collect(shuffle(filtered()));
-    if (words.length < 5) words = collect(shuffle(ALL));
-    if (words.length < 5) { box.appendChild(el("p", "muted", "Not enough vocabulary yet for this quiz.")); return; }
-    words = words.slice(0, 5);
+  function matchQuiz(item, box) {
+    const words = item.words;
     box.append(el("div", "quiz-kicker", "Match the pairs"), el("div", "prompt-en", "Tap a word, then its meaning"));
     const grid = el("div", "pairs");
     const left = words.map((w) => ({ w, side: "l" })), right = shuffle(words.map((w) => ({ w, side: "r" })));
     let sel = null, matched = 0, lock = false;
-    const btn = (item) => {
-      const b = el("button", "tile m" + (item.side === "r" ? " en" : ""));
-      if (item.side === "l") b.appendChild(stack(item.w.p, item.w.h)); else b.textContent = item.w.e;
+    const mk = (it) => {
+      const b = btn("tile m" + (it.side === "r" ? " en" : ""));
+      if (it.side === "l") b.appendChild(stack(it.w.p, it.w.h)); else b.textContent = it.w.e;
       b.onclick = () => {
         if (lock || b.classList.contains("gone")) return;
-        if (item.side === "l") speak(item.w.h, true);
-        if (!sel || sel.item.side === item.side) {
+        if (it.side === "l") speak(it.w.h, true);
+        if (!sel || sel.it.side === it.side) {
           if (sel) sel.b.classList.remove("sel");
-          sel = { item, b }; b.classList.add("sel");
+          sel = { it, b }; b.classList.add("sel");
           return;
         }
         const a = sel; sel = null;
         a.b.classList.remove("sel");
-        if (a.item.w === item.w) {
+        if (a.it.w === it.w) {
           [a.b, b].forEach((x) => x.classList.add("right", "gone"));
           sfx("pair");
-          if (++matched === words.length) setTimeout(() => { sfx("ok"); showSheet(true, null, "All matched!"); }, 350);
+          if (++matched === words.length) setTimeout(() => answered(item, true), 350);
         } else {
           lock = true;
           [a.b, b].forEach((x) => x.classList.add("wrong"));
@@ -695,52 +1007,232 @@
       };
       return b;
     };
-    for (let i = 0; i < words.length; i++) grid.append(btn(left[i]), btn(right[i]));
+    for (let i = 0; i < words.length; i++) grid.append(mk(left[i]), mk(right[i]));
     box.appendChild(grid);
   }
 
-  /* ---------------- phrase rows (library, struggled, custom) ---------------- */
+  /* ---------------- dialogues: the app speaks one side, you say the other ---------------- */
+  let dlg = null;
+  function startDialogue(d, role) {
+    dlg = { d, i: 0, role: role || "B" };
+    enterRun("dialogues");
+    showRunPart("dialogBox");
+    const box = $("dialogBox");
+    box.innerHTML = "";
+    dlg.log = el("div", "dlg-log");
+    dlg.bar = el("div", "actions stackable");
+    box.append(el("h1", "dlg-title", d.title), el("p", "muted small", d.scene || ""), dlg.log, dlg.bar);
+    dlgStep();
+  }
+  function bubble(line, mine) {
+    const b = btn("bubble " + (mine ? "mine" : "theirs"));
+    const py = el("div", "b-py"); py.appendChild(toned(line.p));
+    const hz = el("div", "b-hz hz", line.h); hz.lang = "zh-CN";
+    if (mine) b.appendChild(el("div", "b-kicker", "Your turn. Say:"));
+    b.append(el("div", "b-en", line.e), py, hz);
+    b.onclick = () => { if (!b.classList.contains("hidden-answer")) speak(line.h); };
+    return b;
+  }
+  function dlgBar(label, fn) {
+    dlg.bar.innerHTML = "";
+    dlg.bar.appendChild(btn("btn btn-primary wide", label, fn));
+  }
+  function dlgStep() {
+    if (!dlg) return;
+    const lines = dlg.d.lines;
+    setRunProgress(dlg.i, lines.length);
+    if (dlg.i >= lines.length) return dlgDone();
+    const line = lines[dlg.i];
+    if (line.s !== dlg.role) {
+      const b = bubble(line, false);
+      dlg.log.appendChild(b);
+      speak(line.h, true);
+      dlg.i++;
+      if (dlg.i >= lines.length || lines[dlg.i].s !== dlg.role) dlgBar(dlg.i >= lines.length ? "Finish" : "Next", dlgStep);
+      else dlgStep();
+      return;
+    }
+    const b = bubble(line, true);
+    b.classList.add("hidden-answer");
+    dlg.log.appendChild(b);
+    dlgBar("Check", () => {
+      b.classList.remove("hidden-answer");
+      speak(line.h, true);
+      dlg.i++;
+      setRunProgress(dlg.i, lines.length);
+      dlgBar(dlg.i >= lines.length ? "Finish" : "Next", dlgStep);
+    });
+    b.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+  }
+  function dlgDone() {
+    const d = dlg.d, role = dlg.role;
+    state.dialogs[d.id] = (state.dialogs[d.id] || 0) + 1;
+    save();
+    hush();
+    panel({
+      title: "Dialogue done", text: d.title, cheer: true,
+      buttons: [
+        ["Switch roles", "btn-primary", () => startDialogue(d, role === "B" ? "A" : "B")],
+        ["Done", "", exitRun]
+      ]
+    });
+  }
+  function renderDialogues() {
+    const ul = $("dialogueList");
+    ul.innerHTML = "";
+    DIALOGUE_DATA.forEach((d) => {
+      const li = el("li", "tappable");
+      const ic = el("span", "li-icon"); ic.innerHTML = ICON[d.category] || ICON.dialogue;
+      const m = el("div", "li-main");
+      m.append(el("div", "li-title", d.title), el("div", "li-en", d.category + " · " + plural(d.lines.length, "line")));
+      li.append(ic, m);
+      if (state.dialogs[d.id]) { const c = el("span", "done-badge"); c.innerHTML = ICON.check; li.appendChild(c); }
+      li.onclick = () => startDialogue(d);
+      ul.appendChild(li);
+    });
+    if (!DIALOGUE_DATA.length) ul.appendChild(el("li", "blank-li", "No dialogues yet."));
+  }
+
+  /* ---------------- patterns ---------------- */
+  let patternCache = null;
+  // each phrase goes to the first pattern whose key words appear in its pattern note
+  function patternGroups() {
+    if (patternCache) return patternCache;
+    const groups = PATTERN_DATA.map((pt) => ({ pt, list: [] }));
+    const hit = (pt, lab) => pt.k.some((alt) => alt.split("+").every((t) => lab.includes(" " + t + " ")));
+    ALL.forEach((p) => {
+      if (!p.pattern) return;
+      const lab = " " + p.pattern.split("=")[0].normalize("NFC").toLowerCase().replace(/[^\p{L}]+/gu, " ").trim() + " ";
+      const g = groups.find((x) => hit(x.pt, lab));
+      if (g) g.list.push(p);
+    });
+    patternCache = groups.filter((g) => g.list.length >= 3);
+    return patternCache;
+  }
+  function renderPatterns() {
+    const ul = $("patternList");
+    ul.innerHTML = "";
+    patternGroups().forEach((g) => {
+      const li = el("li", "tappable");
+      const m = el("div", "li-main");
+      const got = g.list.filter(isLearned).length;
+      m.append(el("div", "li-py", g.pt.t), el("div", "li-en", g.pt.e), el("div", "li-meta", plural(g.list.length, "phrase") + " · " + got + " learned"));
+      const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
+      li.append(m, ch);
+      li.onclick = () => startCards(g.list, { back: "patterns" });
+      ul.appendChild(li);
+    });
+    if (!patternGroups().length) ul.appendChild(el("li", "blank-li", "No patterns yet."));
+  }
+
+  /* ---------------- phrase and word details ---------------- */
+  function openDetail(p) {
+    const b = $("detailBody");
+    b.innerHTML = "";
+    const py = el("div", "pinyin"); py.appendChild(toned(p.pinyin));
+    const hz = el("div", "hanzi hz", p.hanzi); hz.lang = "zh-CN";
+    const listen = el("div", "listen");
+    fillListen(listen, () => p.hanzi);
+    b.append(el("div", "detail-en", p.english), py, hz, listen);
+    if (p.tip) { const n = el("div", "note tip"); fillNote(n, "Memory tip", p.tip); b.appendChild(n); }
+    if (p.pattern) { const n = el("div", "note pattern"); fillNote(n, "Pattern", p.pattern); b.appendChild(n); }
+    if (p.words && p.words.length) { const w = el("div", "words"); w.appendChild(wordChips(p.words)); b.appendChild(w); }
+    b.appendChild(el("p", "muted small meta", p.category + " · " + LEVELS[p.level || 1] + (isLearned(p) ? " · learned" : "")));
+    if (state.custom.includes(p)) {
+      b.appendChild(btn("btn btn-miss wide", "Delete this phrase", () => {
+        if (!confirm("Delete this phrase?\n" + p.pinyin)) return;
+        state.custom = state.custom.filter((x) => x.id !== p.id);
+        delete state.progress[p.id];
+        save(); reindex(); closeSheets(); renderFilter(); renderLibrary();
+      }));
+    }
+    openSheet("detailSheet");
+    speak(p.hanzi, true);
+  }
+  function openWord(w) {
+    const b = $("detailBody");
+    b.innerHTML = "";
+    const py = el("div", "pinyin"); py.appendChild(toned(w.p));
+    const hz = el("div", "hanzi hz", w.h); hz.lang = "zh-CN";
+    const listen = el("div", "listen");
+    fillListen(listen, () => w.h);
+    b.append(el("div", "detail-en", w.e), py, hz, listen);
+    const uses = w.ids.map(byId).filter(Boolean).slice(0, 5);
+    if (uses.length) {
+      b.appendChild(el("h2", "panel-h", "You met it in"));
+      const list = el("div", "mini-list");
+      uses.forEach((p) => list.appendChild(miniRow(p)));
+      b.appendChild(list);
+    }
+    openSheet("detailSheet");
+    speak(w.h, true);
+  }
+
+  /* ---------------- library: what you have learned, and everything else ---------------- */
+  let libLimit = 60;
+  function speakBtn(text) {
+    const s = btn("icon-btn", null, (e) => { e.stopPropagation(); speak(text); });
+    s.innerHTML = ICON.speaker;
+    s.setAttribute("aria-label", "Play audio");
+    return s;
+  }
   function phraseRow(p, opts) {
+    opts = opts || {};
     const li = el("li", "tappable");
     const m = el("div", "li-main");
     const zh = el("div", "li-zh hz", p.hanzi); zh.lang = "zh-CN";
-    m.append(el("div", "li-py", p.pinyin), zh, el("div", "li-en", p.english + (opts.meta ? " · " + opts.meta : "")));
-    if (p.tip) {
-      const tip = el("div", "li-tip", p.tip);
-      tip.hidden = true;
-      m.appendChild(tip);
-      li.onclick = () => { tip.hidden = !tip.hidden; };
-    }
+    m.append(el("div", "li-py", p.pinyin), el("div", "li-en", p.english), zh);
     li.appendChild(m);
     if (opts.count) li.appendChild(el("span", "count", "×" + opts.count));
-    const s = el("button", "icon-btn"); s.innerHTML = ICON.speaker; s.setAttribute("aria-label", "Play audio");
-    s.onclick = (e) => { e.stopPropagation(); speak(p.hanzi); };
-    li.appendChild(s);
-    if (opts.onDelete) {
-      const d = el("button", "icon-btn del"); d.innerHTML = ICON.trash; d.setAttribute("aria-label", "Delete phrase");
-      d.onclick = (e) => { e.stopPropagation(); opts.onDelete(); };
-      li.appendChild(d);
-    }
+    if (opts.mark && isLearned(p)) { const c = el("span", "done-badge"); c.innerHTML = ICON.check; li.appendChild(c); }
+    li.appendChild(speakBtn(p.hanzi));
+    li.onclick = () => openDetail(p);
     return li;
   }
-
-  /* ---------------- library ---------------- */
+  function emptyRow(text) {
+    const li = el("li", "blank-li");
+    li.innerHTML = mascot("happy", 88);
+    li.appendChild(el("div", null, text));
+    return li;
+  }
   function renderLibrary() {
+    const mode = state.settings.lib;
+    document.querySelectorAll("#libSeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.lib === mode));
     const q = plainPinyin($("libSearch").value.trim());
     const ul = $("libList");
     ul.innerHTML = "";
-    let list = ALL;
-    if (q) list = ALL.filter((p) => p.english.toLowerCase().includes(q) || plainPinyin(p.pinyin).includes(q) || p.hanzi.includes(q));
-    const seen = Object.values(state.progress).filter((x) => x.seen).length;
-    $("libInfo").textContent = q
-      ? list.length + " match" + (list.length === 1 ? "" : "es") + (list.length > 60 ? ", showing the first 60" : "")
-      : ALL.length + " phrases in the library, " + seen + " practised so far. Tap a phrase for its memory tip.";
-    list.slice(0, 60).forEach((p) => ul.appendChild(phraseRow(p, { meta: p.category })));
-    if (!list.length) { const li = el("li", "blank-li", "Nothing found. Try another word."); ul.appendChild(li); }
+    const hit = (p) => !q || p.english.toLowerCase().includes(q) || plainPinyin(p.pinyin).includes(q) || p.hanzi.includes(q);
+    let total = 0, info = "";
+    if (mode === "words") {
+      const words = learnedWords().filter((w) => !q || w.e.toLowerCase().includes(q) || plainPinyin(w.p).includes(q) || w.h.includes(q));
+      total = words.length;
+      words.slice(0, libLimit).forEach((w) => {
+        const li = el("li", "tappable");
+        const m = el("div", "li-main");
+        const zh = el("div", "li-zh hz", w.h); zh.lang = "zh-CN";
+        m.append(el("div", "li-py", w.p), el("div", "li-en", w.e), zh);
+        li.append(m, speakBtn(w.h));
+        li.onclick = () => openWord(w);
+        ul.appendChild(li);
+      });
+      info = q ? matches(total) : total ? plural(total, "word") + " from the phrases you have learned." : "";
+      if (!total) ul.appendChild(emptyRow(q ? "Nothing found." : "Words from the cards you get right will collect here."));
+    } else {
+      const list = (mode === "mine" ? learned() : ALL).filter(hit);
+      total = list.length;
+      list.slice(0, libLimit).forEach((p) => ul.appendChild(phraseRow(p, { mark: mode === "all" })));
+      if (q) info = matches(total);
+      else if (mode === "mine") info = total ? plural(total, "phrase") + " learned. Newest first." : "";
+      else info = plural(total, "phrase") + " in the library.";
+      if (!total) ul.appendChild(emptyRow(q ? "Nothing found. Try another word." : "Every card you mark Got it is kept here, so you can come back to it."));
+    }
+    $("libInfo").textContent = info;
+    $("libInfo").hidden = !info;
+    $("libMore").hidden = total <= libLimit;
   }
 
-  /* ---------------- struggled ---------------- */
-  function struggled() {
+  /* ---------------- trouble phrases ---------------- */
+  function trouble() {
     return ALL
       .filter((p) => state.progress[p.id] && state.progress[p.id].missed > 0)
       .sort((a, b) => {
@@ -749,17 +1241,11 @@
       })
       .slice(0, 20);
   }
-  function renderStruggled() {
-    const ol = $("struggledList");
+  function renderTrouble() {
+    const ol = $("troubleList");
     ol.innerHTML = "";
-    const list = struggled();
-    if (!list.length) {
-      const li = el("li", "blank-li");
-      li.innerHTML = mascot("happy", 96);
-      li.appendChild(el("div", null, "Nothing here yet. Phrases you miss will collect here."));
-      ol.appendChild(li);
-      return;
-    }
+    const list = trouble();
+    if (!list.length) { ol.appendChild(emptyRow("Nothing here yet. Phrases you miss will collect here.")); return; }
     list.forEach((p) => ol.appendChild(phraseRow(p, { count: state.progress[p.id].missed })));
   }
   function legacyCopy(text) {
@@ -775,8 +1261,8 @@
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
     return new Promise((res) => res(legacyCopy(text)));
   }
-  function struggledText() {
-    const list = struggled();
+  function troubleText() {
+    const list = trouble();
     if (!list.length) return "";
     return "Mandarin phrases I struggle with:\n" + list.map((p, i) =>
       (i + 1) + ". " + p.pinyin + " (" + p.hanzi + ") = " + p.english + " [missed " + state.progress[p.id].missed + "x]"
@@ -787,6 +1273,8 @@
   let lastActive = 0;
   let unsavedTicks = 0;
   function todaySeconds() { return state.daily[dayKey()] || 0; }
+  function goalMet() { return state.metDays.includes(dayKey()); }
+  function minutesLeft() { return Math.max(1, Math.ceil((state.settings.goal * 60 - todaySeconds()) / 60)); }
   function tick() {
     if (document.visibilityState !== "visible" || Date.now() - lastActive > IDLE_MS) return;
     const k = dayKey();
@@ -794,12 +1282,12 @@
     if (state.daily[k] >= state.settings.goal * 60 && !state.metDays.includes(k)) {
       state.metDays.push(k);
       save();
-      toast("Daily goal reached. Streak: " + streak() + (streak() === 1 ? " day" : " days"));
+      toast("Daily goal reached. Streak: " + plural(streak(), "day"));
       sfx("done");
       confetti();
     }
     if (++unsavedTicks >= 10) { unsavedTicks = 0; save(); }
-    renderGoal();
+    if (state.daily[k] % 5 === 0) renderGoal();
   }
   function streak() {
     const met = new Set(state.metDays);
@@ -811,24 +1299,93 @@
   }
   function renderGoal() {
     const goal = state.settings.goal, secs = todaySeconds();
-    const mins = Math.floor(secs / 60), metToday = state.metDays.includes(dayKey());
+    const mins = Math.floor(secs / 60), met = goalMet();
     $("goalMinutes").textContent = mins;
     $("goalTarget").textContent = goal;
     $("goalRing").style.strokeDashoffset = 75.4 * (1 - Math.min(1, secs / (goal * 60)));
-    $("goalStat").classList.toggle("done", metToday);
-    $("streakStat").classList.toggle("lit", metToday);
+    $("goalNote").textContent = met ? "Goal reached" : "today's goal";
+    $("streakStat").classList.toggle("lit", met);
     $("streakCount").textContent = streak();
     document.querySelectorAll("#goalSeg .seg-btn").forEach((b) => b.classList.toggle("active", +b.dataset.goal === goal));
-    $("goalInfo").textContent = "Today: " + mins + " of " + goal + " minutes. Time counts while you are tapping through cards or quizzes. Your streak grows each day you reach the goal.";
   }
 
-  /* ---------------- settings switches ---------------- */
+  /* ---------------- today ---------------- */
+  function renderToday() {
+    renderGoal();
+    const met = goalMet(), started = todaySeconds() >= 30;
+    const due = dueList(ALL).length, known = learned();
+    $("heroMascot").innerHTML = mascot(met ? "cheer" : "happy", 104);
+    $("heroTitle").textContent = met ? "Goal done for today" : started ? "Keep it going" : known.length ? "Ready to practise?" : "Welcome";
+    $("heroSub").textContent = due ? plural(due, "phrase") + " to review, then new ones."
+      : known.length ? "New phrases are waiting for you." : "Say each phrase out loud, then check yourself.";
+    $("btnStart").textContent = met ? "Practise more" : started ? "Continue" : "Start";
+    $("statPhrases").textContent = known.length;
+    $("statWords").textContent = learnedWords(known).length;
+    const bars = $("levelBars");
+    bars.innerHTML = "";
+    [1, 2, 3].forEach((lv) => {
+      const all = ALL.filter((p) => (p.level || 1) === lv).length;
+      const got = known.filter((p) => (p.level || 1) === lv).length;
+      const row = el("div", "level");
+      const bar = el("div", "progress thin");
+      const fill = el("div"); fill.style.width = (all ? (got / all) * 100 : 0) + "%";
+      bar.appendChild(fill);
+      row.append(el("span", "level-name", LEVELS[lv]), bar, el("span", "level-n", got + "/" + all));
+      bars.appendChild(row);
+    });
+    renderCalendar();
+  }
+  function renderCalendar() {
+    const box = $("calendar");
+    box.innerHTML = "";
+    "MTWTFSS".split("").forEach((d) => box.appendChild(el("span", "cal-h", d)));
+    const today = new Date(); today.setHours(12, 0, 0, 0);
+    const start = new Date(today);
+    start.setDate(today.getDate() - ((today.getDay() + 6) % 7) - 21); // Monday, three weeks back
+    const met = new Set(state.metDays), todayKey = dayKey(today);
+    for (let i = 0; i < 28; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + i);
+      const k = dayKey(d);
+      const c = el("span", "cal-d", String(d.getDate()));
+      if (d > today) c.classList.add("future");
+      else if (met.has(k)) c.classList.add("met");
+      else if (state.daily[k] > 0) c.classList.add("some");
+      if (k === todayKey) c.classList.add("today");
+      box.appendChild(c);
+    }
+  }
+
+  /* ---------------- practice menu ---------------- */
+  function renderPractice() {
+    renderFilter();
+    const n = trouble().length;
+    const modes = [
+      ["cards", "go", "Flashcards", "Learn new phrases and review old ones", () => startCards(filtered(), { back: "practice" })],
+      ["quiz", "info", "Quiz", "Test yourself in a short round", () => startQuiz(filtered(), { back: "practice" })],
+      ["pattern", "gold", "Patterns", "Drill one sentence pattern at a time", () => show("patterns")],
+      ["dialogue", "vio", "Dialogues", "Play one side of a short conversation", () => show("dialogues")],
+      ["trouble", "bad", "Trouble phrases", n ? plural(n, "phrase") + " you keep missing" : "Phrases you miss collect here", () => show("trouble")]
+    ];
+    const box = $("modeList");
+    box.innerHTML = "";
+    modes.forEach(([icon, color, title, sub, fn]) => {
+      const b = btn("mode", null, fn);
+      const ic = el("span", "mode-icon " + color); ic.innerHTML = ICON[icon];
+      const t = el("span", "mode-text");
+      t.append(el("b", null, title), el("span", null, sub));
+      const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
+      b.append(ic, t, ch);
+      box.appendChild(b);
+    });
+  }
+
+  /* ---------------- settings ---------------- */
   function renderSwitches() {
     const s = state.settings;
     $("soundSwitch").setAttribute("aria-checked", !!s.sound);
-    $("soundSwitch").querySelector(".switch-label").textContent = s.sound ? "On" : "Off";
     $("hanziSwitch").setAttribute("aria-checked", !!s.hanzi);
-    $("hanziSwitch").querySelector(".switch-label").textContent = s.hanzi ? "Shown small under the pinyin" : "Hidden, pinyin only";
+    $("tonesSwitch").setAttribute("aria-checked", !!s.tones);
+    $("toneLegend").hidden = !s.tones;
     document.body.classList.toggle("no-hanzi", !s.hanzi);
   }
 
@@ -851,20 +1408,6 @@
       return syl.slice(0, idx) + mark + syl.slice(idx + 1);
     });
   }
-  function renderCustom() {
-    const ul = $("customList");
-    ul.innerHTML = "";
-    state.custom.forEach((p) => ul.appendChild(phraseRow(p, {
-      meta: p.category,
-      onDelete: () => {
-        if (!confirm("Delete this phrase?\n" + p.pinyin)) return;
-        state.custom = state.custom.filter((x) => x.id !== p.id);
-        delete state.progress[p.id];
-        save(); reindex(); renderCustom(); renderFilter(); buildQueue(false);
-      }
-    })));
-  }
-
   /* ---------------- export / import ---------------- */
   function exportData() {
     const data = Object.assign({ app: "shuoba-mandarin", exportedAt: new Date().toISOString() }, state);
@@ -896,70 +1439,84 @@
   }
 
   /* ---------------- navigation ---------------- */
+  const PARENT = { patterns: "practice", dialogues: "practice", trouble: "practice" };
+  const RENDER = {
+    today: renderToday, practice: renderPractice, library: renderLibrary, patterns: renderPatterns,
+    dialogues: renderDialogues, trouble: renderTrouble, settings: renderSwitches
+  };
+  let currentView = "today";
   function show(view) {
-    hideSheet();
+    currentView = view;
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
-    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === view));
-    $("filterBar").hidden = !(view === "cards" || view === "quiz");
-    if (view === "struggled") renderStruggled();
-    if (view === "library") renderLibrary();
-    if (view === "quiz") newQuiz();
+    const tab = PARENT[view] || view;
+    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === tab));
+    document.body.classList.toggle("in-run", view === "run");
+    if (RENDER[view]) RENDER[view]();
     window.scrollTo(0, 0);
   }
   function refreshAll() {
-    reindex(); renderFilter(); renderGoal(); renderSwitches(); renderCustom(); buildQueue(false); renderStruggled();
-    $("quizBox").innerHTML = "";
+    reindex(); renderFilter(); renderGoal(); renderSwitches();
+    show(currentView === "run" ? "today" : currentView);
   }
 
   /* ---------------- wire up ---------------- */
   function init() {
-    $("brandMascot").innerHTML = mascot("happy", 38);
-    $("btnSpeakCard").innerHTML = ICON.speaker;
-    $("sheetSpeak").innerHTML = ICON.speaker;
+    document.body.insertAdjacentHTML("afterbegin", MASCOT_DEFS); // shared gradients for every mascot
+    $("brandMascot").innerHTML = mascot("happy", 36);
+    $("streakIcon").innerHTML = ICON.flame;
+    $("btnSettings").innerHTML = ICON.gear;
+    $("btnQuit").innerHTML = ICON.cross;
+    $("btnAdd").innerHTML = ICON.plus;
+    $("searchIcon").innerHTML = ICON.search;
+    $("filterIcon").innerHTML = ICON.filter;
+    document.querySelectorAll("[data-icon]").forEach((n) => { n.innerHTML = ICON[n.dataset.icon]; });
+    document.querySelectorAll("[data-back]").forEach((b) => { b.innerHTML = ICON.back; b.onclick = () => show(b.dataset.back); });
+    document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = closeSheets; });
+    $("backdrop").onclick = closeSheets;
     CATEGORIES.forEach((c) => { const o = el("option", null, c); o.value = c; $("addCategory").appendChild(o); });
+    fillListen($("cardListen"), () => (current ? current.hanzi : ""));
 
     document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => show(t.dataset.view)));
-    $("filterBtn").onclick = () => openFilter(true);
-    $("filterDone").onclick = $("backdrop").onclick = () => openFilter(false);
+    $("btnSettings").onclick = () => show("settings");
+    $("btnStart").onclick = () => startCards(ALL, { flow: true, back: "today" });
+    $("tilePhrases").onclick = () => { state.settings.lib = "mine"; show("library"); };
+    $("tileWords").onclick = () => { state.settings.lib = "words"; show("library"); };
+    $("filterBtn").onclick = () => openSheet("filterSheet");
 
+    $("btnQuit").onclick = exitRun;
     $("card").onclick = reveal;
     $("card").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); reveal(); } };
     $("btnGot").onclick = () => grade(true);
     $("btnMiss").onclick = () => grade(false);
-    $("btnSpeakCard").onclick = () => current && speak(current.hanzi);
-    $("btnStudyAhead").onclick = () => buildQueue(true);
-    $("btnNextSession").onclick = () => buildQueue(false);
-    $("sheetNext").onclick = newQuiz;
+    $("sheetNext").onclick = nextQuestion;
 
-    document.querySelectorAll("[data-quiz]").forEach((b) => (b.onclick = () => {
-      quizType = b.dataset.quiz;
-      document.querySelectorAll("[data-quiz]").forEach((x) => x.classList.toggle("active", x === b));
-      newQuiz();
+    document.querySelectorAll("#libSeg .seg-btn").forEach((b) => (b.onclick = () => {
+      state.settings.lib = b.dataset.lib; libLimit = 60; save(); renderLibrary();
     }));
-
-    $("libSearch").addEventListener("input", renderLibrary);
+    $("libSearch").addEventListener("input", () => { libLimit = 60; renderLibrary(); });
+    $("libMore").onclick = () => { libLimit += 120; renderLibrary(); };
+    $("btnAdd").onclick = () => openSheet("addSheet");
 
     $("btnCopy").onclick = () => {
-      const text = struggledText();
+      const text = troubleText();
       if (!text) { toast("Nothing to copy yet."); return; }
-      copyText(text).then(() => toast("Copied " + struggled().length + " phrases."), () => toast("Copy failed. Long-press the list to select instead."));
+      copyText(text).then(() => toast("Copied " + plural(trouble().length, "phrase") + "."), () => toast("Copy failed. Long-press the list to select instead."));
     };
-    $("btnDrillStruggled").onclick = () => {
-      const list = struggled();
-      if (!list.length) { toast("No struggled phrases yet."); return; }
-      show("cards");
-      startSession(list.slice(0, SESSION_SIZE).map((p) => p.id), null);
-      drillMode = true;
-      renderCard();
+    $("btnDrill").onclick = () => {
+      const list = trouble();
+      if (!list.length) { toast("No trouble phrases yet."); return; }
+      startCards(list, { ids: list.slice(0, SESSION_SIZE).map((p) => p.id), back: "trouble" });
     };
 
     document.querySelectorAll("#goalSeg .seg-btn").forEach((b) => (b.onclick = () => {
       state.settings.goal = +b.dataset.goal;
-      if (todaySeconds() >= state.settings.goal * 60 && !state.metDays.includes(dayKey())) state.metDays.push(dayKey());
+      if (todaySeconds() >= state.settings.goal * 60 && !goalMet()) state.metDays.push(dayKey());
       save(); renderGoal();
     }));
-    $("soundSwitch").onclick = () => { state.settings.sound = !state.settings.sound; save(); renderSwitches(); sfx("ok"); };
-    $("hanziSwitch").onclick = () => { state.settings.hanzi = !state.settings.hanzi; save(); renderSwitches(); };
+    const flip = (key) => () => { state.settings[key] = !state.settings[key]; save(); renderSwitches(); if (key === "sound") sfx("ok"); };
+    $("soundSwitch").onclick = flip("sound");
+    $("hanziSwitch").onclick = flip("hanzi");
+    $("tonesSwitch").onclick = flip("tones");
 
     const py = $("addForm").elements.pinyin;
     py.addEventListener("input", () => {
@@ -979,11 +1536,14 @@
       };
       const tip = f.tip.value.trim();
       if (tip) p.tip = tip;
-      if (!validPhrase(p)) { toast("Please fill in Chinese, pinyin and English."); return; }
+      if (!validPhrase(p)) { toast("Please fill in pinyin, English and characters."); return; }
       state.custom.push(p);
       save();
       e.target.reset();
-      reindex(); renderCustom(); renderFilter(); buildQueue(false);
+      reindex(); closeSheets();
+      state.settings.lib = "all";
+      $("libSearch").value = p.english;
+      renderLibrary();
       toast("Added: " + p.pinyin);
     };
 
@@ -1032,7 +1592,10 @@
   }
 
   // exposed for automated tests
-  window.__shuoba = { segment, syllableCount, numberedToMarks, get state() { return state; }, get all() { return ALL; } };
+  window.__shuoba = {
+    segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan,
+    get state() { return state; }, get all() { return ALL; }
+  };
 
   init();
 })();
