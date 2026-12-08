@@ -1,4 +1,4 @@
-# Shuō ba Mandarin Practice
+# Manda Cat
 
 Offline-first PWA for speaking everyday Mandarin. Plain HTML, CSS and JavaScript. No build step, no libraries, no network calls after the first load.
 
@@ -32,6 +32,7 @@ How the pieces work:
 - **Trouble phrases.** Your most-missed phrases, with plain-text copy and a drill button.
 - **Daily goal** of 10, 15 or 20 minutes, with a streak counter.
 - **Backup.** JSON export and import in Settings.
+- **App feel.** Screens slide like a native app, a revealed card can be swiped right (Got it) or left (Missed it), bottom sheets pull down to close, and the mascot reacts when tapped.
 
 Pinyin convention: tone marks show the tones you actually say for bu and yi (bú shì, yíxià, yìdiǎn). Third-tone sandhi (nǐ hǎo said as ní hǎo) is not written, as in textbooks. When adding phrases you can type tone numbers (`ni3 hao3`) and they convert to marks.
 

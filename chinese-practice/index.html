@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Shuō ba Mandarin Practice</title>
+  <title>Manda Cat</title>
   <meta name="description" content="Offline Mandarin speaking practice: flashcards, quizzes, dialogues and spaced repetition.">
   <meta name="theme-color" content="#fffdfa" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#181614" media="(prefers-color-scheme: dark)">
@@ -14,12 +14,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Shuō ba">
+  <meta name="apple-mobile-web-app-title" content="Manda Cat">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span id="brandMascot"></span><span class="brand-name">Shuō ba</span></div>
+    <div class="brand"><span id="brandMascot"></span><span class="brand-name">Manda Cat</span></div>
     <div class="stats">
       <div class="stat" id="streakStat" title="Days in a row you reached your goal" aria-live="polite"><span id="streakIcon"></span><b id="streakCount">0</b></div>
       <button class="icon-btn ghost" id="btnSettings" aria-label="Settings"></button>
@@ -35,6 +35,7 @@
           <h1 id="heroTitle"></h1>
           <p class="muted" id="heroSub"></p>
         </div>
+        <div class="say" id="heroSay" aria-live="polite" hidden></div>
       </div>
       <div class="goal-row">
         <svg viewBox="0 0 32 32" width="52" height="52" aria-hidden="true">
@@ -46,20 +47,20 @@
       <button class="btn btn-primary big wide" id="btnStart">Start</button>
 
       <h2>Learned so far</h2>
-      <div class="tiles-2">
+      <div class="tiles-2" data-stagger>
         <button class="stat-btn" id="tilePhrases"><b id="statPhrases">0</b><span>phrases</span></button>
         <button class="stat-btn" id="tileWords"><b id="statWords">0</b><span>words</span></button>
       </div>
-      <div class="levels" id="levelBars"></div>
+      <div class="levels" id="levelBars" data-stagger></div>
 
       <h2>Last 4 weeks</h2>
-      <div class="cal" id="calendar"></div>
+      <div class="cal" id="calendar" data-stagger></div>
     </section>
 
     <!-- Practice -->
     <section id="view-practice" class="view" aria-label="Practice">
       <h1 class="page-title">Practice</h1>
-      <div class="menu" id="modeList"></div>
+      <div class="menu" id="modeList" data-stagger></div>
       <button class="filter-btn" id="filterBtn" aria-haspopup="dialog">
         <span id="filterIcon"></span>
         <span id="filterLabel"></span>
@@ -70,6 +71,7 @@
 
     <!-- Library -->
     <section id="view-library" class="view" aria-label="Library">
+      <h1 class="page-title">Library</h1>
       <div class="seg" id="libSeg">
         <button class="seg-btn" data-lib="mine">My phrases</button>
         <button class="seg-btn" data-lib="words">My words</button>
@@ -83,7 +85,7 @@
         <button class="icon-btn" id="btnAdd" aria-label="Add your own phrase"></button>
       </div>
       <p class="muted small" id="libInfo"></p>
-      <ul class="list" id="libList"></ul>
+      <ul class="list" id="libList" data-stagger></ul>
       <button class="btn wide" id="libMore" hidden>Show more</button>
     </section>
 
@@ -91,14 +93,14 @@
     <section id="view-patterns" class="view" aria-label="Patterns">
       <div class="subhead"><button class="icon-btn ghost" data-back="practice" aria-label="Back"></button><h1>Patterns</h1></div>
       <p class="muted">Pick a sentence pattern and drill the phrases that use it.</p>
-      <ul class="list" id="patternList"></ul>
+      <ul class="list" id="patternList" data-stagger></ul>
     </section>
 
     <!-- Dialogues -->
     <section id="view-dialogues" class="view" aria-label="Dialogues">
       <div class="subhead"><button class="icon-btn ghost" data-back="practice" aria-label="Back"></button><h1>Dialogues</h1></div>
       <p class="muted">The app speaks one side. You say the other out loud, then check.</p>
-      <ul class="list" id="dialogueList"></ul>
+      <ul class="list" id="dialogueList" data-stagger></ul>
     </section>
 
     <!-- Trouble phrases -->
@@ -109,7 +111,7 @@
         <button class="btn" id="btnCopy">Copy list</button>
         <button class="btn btn-primary" id="btnDrill">Drill these</button>
       </div>
-      <ol class="list" id="troubleList"></ol>
+      <ol class="list" id="troubleList" data-stagger></ol>
     </section>
 
     <!-- Settings -->
@@ -149,6 +151,7 @@
         <div class="progress" role="progressbar" aria-label="Progress"><div id="runFill"></div></div>
         <span class="run-count" id="runCount"></span>
       </div>
+      <div class="combo" id="combo" hidden></div>
 
       <div id="cardArea" hidden>
         <div class="card-stage">

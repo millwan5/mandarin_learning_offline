@@ -1,4 +1,4 @@
-/* Shuō ba Mandarin practice. Plain JS, no dependencies. */
+/* Manda Cat: Mandarin practice. Plain JS, no dependencies. */
 (function () {
   "use strict";
 
@@ -38,71 +38,135 @@
   function plainPinyin(s) { return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ü/g, "u").toLowerCase(); }
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
   function matches(n) { return n + (n === 1 ? " match" : " matches"); }
+  // a short tick on phones that support it
+  function buzz(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern || 8); } catch (e) { /* optional */ } }
+  // numbers roll up to their value
+  function countUp(node, to, suffix) {
+    suffix = suffix || "";
+    if (reduceMotion || to < 2) { node.textContent = to + suffix; return; }
+    const t0 = performance.now(), dur = 450 + Math.min(550, to * 10);
+    node.textContent = "0" + suffix;
+    (function frame(now) {
+      const k = Math.min(1, (now - t0) / dur);
+      node.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))) + suffix;
+      if (k < 1) requestAnimationFrame(frame);
+    })(t0);
+  }
+  function countText(node, text) {
+    const m = /^(\d+)(%| min)?$/.exec(text);
+    if (m) countUp(node, +m[1], m[2] || ""); else node.textContent = text;
+  }
+  // children of [data-stagger] rise in one after another
+  function stagger(root) {
+    if (reduceMotion) return;
+    root.querySelectorAll("[data-stagger]").forEach((box) => {
+      [...box.children].slice(0, 30).forEach((c, i) => { c.style.setProperty("--i", i); c.classList.remove("rise"); });
+      void box.offsetWidth;
+      [...box.children].slice(0, 30).forEach((c) => c.classList.add("rise"));
+    });
+  }
 
   /* ---------------- icons: one set, 24px grid, 2px round strokes ---------------- */
   function svg(inner) {
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
+    return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
   }
+  // every icon: 2px round outline, plus one softly tinted shape (class f)
   const ICON = {
-    today: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
-    practice: svg('<path d="M6.5 7.5v9M3.5 10v4M17.5 7.5v9M20.5 10v4M6.5 12h11"/>'),
-    library: svg('<path d="M12 6.5C10.5 5 8 4.5 3.5 4.5v13c4.5 0 7 .5 8.5 2 1.5-1.5 4-2 8.5-2v-13c-4.5 0-7 .5-8.5 2zM12 6.5v13"/>'),
-    gear: svg('<path d="M10.1 2.9L13.9 2.9L13.8 5.2L15.6 6L17.1 4.2L19.8 6.9L18 8.4L18.8 10.2L21.1 10.1L21.1 13.9L18.8 13.8L18 15.6L19.8 17.1L17.1 19.8L15.6 18L13.8 18.8L13.9 21.1L10.1 21.1L10.2 18.8L8.4 18L6.9 19.8L4.2 17.1L6 15.6L5.2 13.8L2.9 13.9L2.9 10.1L5.2 10.2L6 8.4L4.2 6.9L6.9 4.2L8.4 6L10.2 5.2z"/><circle cx="12" cy="12" r="2.8"/>'),
-    speaker: svg('<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>'),
-    slow: svg('<path d="M4.5 15a6.5 6.5 0 0 1 13 0z"/><circle cx="20" cy="12.5" r="1.8"/><path d="M8 15v2.5M14 15v2.5M4.5 15l-2 .8M9 10.2l2 4.8M13 10.2L11 15"/>'),
+    today: svg('<circle class="f" cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
+    practice: svg('<rect class="f" x="5" y="7" width="3.5" height="10" rx="1.4"/><rect class="f" x="15.5" y="7" width="3.5" height="10" rx="1.4"/><path d="M2.5 10.5v3M21.5 10.5v3M8.5 12h7"/>'),
+    library: svg('<path class="f" d="M12 6.5C10.5 5 8 4.5 3.5 4.5v13c4.5 0 7 .5 8.5 2 1.5-1.5 4-2 8.5-2v-13c-4.5 0-7 .5-8.5 2z"/><path d="M12 6.5v13"/>'),
+    gear: svg('<path class="f" d="M10.1 2.9L13.9 2.9L13.8 5.2L15.6 6L17.1 4.2L19.8 6.9L18 8.4L18.8 10.2L21.1 10.1L21.1 13.9L18.8 13.8L18 15.6L19.8 17.1L17.1 19.8L15.6 18L13.8 18.8L13.9 21.1L10.1 21.1L10.2 18.8L8.4 18L6.9 19.8L4.2 17.1L6 15.6L5.2 13.8L2.9 13.9L2.9 10.1L5.2 10.2L6 8.4L4.2 6.9L6.9 4.2L8.4 6L10.2 5.2z"/><circle cx="12" cy="12" r="2.8"/>'),
+    speaker: svg('<path class="f" d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>'),
+    slow: svg('<path class="f" d="M4.5 15a6.5 6.5 0 0 1 13 0z"/><circle cx="20" cy="12.5" r="1.8"/><path d="M8 15v2.5M14 15v2.5M4.5 15l-2 .8M9 10.2l2 4.8M13 10.2L11 15"/>'),
     check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
     cross: svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
-    search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
-    copy: svg('<rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/>'),
+    search: svg('<circle class="f" cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
     chevron: svg('<path d="M9 5.5l6.5 6.5L9 18.5"/>'),
     back: svg('<path d="M15 5.5L8.5 12l6.5 6.5"/>'),
-    trash: svg('<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>'),
-    filter: svg('<path d="M4 6.5h16M7 12h10M10 17.5h4"/>'),
-    flame: svg('<path d="M12.5 2.5c.5 3.5 5 5.5 5 10.5a5.5 5.5 0 0 1-11 0c0-2 .8-3.6 1.8-4.7.3 1.5 1 2.4 1.9 2.8-.2-3 .5-6.4 2.3-8.6z"/>'),
-    cards: svg('<rect x="3.5" y="7.5" width="12.5" height="13" rx="2.5"/><path d="M8 4h10a2.5 2.5 0 0 1 2.5 2.5V17"/>'),
-    quiz: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.9M12 16.6v.1"/>'),
-    pattern: svg('<rect x="2.5" y="8" width="7.5" height="8" rx="2"/><rect x="14" y="8" width="7.5" height="8" rx="2"/><path d="M10 12h4"/>'),
-    dialogue: svg('<path d="M4.5 4.5h9A2 2 0 0 1 15.5 6.5v4.5a2 2 0 0 1-2 2H8.5L5 16v-3h-.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z"/><path d="M18.5 10h1a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H19v3L15.5 18.5H12"/>'),
-    trouble: svg('<path d="M5 21V4.5h13l-2.5 4 2.5 4H5"/>'),
-    download: svg('<path d="M12 4v11M7.5 11l4.5 4.5L16.5 11M4.5 19.5h15"/>'),
-    upload: svg('<path d="M12 15.5V4.5M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/>'),
-    food: svg('<path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0zM9 20h6M10 8L8.5 2.5M13.5 8l.5-5.5"/>'),
-    work: svg('<rect x="3" y="7.5" width="18" height="12" rx="2.5"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3 13h18"/>'),
-    plans: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
-    feelings: svg('<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/>'),
-    "daily life": svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'),
-    "small talk": svg('<path d="M5.5 4.5h13A2.5 2.5 0 0 1 21 7v7a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4h-.5A2.5 2.5 0 0 1 3 14V7a2.5 2.5 0 0 1 2.5-2.5z"/>'),
-    people: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>'),
-    shopping: svg('<path d="M5 8h14l1 12.5H4zM8.5 8V7a3.5 3.5 0 0 1 7 0v1"/>'),
-    travel: svg('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>'),
-    home: svg('<path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>'),
-    health: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/>'),
-    tech: svg('<rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 18h2"/>')
+    filter: svg('<path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle class="f" cx="16" cy="7" r="2.5"/><circle class="f" cx="8" cy="17" r="2.5"/>'),
+    flame: svg('<path class="f" d="M12.5 2.5c.5 3.5 5 5.5 5 10.5a5.5 5.5 0 0 1-11 0c0-2 .8-3.6 1.8-4.7.3 1.5 1 2.4 1.9 2.8-.2-3 .5-6.4 2.3-8.6z"/>'),
+    cards: svg('<rect class="f" x="3.5" y="7.5" width="12.5" height="13" rx="2.5"/><path d="M8 4h10a2.5 2.5 0 0 1 2.5 2.5V17"/>'),
+    quiz: svg('<rect class="f" x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.9M12 16.6v.1"/>'),
+    pattern: svg('<rect class="f" x="2.5" y="8" width="7.5" height="8" rx="2"/><rect x="14" y="8" width="7.5" height="8" rx="2"/><path d="M10 12h4"/>'),
+    dialogue: svg('<path class="f" d="M4.5 4.5h9a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H8.5L5 16v-3h-.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z"/><path d="M18.5 10h1a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H19v3l-3.5-3H12"/>'),
+    trouble: svg('<path class="f" d="M5 4.5h13l-2.5 4 2.5 4H5z"/><path d="M5 21V4.5"/>'),
+    all: svg('<rect class="f" x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect class="f" x="13.5" y="13.5" width="7" height="7" rx="2"/>'),
+    food: svg('<path class="f" d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 20h6M10 8L8.5 2.5M13.5 8l.5-5.5"/>'),
+    work: svg('<rect class="f" x="3" y="7.5" width="18" height="12" rx="2.5"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3 13h18"/>'),
+    plans: svg('<rect class="f" x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+    feelings: svg('<path class="f" d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/>'),
+    "daily life": svg('<circle class="f" cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'),
+    "small talk": svg('<path class="f" d="M5.5 4.5h13A2.5 2.5 0 0 1 21 7v7a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4h-.5A2.5 2.5 0 0 1 3 14V7a2.5 2.5 0 0 1 2.5-2.5z"/><path d="M8.5 10.5v.1M12 10.5v.1M15.5 10.5v.1"/>'),
+    people: svg('<circle class="f" cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>'),
+    shopping: svg('<path class="f" d="M5 8h14l1 12.5H4z"/><path d="M8.5 8V7a3.5 3.5 0 0 1 7 0v1"/>'),
+    travel: svg('<path class="f" d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+    home: svg('<path class="f" d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9.5 20.5v-6h5v6"/>'),
+    health: svg('<path class="f" d="M9.5 3.5h5v6h6v5h-6v6h-5v-6h-6v-5h6z"/>'),
+    tech: svg('<rect class="f" x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 18h2"/>')
   };
   /* ---------------- mascot: an orange cat that is also a mandarin orange ---------------- */
-  // drawn from the shape list in mascot.js; moods: happy, cheer
+  // drawn from the shape list in mascot.js. Both faces are in the drawing; CSS shows the one for the mood.
   function mascot(mood, size) {
-    const one = (s) => {
+    const one = (s, cls) => {
+      const c = cls ? ' class="' + cls + '"' : "";
       if (s.t === "ellipse") {
-        return '<ellipse cx="' + s.x + '" cy="' + s.y + '" rx="' + s.rx + '" ry="' + s.ry + '"' +
+        return "<ellipse" + c + ' cx="' + s.x + '" cy="' + s.y + '" rx="' + s.rx + '" ry="' + s.ry + '"' +
           (s.r ? ' transform="rotate(' + s.r + " " + s.x + " " + s.y + ')"' : "") + ' fill="' + s.f + '"/>';
       }
-      if (s.t === "stroke") return '<path d="' + s.d + '" fill="none" stroke="' + s.f + '" stroke-width="' + s.w + '" stroke-linecap="round" stroke-linejoin="round"/>';
-      return '<path d="' + s.d + '" fill="' + s.f + '"/>';
+      if (s.t === "stroke") return "<path" + c + ' d="' + s.d + '" fill="none" stroke="' + s.f + '" stroke-width="' + s.w + '" stroke-linecap="round" stroke-linejoin="round"/>';
+      return "<path" + c + ' d="' + s.d + '" fill="' + s.f + '"/>';
     };
     let out = "", group = "";
     MASCOT.forEach((s) => {
-      if (s.m && s.m !== mood) return;
-      const g = s.g || "";
-      if (g !== group) { if (group) out += "</g>"; if (g) out += '<g class="eye">'; group = g; }
-      out += one(s);
+      const g = s.g || "", face = s.m ? "m-" + s.m : "";
+      if (g !== group) {
+        if (group) out += "</g>";
+        if (g) out += '<g class="' + (g.indexOf("eye") === 0 ? "eye" : g) + (face ? " " + face : "") + '">';
+        group = g;
+      }
+      out += one(s, [s.k || "", g ? "" : face].join(" ").trim());
     });
     if (group) out += "</g>";
     return '<svg class="mascot ' + mood + '" viewBox="0 0 120 120" width="' + size + '" height="' + size + '" aria-hidden="true">' +
       '<ellipse class="shadow" cx="62" cy="112" rx="30" ry="3.6" fill="rgba(0,0,0,.1)"/>' +
       '<g class="body"><g transform="translate(1.5 4) scale(.0892)">' + out + "</g></g></svg>";
   }
+  // tap the cat: it hops, smiles and (on the Today screen) says something in Mandarin
+  const SAYINGS = [
+    ["加油！", "Jiāyóu!", "You can do it!"], ["你好！", "Nǐ hǎo!", "Hello!"], ["喵！", "Miāo!", "Meow!"],
+    ["很棒！", "Hěn bàng!", "Great job!"], ["慢慢来。", "Mànmàn lái.", "Take your time."],
+    ["别放弃！", "Bié fàngqì!", "Don't give up!"], ["再来一次！", "Zài lái yí cì!", "One more time!"],
+    ["今天也要加油！", "Jīntiān yě yào jiāyóu!", "Keep it up today too!"]
+  ];
+  let sayTimer = 0;
+  function pet(svg) {
+    svg.classList.remove("pet"); void svg.getBoundingClientRect(); svg.classList.add("pet");
+    clearTimeout(svg.petTimer);
+    svg.petTimer = setTimeout(() => svg.classList.remove("pet"), 1200);
+    sfx("pair"); buzz(10);
+    if (!svg.parentNode || svg.parentNode.id !== "heroMascot") return;
+    const s = pick(SAYINGS), box = $("heroSay");
+    box.innerHTML = "";
+    box.append(el("b", null, s[1]), el("span", null, s[2]));
+    box.hidden = false;
+    box.parentNode.classList.add("talking");
+    speak(s[0], true);
+    clearTimeout(sayTimer);
+    sayTimer = setTimeout(() => { box.hidden = true; box.parentNode.classList.remove("talking"); }, 2600);
+  }
+  // the big cat's eyes follow your finger
+  function lookAt(e) {
+    if (currentView !== "today") return;
+    const svg = $("heroMascot").firstElementChild;
+    if (!svg) return;
+    const r = svg.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width * 0.55), dy = e.clientY - (r.top + r.height * 0.42);
+    const d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 120) * 22;
+    svg.style.setProperty("--lx", ((dx / d) * k).toFixed(1));
+    svg.style.setProperty("--ly", ((dy / d) * k).toFixed(1));
+  }
+
   /* ---------------- storage ---------------- */
   function defaultState() {
     return {
@@ -396,37 +460,82 @@
     } catch (e) { /* sound is optional */ }
   }
 
-  /* ---------------- confetti ---------------- */
-  let confettiRaf = 0;
-  function confetti() {
+  /* ---------------- particles: confetti, sparks, celebrations ---------------- */
+  let parts = [], fxRaf = 0, fxLast = 0;
+  const FX_COLORS = ["#17a673", "#ff8a1f", "#f5a524", "#2f8fe0", "#ffffff", "#8e6bd8", "#e5484d"];
+  // shoot n pieces from (x, y); angle and spread in degrees, 0 = right, -90 = up
+  function emit(x, y, n, speed, angle, spread, o) {
     if (reduceMotion) return;
-    const c = $("confetti"), dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const W = (c.width = innerWidth * dpr), H = (c.height = innerHeight * dpr);
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    c.hidden = false;
-    const colors = ["#17a673", "#e0453a", "#f5a524", "#2f8fe0", "#ffffff", "#8e6bd8"];
-    const parts = Array.from({ length: 110 }, () => ({
-      x: W / 2 + (Math.random() - 0.5) * W * 0.25, y: H * 0.38,
-      vx: (Math.random() - 0.5) * 22 * dpr, vy: (-Math.random() * 17 - 5) * dpr,
-      w: (6 + Math.random() * 7) * dpr, h: (4 + Math.random() * 5) * dpr,
-      r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.5, c: pick(colors), round: Math.random() < 0.25
-    }));
-    const start = performance.now();
-    cancelAnimationFrame(confettiRaf);
-    (function frame(now) {
-      const t = (now - start) / 1000;
-      ctx.clearRect(0, 0, W, H);
-      ctx.globalAlpha = t > 1.5 ? Math.max(0, 1 - (t - 1.5) / 0.8) : 1;
-      parts.forEach((p) => {
-        p.vy += 0.5 * dpr; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
-        if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.h / 1.4, 0, 6.29); ctx.fill(); }
-        else ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * (0.4 + 0.6 * Math.abs(Math.cos(p.r * 2))));
-        ctx.restore();
+    o = o || {};
+    const c = $("confetti"), dpr = Math.min(window.devicePixelRatio || 1, 2), size = o.size || 1;
+    if (!c.getContext || !c.getContext("2d")) return;
+    if (c.hidden) { c.width = innerWidth * dpr; c.height = innerHeight * dpr; c.hidden = false; }
+    for (let i = 0; i < n; i++) {
+      const dir = ((angle + (Math.random() - 0.5) * spread) * Math.PI) / 180, v = speed * (0.45 + Math.random() * 0.75) * dpr;
+      parts.push({
+        x: x * dpr, y: y * dpr, vx: Math.cos(dir) * v, vy: Math.sin(dir) * v,
+        w: (5 + Math.random() * 7) * dpr * size, h: (4 + Math.random() * 5) * dpr * size,
+        r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.5, c: pick(o.colors || FX_COLORS),
+        round: Math.random() < (o.round == null ? 0.25 : o.round), age: 0,
+        life: (o.life || 2.4) * (0.7 + Math.random() * 0.5), g: (o.gravity == null ? 0.5 : o.gravity) * dpr
       });
-      if (t < 2.3) confettiRaf = requestAnimationFrame(frame); else c.hidden = true;
-    })(start);
+    }
+    if (!fxRaf) { fxLast = performance.now(); fxRaf = requestAnimationFrame(fxFrame); }
+  }
+  function fxFrame(now) {
+    const c = $("confetti"), ctx = c.getContext("2d"), dt = Math.min(2.5, (now - fxLast) / 16.7);
+    fxLast = now;
+    ctx.clearRect(0, 0, c.width, c.height);
+    parts = parts.filter((p) => (p.age += dt / 60) < p.life);
+    parts.forEach((p) => {
+      p.vy += p.g * dt; p.vx *= 0.985; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+      ctx.globalAlpha = Math.min(1, (p.life - p.age) / 0.5);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
+      if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.h / 1.4, 0, 6.29); ctx.fill(); }
+      else ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * (0.4 + 0.6 * Math.abs(Math.cos(p.r * 2))));
+      ctx.restore();
+    });
+    if (parts.length) fxRaf = requestAnimationFrame(fxFrame); else { fxRaf = 0; c.hidden = true; }
+  }
+  // two cannons from the bottom corners, then a burst in the middle
+  function confetti() {
+    const w = innerWidth, h = innerHeight;
+    emit(0, h * 0.74, 70, 21, -58, 34);
+    emit(w, h * 0.74, 70, 21, -122, 34);
+    setTimeout(() => emit(w / 2, h * 0.34, 60, 13, -90, 360), 180);
+  }
+  // a small burst from a button or tile
+  function spark(node, colors) {
+    const r = node.getBoundingClientRect();
+    emit(r.left + r.width / 2, r.top + r.height / 2, 16, 7, -90, 200,
+      { life: 0.7, gravity: 0.35, round: 0.6, size: 0.8, colors: colors || ["#17a673", "#7fe3bd", "#f5a524", "#ffffff"] });
+  }
+  // full-screen moment for the daily goal
+  let cheerTimer = 0;
+  function celebrate(title, text) {
+    let o = $("goalPop");
+    if (!o) { o = el("div", "goal-pop"); o.id = "goalPop"; document.body.appendChild(o); }
+    o.innerHTML = '<div class="rays"></div>';
+    const box = el("div", "goal-box");
+    box.innerHTML = mascot("cheer", 180);
+    box.append(el("h1", null, title), el("p", null, text), el("span", null, "Tap to continue"));
+    o.appendChild(box);
+    o.hidden = false;
+    o.onclick = () => { o.hidden = true; };
+    clearTimeout(cheerTimer);
+    cheerTimer = setTimeout(() => { o.hidden = true; }, 4200);
+    sfx("done"); confetti(); buzz([20, 60, 20]);
+  }
+  // "3 in a row" badge while you keep getting them right
+  let rightRun = 0;
+  function combo(ok) {
+    rightRun = ok ? rightRun + 1 : 0;
+    const c = $("combo");
+    c.hidden = rightRun < 3;
+    if (rightRun < 3) return;
+    c.innerHTML = ICON.flame;
+    c.appendChild(el("b", null, rightRun + " in a row"));
+    c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop");
   }
 
   /* ---------------- toast ---------------- */
@@ -460,7 +569,7 @@
     topics.innerHTML = ""; levels.innerHTML = "";
     ["all"].concat(CATEGORIES).forEach((c) => {
       const b = btn("chip topic" + (s.filter === c ? " active" : ""), null, () => { s.filter = c; save(); renderFilter(); });
-      b.innerHTML = ICON[c === "all" ? "library" : c] || "";
+      b.innerHTML = ICON[c] || "";
       b.appendChild(el("span", null, c === "all" ? "All topics" : c));
       b.setAttribute("aria-pressed", s.filter === c);
       topics.appendChild(b);
@@ -476,6 +585,7 @@
   let runBack = "today";
   function enterRun(back) {
     runBack = back || "today";
+    combo(false);
     hideSheet();
     closeSheets();
     show("run");
@@ -484,6 +594,7 @@
     hush();
     hideSheet();
     session = null; quiz = null; dlg = null; current = null;
+    combo(false);
     show(runBack);
   }
   function showRunPart(id) {
@@ -515,6 +626,7 @@
     showRunPart("runPanel");
     setRunProgress(1, 1);
     $("runCount").textContent = "";
+    $("combo").hidden = true;
     const box = $("runPanel");
     box.innerHTML = mascot(o.mood || "cheer", 132);
     box.appendChild(el("h1", null, o.title));
@@ -523,7 +635,9 @@
       const t = el("div", "tiles-3");
       o.tiles.forEach(([label, value, color]) => {
         const d = el("div", "stat-tile " + color);
-        d.append(el("span", null, label), el("b", null, value));
+        const b = el("b");
+        countText(b, value);
+        d.append(el("span", null, label), b);
         t.appendChild(d);
       });
       box.appendChild(t);
@@ -687,6 +801,9 @@
     }
     save();
     sfx(gotIt ? "ok" : "bad");
+    buzz(gotIt ? 8 : 30);
+    if (gotIt) spark($("btnGot"));
+    combo(gotIt);
     setRunProgress(session.done, session.total);
     const c = $("card");
     const go = () => {
@@ -699,7 +816,7 @@
     busy = true;
     c.classList.remove("card-in", "flip-in");
     c.classList.add(gotIt ? "out-right" : "out-left");
-    setTimeout(go, 200);
+    setTimeout(go, 240);
   }
   function firstTry(s) {
     const firsts = Object.values(s.first);
@@ -828,6 +945,8 @@
     }
     setRunProgress(quiz.i + 1, quiz.items.length);
     sfx(ok ? "ok" : "bad");
+    buzz(ok ? 8 : 30);
+    combo(ok);
     const title = !item.p ? "All matched!" : ok ? pick(["Nice!", "Correct!", "Great job!", "You got it!"]) : "Correct answer:";
     showSheet(ok, item.p, title);
   }
@@ -1274,9 +1393,7 @@
     if (state.daily[k] >= state.settings.goal * 60 && !state.metDays.includes(k)) {
       state.metDays.push(k);
       save();
-      toast("Daily goal reached. Streak: " + plural(streak(), "day"));
-      sfx("done");
-      confetti();
+      celebrate("Goal reached", "Streak: " + plural(streak(), "day"));
     }
     if (++unsavedTicks >= 10) { unsavedTicks = 0; save(); }
     if (state.daily[k] % 5 === 0) renderGoal();
@@ -1303,6 +1420,10 @@
 
   /* ---------------- today ---------------- */
   function renderToday() {
+    const ring = $("goalRing"); // the ring sweeps round from empty each time you come back
+    ring.style.transition = "none"; ring.style.strokeDashoffset = 75.4;
+    void ring.getBoundingClientRect();
+    ring.style.transition = "";
     renderGoal();
     const met = goalMet(), started = todaySeconds() >= 30;
     const due = dueList(ALL).length, known = learned();
@@ -1311,8 +1432,8 @@
     $("heroSub").textContent = due ? plural(due, "phrase") + " to review, then new ones."
       : known.length ? "New phrases are waiting for you." : "Say each phrase out loud, then check yourself.";
     $("btnStart").textContent = met ? "Practise more" : started ? "Continue" : "Start";
-    $("statPhrases").textContent = known.length;
-    $("statWords").textContent = learnedWords(known).length;
+    countUp($("statPhrases"), known.length);
+    countUp($("statWords"), learnedWords(known).length);
     const bars = $("levelBars");
     bars.innerHTML = "";
     [1, 2, 3].forEach((lv) => {
@@ -1437,18 +1558,98 @@
     dialogues: renderDialogues, trouble: renderTrouble, settings: renderSwitches
   };
   let currentView = "today";
+  const TAB_ORDER = ["today", "practice", "library"];
+  // screens slide the way an app does: tabs sideways, sub-pages push in, a session rises from the bottom
   function show(view) {
+    const prev = currentView;
+    let enter = "fade";
+    if (view === "run") enter = "up";
+    else if (prev === "run") enter = "fade";
+    else if (view !== prev && (PARENT[view] === prev || view === "settings")) enter = "right";
+    else if (view !== prev && (PARENT[prev] === view || prev === "settings")) enter = "left";
+    else {
+      const i = TAB_ORDER.indexOf(prev), j = TAB_ORDER.indexOf(view);
+      if (i >= 0 && j >= 0 && i !== j) enter = j > i ? "right" : "left";
+    }
     currentView = view;
-    document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
+    let active = null;
+    document.querySelectorAll(".view").forEach((v) => {
+      const on = v.id === "view-" + view;
+      v.classList.remove("active");
+      if (on) active = v;
+    });
     const tab = PARENT[view] || view;
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === tab));
     document.body.classList.toggle("in-run", view === "run");
     if (RENDER[view]) RENDER[view]();
+    if (active) {
+      active.dataset.enter = enter;
+      void active.offsetWidth; // restart the entrance animation
+      active.classList.add("active");
+      stagger(active);
+    }
     window.scrollTo(0, 0);
   }
   function refreshAll() {
     reindex(); renderFilter(); renderGoal(); renderSwitches();
     show(currentView === "run" ? "today" : currentView);
+  }
+
+  /* ---------------- gestures ---------------- */
+  // after the flip, swipe the card right for Got it or left for Missed it
+  function initSwipe() {
+    const c = $("card");
+    let id = null, sx = 0, sy = 0, dx = 0, drag = false;
+    c.addEventListener("pointerdown", (e) => {
+      if (!revealed || busy || e.target.closest("button")) return;
+      id = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; drag = false;
+    });
+    c.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== id) return;
+      dx = e.clientX - sx;
+      if (!drag) {
+        if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(e.clientY - sy) * 1.2) return;
+        drag = true;
+        try { c.setPointerCapture(id); } catch (err) { /* fine without */ }
+        c.classList.remove("card-in", "flip-in");
+        c.classList.add("dragging");
+      }
+      c.style.transform = "translateX(" + dx + "px) rotate(" + dx / 24 + "deg)";
+      c.classList.toggle("like", dx > 70);
+      c.classList.toggle("nope", dx < -70);
+    });
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      if (!drag) return;
+      drag = false;
+      c.classList.remove("dragging", "like", "nope");
+      c.style.transform = "";
+      if (Math.abs(dx) > 100) grade(dx > 0);
+    };
+    c.addEventListener("pointerup", end);
+    c.addEventListener("pointercancel", end);
+  }
+  // pull a bottom sheet down by its handle to close it
+  function initSheets() {
+    document.querySelectorAll(".sheet.plain").forEach((s) => {
+      const g = s.querySelector(".grabber");
+      let y0 = null, dy = 0;
+      g.addEventListener("pointerdown", (e) => { y0 = e.clientY; dy = 0; try { g.setPointerCapture(e.pointerId); } catch (err) { /* fine */ } });
+      g.addEventListener("pointermove", (e) => {
+        if (y0 === null) return;
+        dy = Math.max(0, e.clientY - y0);
+        s.style.transform = "translateY(" + dy + "px)";
+      });
+      const end = () => {
+        if (y0 === null) return;
+        y0 = null;
+        s.style.transform = "";
+        if (dy > 70) closeSheets();
+      };
+      g.addEventListener("pointerup", end);
+      g.addEventListener("pointercancel", end);
+    });
   }
 
   /* ---------------- wire up ---------------- */
@@ -1467,7 +1668,11 @@
     CATEGORIES.forEach((c) => { const o = el("option", null, c); o.value = c; $("addCategory").appendChild(o); });
     fillListen($("cardListen"), () => (current ? current.hanzi : ""));
 
-    document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => show(t.dataset.view)));
+    document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { buzz(6); show(t.dataset.view); }));
+    document.addEventListener("click", (e) => { const m = e.target.closest && e.target.closest(".mascot"); if (m) pet(m); });
+    ["pointermove", "pointerdown"].forEach((ev) => document.addEventListener(ev, lookAt, { passive: true }));
+    initSwipe();
+    initSheets();
     $("btnSettings").onclick = () => show("settings");
     $("btnStart").onclick = () => startCards(ALL, { flow: true, back: "today" });
     $("tilePhrases").onclick = () => { state.settings.lib = "mine"; show("library"); };
@@ -1584,7 +1789,7 @@
 
   // exposed for automated tests
   window.__shuoba = {
-    segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, mascot,
+    segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, mascot, celebrate,
     get state() { return state; }, get all() { return ALL; }
   };
 
