@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v17"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v18"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -31,7 +31,7 @@ Consequences for every change:
 - Final summaries are short: what changed, what could not be verified, what to do by hand.
 - For big features: plan first, then build.
 - Do not waste usage. Work directly. Use helper agents only when asked (the word list was written by cheaper helper agents at the owner's request).
-- Icons: one filled two-tone style, and every icon tile is the same green (`.mode-icon`). The owner asked for one colour, so do not bring back per-mode colours.
+- Icons: one filled two-tone style, and every icon tile is the same green (`.mode-icon`), as are the speaker buttons and the Listen and Slow pills. The owner asked for one colour, so do not bring back per-mode colours.
 - UI taste: Duolingo-like but not "vibe coded". Simple, not overloaded, feels like a phone app, polished animation.
 - The mascot is an orange cat that is also a mandarin orange, redrawn closely from a picture the owner supplied. Do not restyle it without being asked.
 - The flashcards are the feature the owner values most.
@@ -72,7 +72,7 @@ Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
 
 ## Learning rules
 
-- **Phrases:** Leitner boxes, `BOX_DAYS = [0, 0, 1, 3, 7, 14]`, 10 cards per session. "Learned" means got right at least once. `planCards(list, mode)` builds a session: "new" = unseen only; "review" = due, then learned ones least recently seen (so finished phrases can be practised any time); "mix" (default, also Today) = up to 5 due reviews alternating with new ones. Cards seen in the last 4 hours (`pr.last`, `RECENT_MS`) go to the back. A miss puts the card back in the session after 3 others and sets it due tomorrow (not now, which made the same cards open every session). The card screen header shows one segment per card (green got it, red coming back, outlined current) in place of the plain bar, with "Card N of M" and an "N to retry" pill under it; retried cards are labelled Retry, learned ones Learned.
+- **Phrases:** Leitner boxes, `BOX_DAYS = [0, 0, 1, 3, 7, 14]`, 10 cards per session. "Learned" means got right at least once. `planCards(list, mode)` builds a session: "new" = unseen only; "review" = due, then learned ones least recently seen (so finished phrases can be practised any time); "mix" (default, also Today) = up to 5 due reviews alternating with new ones. Cards seen in the last 4 hours (`pr.last`, `RECENT_MS`) go to the back. A miss puts the card back in the session after 3 others and sets it due tomorrow (not now, which made the same cards open every session). The card screen header shows one segment per card (`.pseg` inside `.psegs`; green got it, red coming back, outlined current) in place of the plain bar, with "Card N of M" and an "N to retry" pill under it; retried cards are labelled Retry, learned ones Learned.
   - Card backs and detail sheets show a word-by-word line: `breakdown(p)` walks `segment(p)` and `meaningOf()` looks up each piece in the phrase's own words, then the word list, then `GLOSSES`. Tips and pattern notes are formatted by `fillNote()` (one sentence per line, a leading "term:" in bold).
   - Fill the gap: in review, a phrase in box 3 or higher may show its pinyin with one word left out (`gapFor`). Display only, scheduling is unchanged.
   - Tone taps: on a revealed card, bú, yí and yì are underlined and a tap explains the change (`sandhiNote`).
@@ -103,7 +103,7 @@ There is no test suite in the repository. Past sessions tested with throwaway Pl
 cd chinese-practice && python3 -m http.server 8765
 ```
 
-`window.__shuoba` exposes internals for such scripts (state, vocab, segment, wordPlan, game, wsess, rush and others). At minimum run `node --check app.js`, open the app, and exercise the feature you touched in light and dark mode at phone width (390 px).
+`window.__shuoba` exposes internals for such scripts (state, vocab, segment, wordPlan, game, wsess, rush and others). `style.css` is one flat file, so check a new class name is not already taken before adding it (`.seg` is the tab switcher; reusing it for the card segments once squashed every switcher in the app). After a CSS change, look at every screen, not only the one you touched. At minimum run `node --check app.js`, open the app, and exercise the feature you touched in light and dark mode at phone width (390 px).
 
 ## Known gaps
 

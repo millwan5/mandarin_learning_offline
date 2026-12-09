@@ -1050,7 +1050,7 @@
       const missed = s.first[id] === false && !s.got[id];
       if (missed && !cur) retry++;
       if (cur) pos = i + 1;
-      box.appendChild(el("span", "seg" + (s.got[id] ? " got" : missed ? " miss" : "") + (cur ? " cur" : "")));
+      box.appendChild(el("span", "pseg" + (s.got[id] ? " got" : missed ? " miss" : "") + (cur ? " cur" : "")));
     });
     box.setAttribute("aria-label", s.done + " of " + s.total + " done");
     $("cardPos").textContent = pos ? "Card " + pos + " of " + s.ids.length : "";
