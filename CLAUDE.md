@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v14"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v15"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -31,6 +31,7 @@ Consequences for every change:
 - Final summaries are short: what changed, what could not be verified, what to do by hand.
 - For big features: plan first, then build.
 - Do not waste usage. Work directly. Use helper agents only when asked (the word list was written by cheaper helper agents at the owner's request).
+- Icons: one filled two-tone style, and every icon tile is the same green (`.mode-icon`). The owner asked for one colour, so do not bring back per-mode colours.
 - UI taste: Duolingo-like but not "vibe coded". Simple, not overloaded, feels like a phone app, polished animation.
 - The mascot is an orange cat that is also a mandarin orange, redrawn closely from a picture the owner supplied. Do not restyle it without being asked.
 - The flashcards are the feature the owner values most.
@@ -57,7 +58,7 @@ Consequences for every change:
 
 Four tabs plus Settings (gear icon):
 
-- **Today:** greeting, then one hero card (cat, goal ring, an "Up next" line computed from `planCards(ALL, "mix")` so it says what Start opens, Start button). Below: this week as 7 dots (tap for the 4-week calendar sheet), Phrases and Words progress cards, and at most one nudge (recent misses, else saved phrases). Start runs mixed flashcards, then a short quiz, then a summary. Fits one screen; keep it that way.
+- **Today:** greeting, then one hero card (cat, goal ring showing minutes today with the goal as a badge on the ring that turns green when met, an "Up next" line computed from `planCards(ALL, "mix")` so it says what Start opens, Start button). Below: this week as 7 dots (tap for the 4-week calendar sheet), Phrases and Words progress cards, and at most one nudge (recent misses, else saved phrases). Start runs mixed flashcards, then a short quiz, then a summary. Fits one screen; keep it that way.
 - **Practice:** progress box with level bars for the current filter, the filter button, Flashcards as the featured card (opens a sheet: Learn new, Review, Mix), a 2-column grid (Quiz, Climb, Patterns, Dialogues), then Struggles. The filter (`settings.src` source: everything, saved, learned, struggles; plus topic and level) applies to Flashcards, Quiz and Climb. Climb falls back to all phrases when the filter has fewer than 12 buildable ones.
 - **Words:** progress, three start tiles (Learn new, Review, Mix), one filter button (topic and start level, in a sheet), then Word Rush, Saved words, Unsure words and All words (browse and search, sub-page `wordlist`).
 - **Library:** learned phrases, learned words, saved phrases and words, all phrases, add your own phrase.
@@ -69,7 +70,7 @@ Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
 
 ## Learning rules
 
-- **Phrases:** Leitner boxes, `BOX_DAYS = [0, 0, 1, 3, 7, 14]`, 10 cards per session. "Learned" means got right at least once. `planCards(list, mode)` builds a session: "new" = unseen only; "review" = due, then learned ones least recently seen (so finished phrases can be practised any time); "mix" (default, also Today) = up to 5 due reviews alternating with new ones. Cards seen in the last 4 hours (`pr.last`, `RECENT_MS`) go to the back. A miss puts the card back in the session after 3 others and sets it due tomorrow (not now, which made the same cards open every session). The card screen shows one dot per card and an "N to retry" pill; retried cards are labelled Retry, learned ones Learned.
+- **Phrases:** Leitner boxes, `BOX_DAYS = [0, 0, 1, 3, 7, 14]`, 10 cards per session. "Learned" means got right at least once. `planCards(list, mode)` builds a session: "new" = unseen only; "review" = due, then learned ones least recently seen (so finished phrases can be practised any time); "mix" (default, also Today) = up to 5 due reviews alternating with new ones. Cards seen in the last 4 hours (`pr.last`, `RECENT_MS`) go to the back. A miss puts the card back in the session after 3 others and sets it due tomorrow (not now, which made the same cards open every session). The card screen header shows one segment per card (green got it, red coming back, outlined current) in place of the plain bar, with "Card N of M" and an "N to retry" pill under it; retried cards are labelled Retry, learned ones Learned.
 - **Saved:** `state.saved = { p: {id: time}, w: {characters: time} }`. Bookmark on the card, Save in the phrase and word detail sheets.
 - **Struggles:** every miss (cards, quiz, Climb, Words, Rush) increments `missed` and appends a time to `missAt` (last 5). `heat()` ranks by recent misses, halving each week. `state.log` keeps the last 200 finished sessions `{t, m, n, r, x}`; `x` holds missed phrase ids and `"w:" + characters` for words.
 - **Quiz:** fill the blank, word order (one clause for long sentences) and word matching. A missed question is asked once more at the end. Misses feed Struggles.

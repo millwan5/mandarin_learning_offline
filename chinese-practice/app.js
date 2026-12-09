@@ -119,8 +119,8 @@
     tech: fi('<path fill-rule="evenodd" d="M9 2h6a3.5 3.5 0 0 1 3.5 3.5v13A3.5 3.5 0 0 1 15 22H9a3.5 3.5 0 0 1-3.5-3.5v-13A3.5 3.5 0 0 1 9 2zm1.5 15.8a.9.9 0 0 0 0 1.8h3a.9.9 0 0 0 0-1.8z"/>'),
     bookmark: fi('<path d="M7.5 3h9A2.5 2.5 0 0 1 19 5.5v14.7c0 .8-.9 1.3-1.6.8L12 17.3l-5.4 3.7c-.7.5-1.6 0-1.6-.8V5.5A2.5 2.5 0 0 1 7.5 3z"/>'),
     sparkle: fi('<path d="M10.5 3.3c.2-.7 1.1-.7 1.4 0l1.5 4.3c.1.3.3.5.6.6l4.3 1.5c.7.2.7 1.1 0 1.4L14 12.6c-.3.1-.5.3-.6.6l-1.5 4.3c-.2.7-1.1.7-1.4 0L9 13.2c-.1-.3-.3-.5-.6-.6l-4.3-1.5c-.7-.2-.7-1.1 0-1.4l4.3-1.5c.3-.1.5-.3.6-.6z"/><path class="d" d="M18.2 14.8c.1-.4.7-.4.8 0l.6 1.7c0 .1.2.3.3.3l1.7.6c.4.1.4.7 0 .8l-1.7.6c-.1 0-.3.2-.3.3l-.6 1.7c-.1.4-.7.4-.8 0l-.6-1.7c0-.1-.2-.3-.3-.3l-1.7-.6c-.4-.1-.4-.7 0-.8l1.7-.6c.1 0 .3-.2.3-.3z"/>'),
-    repeat: svg('<path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3"/>'),
-    mix: svg('<path d="M3.5 7h3.2c2 0 3.1.9 4.2 2.6l2.2 4.8c1.1 1.7 2.2 2.6 4.2 2.6h3.2M3.5 17h3.2c1.6 0 2.6-.6 3.5-1.7M13.6 8.7C14.5 7.6 15.5 7 17.1 7h3.4M18 4.5L20.5 7 18 9.5M18 14.5l2.5 2.5-2.5 2.5"/>'),
+    repeat: fi('<path class="s w" d="M4.5 11.5v-1A4.5 4.5 0 0 1 9 6h5.5"/><path d="M14 2.9c0-.7.8-1.1 1.4-.7l4.3 3.1c.5.4.5 1 0 1.4l-4.3 3.1c-.6.4-1.4 0-1.4-.7z"/><path class="d s w" d="M19.5 12.5v1A4.5 4.5 0 0 1 15 18H9.5"/><path class="d" d="M10 21.1c0 .7-.8 1.1-1.4.7l-4.3-3.1c-.5-.4-.5-1 0-1.4l4.3-3.1c.6-.4 1.4 0 1.4.7z"/>'),
+    mix: fi('<path class="d s w" d="M3.5 16.5h2.7c1.6 0 2.7-.7 3.6-1.9M13.8 9.2c.9-1.1 2-1.7 3.5-1.7"/><path class="d" d="M17 4.4c0-.7.8-1.1 1.4-.7l3.7 3.1c.4.4.4 1 0 1.4l-3.7 3.1c-.6.4-1.4 0-1.4-.7z"/><path class="s w" d="M3.5 7.5h2.7c2 0 3.2 1 4.2 2.7l2.2 3.6c1 1.7 2.2 2.7 4.2 2.7h.5"/><path d="M17 13.4c0-.7.8-1.1 1.4-.7l3.7 3.1c.4.4.4 1 0 1.4l-3.7 3.1c-.6.4-1.4 0-1.4-.7z"/>'),
     leaf: fi('<path d="M20.5 3.5c.3 8.5-3 14.5-10 14.5-1.2 0-2.3-.2-3.3-.7L5 20.5a1.1 1.1 0 0 1-1.6-1.6l2.2-2.2A6.5 6.5 0 0 1 5 13.5c0-6 6-9.7 15.5-10z"/>')
   };
   /* ---------------- mascot: an orange cat that is also a mandarin orange ---------------- */
@@ -716,6 +716,10 @@
   }
   function showRunPart(id) {
     ["cardArea", "quizBox", "dialogBox", "runPanel"].forEach((x) => { $(x).hidden = x !== id; });
+    const cards = id === "cardArea"; // cards get one segment each instead of the plain bar
+    $("runSegs").hidden = !cards;
+    $("view-run").classList.toggle("cards", cards);
+    $("runFill").parentNode.hidden = cards;
     window.scrollTo(0, 0);
   }
   function setRunProgress(done, total) {
@@ -1035,18 +1039,21 @@
     }
     return (s.gap[p.id] = pickable.length ? pick(pickable) : null);
   }
-  // one dot per card: green got it, red missed and coming back, outlined is the current card
+  // one segment per card: green got it, red missed and coming back, outlined is the current card
   function renderDots() {
-    const s = session, box = $("cardDots");
+    const s = session, box = $("runSegs");
     box.innerHTML = "";
-    let retry = 0;
-    s.ids.forEach((id) => {
+    box.classList.toggle("many", s.ids.length > 14);
+    let retry = 0, pos = 0;
+    s.ids.forEach((id, i) => {
+      const cur = current && current.id === id;
       const missed = s.first[id] === false && !s.got[id];
-      if (missed && (!current || current.id !== id)) retry++;
-      const d = el("span", "dot" + (s.got[id] ? " got" : missed ? " miss" : "") + (current && current.id === id ? " cur" : ""));
-      box.appendChild(d);
+      if (missed && !cur) retry++;
+      if (cur) pos = i + 1;
+      box.appendChild(el("span", "seg" + (s.got[id] ? " got" : missed ? " miss" : "") + (cur ? " cur" : "")));
     });
     box.setAttribute("aria-label", s.done + " of " + s.total + " done");
+    $("cardPos").textContent = pos ? "Card " + pos + " of " + s.ids.length : "";
     const pill = $("retryPill");
     pill.hidden = !retry;
     pill.textContent = retry + " to retry";
@@ -2110,16 +2117,16 @@
 
     const menu = $("wordModes");
     menu.innerHTML = "";
-    const rows = [["rush", "gold", "Word Rush", state.game.rush ? "Best score " + state.game.rush : "60 seconds, as many words as you can", startRush]];
+    const rows = [["rush", "Word Rush", state.game.rush ? "Best score " + state.game.rush : "60 seconds, as many words as you can", startRush]];
     const nSaved = Object.keys(state.saved.w).length;
-    if (nSaved) rows.push(["bookmark", "gold", "Saved words", plural(nSaved, "word") + " you saved", () => startWords({ only: shuffle(savedWords()) })]);
-    if (flagged) rows.push(["trouble", "bad", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords() })]);
-    rows.push(["search", "info", "All words", "Browse and search " + scope.length.toLocaleString() + " words", () => show("wordlist")]);
+    if (nSaved) rows.push(["bookmark", "Saved words", plural(nSaved, "word") + " you saved", () => startWords({ only: shuffle(savedWords()) })]);
+    if (flagged) rows.push(["trouble", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords() })]);
+    rows.push(["search", "All words", "Browse and search " + scope.length.toLocaleString() + " words", () => show("wordlist")]);
     $("wfilterLabel").textContent = (s.wtopic ? TOPIC_NAMES[s.wtopic] : "All topics") + " · from " + ["", "Basics", "Common", "Wider", "Advanced"][s.wlevel];
     $("wfilterCount").textContent = plural(scope.length, "word");
-    rows.forEach(([icon, color, title, sub, fn]) => {
+    rows.forEach(([icon, title, sub, fn]) => {
       const b = btn("mode", null, fn);
-      const ic = el("span", "mode-icon " + color); ic.innerHTML = ICON[icon];
+      const ic = el("span", "mode-icon"); ic.innerHTML = ICON[icon];
       const t = el("span", "mode-text");
       t.append(el("b", null, title), el("span", null, sub));
       const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
@@ -2530,7 +2537,11 @@
     const goal = state.settings.goal, secs = todaySeconds();
     const mins = Math.floor(secs / 60), met = goalMet();
     $("goalMinutes").textContent = mins;
-    $("goalTarget").textContent = goal;
+    $("goalMinutes").classList.toggle("long", mins > 99);
+    const chip = $("goalChip");
+    chip.classList.toggle("met", met);
+    chip.innerHTML = met ? ICON.check : "";
+    chip.append(goal + " min goal");
     $("goalRing").style.strokeDashoffset = 75.4 * (1 - Math.min(1, secs / (goal * 60)));
     $("streakStat").classList.toggle("lit", met);
     $("streakCount").textContent = streak();
@@ -2593,12 +2604,12 @@
     // one nudge at most: recent misses first, then saved phrases
     const nudge = $("nudge"), missed = recentMisses(), saved = savedPhrases();
     nudge.hidden = !missed && !saved.length;
-    if (missed) fillNudge(nudge, "trouble", "bad", plural(missed, "thing") + " you missed lately", "Practise them again", () => show("trouble"));
-    else if (saved.length) fillNudge(nudge, "bookmark", "gold", plural(saved.length, "saved phrase"), "Practise only these", () => startCards(savedPhrases(), { back: "today" }));
+    if (missed) fillNudge(nudge, "trouble", plural(missed, "thing") + " you missed lately", "Practise them again", () => show("trouble"));
+    else if (saved.length) fillNudge(nudge, "bookmark", plural(saved.length, "saved phrase"), "Practise only these", () => startCards(savedPhrases(), { back: "today" }));
   }
-  function fillNudge(b, icon, color, title, sub, fn) {
+  function fillNudge(b, icon, title, sub, fn) {
     b.innerHTML = "";
-    const ic = el("span", "mode-icon " + color); ic.innerHTML = ICON[icon];
+    const ic = el("span", "mode-icon"); ic.innerHTML = ICON[icon];
     const t = el("span", "mode-text");
     t.append(el("b", null, title), el("span", null, sub));
     const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
@@ -2642,9 +2653,9 @@
   }
 
   /* ---------------- practice menu ---------------- */
-  function modeRow(icon, color, title, sub, fn) {
+  function modeRow(icon, title, sub, fn) {
     const b = btn("mode", null, fn);
-    const ic = el("span", "mode-icon " + color); ic.innerHTML = ICON[icon];
+    const ic = el("span", "mode-icon"); ic.innerHTML = ICON[icon];
     const t = el("span", "mode-text");
     t.append(el("b", null, title), el("span", null, sub));
     const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
@@ -2681,9 +2692,9 @@
     box.innerHTML = "";
     const go = (mode) => () => { closeSheets(); startCards(filtered(), { mode, back: "practice" }); };
     box.append(
-      modeRow("sparkle", "go", "Learn new", c.fresh ? c.fresh.toLocaleString() + " new phrases left. Only ones you have not seen" : "No new phrases left in this filter", go("new")),
-      modeRow("repeat", "info", "Review", c.due ? c.due + " due now, then learned ones you have not seen for a while" : c.met ? "Practise phrases you have already done" : "Nothing learned here yet", go("review")),
-      modeRow("mix", "vio", "Mix", "Some reviews and some new phrases, taking turns", go("mix"))
+      modeRow("sparkle", "Learn new", c.fresh ? c.fresh.toLocaleString() + " new phrases left. Only ones you have not seen" : "No new phrases left in this filter", go("new")),
+      modeRow("repeat", "Review", c.due ? c.due + " due now, then learned ones you have not seen for a while" : c.met ? "Practise phrases you have already done" : "Nothing learned here yet", go("review")),
+      modeRow("mix", "Mix", "Some reviews and some new phrases, taking turns", go("mix"))
     );
     openSheet("cardSheet");
   }
@@ -2695,21 +2706,21 @@
     const box = $("modeList");
     box.innerHTML = "";
     // flashcards lead; the other modes sit in a grid below
-    const feature = modeRow("cards", "go", "Flashcards", [c.due ? c.due + " due" : "", c.fresh ? c.fresh.toLocaleString() + " new" : ""].filter(Boolean).join(" · ") || "Practise what you have learned", openCardSheet);
+    const feature = modeRow("cards", "Flashcards", [c.due ? c.due + " due" : "", c.fresh ? c.fresh.toLocaleString() + " new" : ""].filter(Boolean).join(" · ") || "Practise what you have learned", openCardSheet);
     feature.classList.add("feature");
     box.appendChild(feature);
     [
-      ["quiz", "info", "Quiz", "A short test", () => startQuiz(filtered(), { back: "practice" })],
-      ["game", "gold", "Climb", state.game.best ? "Best " + state.game.best : "Build phrases", startGame],
-      ["pattern", "info", "Patterns", "One pattern at a time", () => show("patterns")],
-      ["dialogue", "vio", "Dialogues", "Play one side", () => show("dialogues")]
-    ].forEach(([icon, color, title, sub, fn]) => {
+      ["quiz", "Quiz", "A short test", () => startQuiz(filtered(), { back: "practice" })],
+      ["game", "Climb", state.game.best ? "Best " + state.game.best : "Build phrases", startGame],
+      ["pattern", "Patterns", "One pattern at a time", () => show("patterns")],
+      ["dialogue", "Dialogues", "Play one side", () => show("dialogues")]
+    ].forEach(([icon, title, sub, fn]) => {
       const b = btn("mode-tile", null, fn);
-      const ic = el("span", "mode-icon " + color); ic.innerHTML = ICON[icon];
+      const ic = el("span", "mode-icon"); ic.innerHTML = ICON[icon];
       b.append(ic, el("b", null, title), el("span", null, sub));
       box.appendChild(b);
     });
-    const st = modeRow("trouble", "bad", "Struggles", n ? plural(n, "thing") + " you have missed, and your history" : "What you miss collects here, with your history", () => show("trouble"));
+    const st = modeRow("trouble", "Struggles", n ? plural(n, "thing") + " you have missed, and your history" : "What you miss collects here, with your history", () => show("trouble"));
     st.classList.add("full");
     box.appendChild(st);
   }
