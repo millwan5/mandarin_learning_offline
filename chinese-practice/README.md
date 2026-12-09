@@ -8,6 +8,7 @@ Offline-first PWA for speaking everyday Mandarin. Plain HTML, CSS and JavaScript
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | The app |
 | `phrases.js` | The phrase library: 1,331 phrases across 12 topics and 3 levels, each with a memory tip, plus sentence patterns and vocabulary |
+| `words.js` | The everyday word list for the Words tab |
 | `mascot.js` | The mascot as a list of shapes, shared by the app and the icon script |
 | `patterns.js` | 89 sentence patterns used to group phrases for the Patterns drill |
 | `dialogues.js` | 24 short dialogues, two per topic |
@@ -26,6 +27,7 @@ How the pieces work:
 - **Pinyin first.** Pinyin is the main text everywhere, with characters small underneath (they can be hidden in Settings). Syllables are coloured by tone (can be turned off).
 - **Flashcards in sessions of 10.** See the English, say it out loud, tap to flip. Got it / Missed it. Each card has Listen and Slow audio, a memory tip, its sentence pattern and a few useful words.
 - **Spaced repetition.** Leitner boxes 1 to 5 (today, 1, 3, 7, 14 days). A miss sends the card back to box 1 and re-shows it a few cards later.
+- **Words.** A tab with about 1,500 everyday words, most useful first. New words get an intro card, then multiple choice both ways, then typed answers (pinyin without tone marks, or English) as they stick. "I already know this" skips a word and checks it once two weeks later. Words tapped on a flashcard are queued as unsure. Word Rush is a 60 second quick-fire game with a saved best score.
 - **Climb.** An arcade round: build each phrase from tiles for a score. Three lives. Every 4 right answers moves you up a stage: longer phrases, then a timer, decoy tiles and complex sentences. Your best score and stage are saved.
 - **Quiz rounds.** Each round mixes fill the blank, word order (one clause at a time for long sentences) and matching words. A missed question comes back once at the end of the round.
 - **Patterns.** Choose a pattern such as "suīrán … dànshì …" and drill every phrase that uses it.

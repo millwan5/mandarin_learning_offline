@@ -14,6 +14,7 @@
   const reduceMotion = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const PATTERN_DATA = typeof PATTERNS !== "undefined" ? PATTERNS : [];
   const DIALOGUE_DATA = typeof DIALOGUES !== "undefined" ? DIALOGUES : [];
+  const WORD_DATA = typeof WORDS !== "undefined" ? WORDS : [];
 
   /* ---------------- small helpers ---------------- */
   function el(tag, cls, text) {
@@ -72,6 +73,8 @@
   }
   // every icon: 2px round outline, plus one softly tinted shape (class f)
   const ICON = {
+    words: svg('<rect class="f" x="3" y="5" width="18" height="14" rx="3.5"/><path d="M7 15l2.5-6 2.5 6M8 13h3M16.5 9.5V15"/>'),
+    rush: svg('<path class="f" d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>'),
     game: svg('<path class="f" d="M7 3.5h10V9a5 5 0 0 1-10 0z"/><path d="M7 5.5H4v1a3 3 0 0 0 3 3M17 5.5h3v1a3 3 0 0 1-3 3M12 14v4M8.5 20.5h7"/>'),
     heart: svg('<path class="f" d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>'),
     today: svg('<circle class="f" cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
@@ -175,11 +178,12 @@
       version: 2,
       progress: {},      // id -> { box, due, got, missed, seen, at }
       custom: [],        // user phrases
-      settings: { goal: 15, filter: "all", level: 0, sound: true, hanzi: true, tones: true, lib: "mine" },
+      settings: { goal: 15, filter: "all", level: 0, sound: true, hanzi: true, tones: true, lib: "mine", typing: true, wtopic: "", wlist: "new" },
       daily: {},         // "YYYY-MM-DD" -> seconds practiced
       metDays: [],       // days the goal was reached
       dialogs: {},       // dialogue id -> times completed
-      game: { best: 0, stage: 0, plays: 0 } // Climb records
+      game: { best: 0, stage: 0, plays: 0, rush: 0 }, // Climb and Word Rush records
+      words: {}          // word (characters) -> { box, due, seen, got, missed, known, flag }
     };
   }
   let storageOk = true;
@@ -208,9 +212,13 @@
       daily: isObj(s.daily) ? s.daily : {},
       metDays: Array.isArray(s.metDays) ? s.metDays.filter((x) => typeof x === "string") : [],
       dialogs: isObj(s.dialogs) ? s.dialogs : {},
-      game: d.game
+      game: d.game,
+      words: isObj(s.words) ? s.words : {}
     };
-    if (isObj(s.game)) ["best", "stage", "plays"].forEach((k) => { if (Number.isFinite(s.game[k]) && s.game[k] > 0) out.game[k] = Math.floor(s.game[k]); });
+    Object.keys(out.words).forEach((h) => { const r = out.words[h]; if (!isObj(r) || !Number.isFinite(r.box)) delete out.words[h]; });
+    if (typeof out.settings.wtopic !== "string") out.settings.wtopic = "";
+    if (!["new", "learning", "known"].includes(out.settings.wlist)) out.settings.wlist = "new";
+    if (isObj(s.game)) ["best", "stage", "plays", "rush"].forEach((k) => { if (Number.isFinite(s.game[k]) && s.game[k] > 0) out.game[k] = Math.floor(s.game[k]); });
     if (out.settings.filter !== "all" && !CATEGORIES.includes(out.settings.filter)) out.settings.filter = "all";
     if (![0, 1, 2, 3].includes(out.settings.level)) out.settings.level = 0;
     if (![10, 15, 20].includes(out.settings.goal)) out.settings.goal = 15;
@@ -598,7 +606,7 @@
   function exitRun() {
     hush();
     hideSheet();
-    session = null; quiz = null; dlg = null; current = null; game = null;
+    session = null; quiz = null; dlg = null; current = null; game = null; wsess = null; rush = null;
     combo(false);
     show(runBack);
   }
@@ -616,10 +624,21 @@
     b.onclick = () => openDetail(p);
     return b;
   }
-  function wordChips(words) {
+  function wordChips(words, flaggable) {
     const frag = document.createDocumentFragment();
     words.forEach((x) => {
-      const b = btn("word", null, (e) => { e.stopPropagation(); speak(x.h); });
+      const b = btn("word", null, (e) => {
+        e.stopPropagation();
+        speak(x.h);
+        if (!flaggable) return;
+        const w = vocab() && VMAP.get(x.h);
+        if (!w) return;
+        const on = !(wrec(w.h) && wrec(w.h).flag);
+        setFlag(w, on);
+        b.classList.toggle("unsure", on);
+        toast(on ? "Added to Words practice" : "Removed from Words practice");
+      });
+      if (flaggable && wrec(x.h) && wrec(x.h).flag) b.classList.add("unsure");
       const hz = el("span", "hz", x.h); hz.lang = "zh-CN";
       b.append(el("span", "py", x.p), hz, el("span", "en", x.e));
       frag.appendChild(b);
@@ -767,7 +786,8 @@
     const w = $("cardWords");
     w.innerHTML = "";
     w.hidden = !(current.words && current.words.length);
-    w.appendChild(wordChips(current.words || []));
+    w.appendChild(wordChips(current.words || [], true));
+    if (current.words && current.words.length) w.appendChild(el("div", "words-hint", "Tap a word you are unsure about to practise it in Words"));
   }
   function reveal() {
     if (!current || revealed || busy) return;
@@ -1172,7 +1192,7 @@
     return { p, plan: climbPlan(p, 2, 8) };
   }
   function startGame() {
-    session = null; quiz = null; dlg = null;
+    session = null; quiz = null; dlg = null; wsess = null; rush = null;
     game = { stage: 1, inStage: 0, score: 0, lives: 3, streak: 0, right: 0, used: new Set(), missed: [], q: null };
     enterRun("practice");
     climbNext();
@@ -1342,6 +1362,450 @@
     });
   }
 
+  /* ---------------- words: a frequency-ordered vocabulary course ---------------- */
+  const TOPIC_NAMES = {
+    people: "People", numbers: "Numbers", time: "Time", grammar: "Little words", verbs: "Actions",
+    describing: "Describing", feelings: "Feelings", body: "Body and health", food: "Food", places: "Places",
+    home: "Home", clothes: "Clothes", shopping: "Shopping", travel: "Travel", work: "Work and school",
+    tech: "Tech", fun: "Fun", nature: "Nature", phrases: "From your phrases"
+  };
+  const WORD_NEW = 5;       // new words per session
+  const WORD_TYPE_BOX = 3;  // from this box on, a review is typed instead of picked
+  let VOCAB = [], VMAP = new Map(), vocabFor = -1;
+  function vocab() {
+    if (vocabFor === ALL.length) return VOCAB;
+    VOCAB = WORD_DATA.map((x) => ({ h: x[0], p: x[1], e: x[2], t: x[3], n: x[4] }));
+    VMAP = new Map(VOCAB.map((w) => [w.h, w]));
+    // words taught inside phrases join the end of the list, so any of them can be practised
+    ALL.forEach((ph) => (ph.words || []).forEach((w) => {
+      if (VMAP.has(w.h)) return;
+      const x = { h: w.h, p: w.p, e: w.e, t: "phrases", n: 5 };
+      VMAP.set(w.h, x);
+      VOCAB.push(x);
+    }));
+    vocabFor = ALL.length;
+    return VOCAB;
+  }
+  function wrec(h) { return state.words[h]; }
+  function wprog(h) {
+    if (!state.words[h]) state.words[h] = { box: 0, due: 0, seen: 0, got: 0, missed: 0 };
+    return state.words[h];
+  }
+  function wordKnown(w) { const r = wrec(w.h); return !!(r && (r.known || r.box >= 4)); }
+  function wordStatus(w) { const r = wrec(w.h); return !r || !r.seen ? "new" : wordKnown(w) ? "known" : "learning"; }
+  function flaggedWords() { return vocab().filter((w) => { const r = wrec(w.h); return r && r.flag; }); }
+  function setFlag(w, on) {
+    const r = wprog(w.h);
+    if (on) { r.flag = true; r.known = false; if (r.box > 1) r.box = 1; }
+    else delete r.flag;
+    save();
+  }
+  function markKnown(w) {
+    const r = wprog(w.h);
+    r.known = true; r.seen = 1; r.box = MAX_BOX; delete r.flag;
+    r.due = addDays(startOfToday(), 14); // one typed check later, to catch a wrong "I know this"
+    save();
+  }
+  // phrases from the library that use the word, shortest first
+  const usesCache = new Map();
+  function wordUses(w) {
+    if (usesCache.has(w.h) && usesCache.get(w.h).n === ALL.length) return usesCache.get(w.h).list;
+    let list = ALL.filter((p) => p.hanzi.includes(w.h) && segment(p).some((c) => c.text === w.h));
+    if (!list.length) list = ALL.filter((p) => p.hanzi.includes(w.h));
+    list = list.slice().sort((a, b) => a.hanzi.length - b.hanzi.length).slice(0, 4);
+    usesCache.set(w.h, { n: ALL.length, list });
+    return list;
+  }
+  function cleanPinyin(s) { return plainPinyin(s.replace(/v/gi, "ü")).replace(/[^a-z]/g, ""); }
+  function normEn(s) {
+    return s.toLowerCase().replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9' ]/g, " ").replace(/\b(to|a|an|the)\b/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function glosses(w) { return w.e.split(/[;\/,]/).map(normEn).filter(Boolean); }
+  function enMatches(input, w) { const a = normEn(input); return !!a && glosses(w).includes(a); }
+  function enTypable(w) { return glosses(w).some((g) => g.split(" ").length <= 2); }
+  function wordOptions(w, dir) {
+    const v = vocab(), list = [w], seenEn = new Set(glosses(w)), seenPy = new Set([cleanPinyin(w.p)]);
+    const len = Array.from(w.h).length;
+    const fits = (x) => x !== w && !glosses(x).some((g) => seenEn.has(g)) && !seenPy.has(cleanPinyin(x.p));
+    const near = shuffle(v.filter((x) => x.t === w.t && Math.abs(x.n - w.n) <= 1 && fits(x)));
+    const pools = [dir === "en2zh" ? near.filter((x) => Array.from(x.h).length === len) : near, near, shuffle(v.filter(fits).slice(0, 400))];
+    pools.forEach((pool) => pool.forEach((x) => {
+      if (list.length >= 4 || !fits(x)) return;
+      list.push(x);
+      glosses(x).forEach((g) => seenEn.add(g));
+      seenPy.add(cleanPinyin(x.p));
+    }));
+    return shuffle(list);
+  }
+
+  let wsess = null;
+  function wordPlan(topic) {
+    const now = Date.now();
+    const v = vocab().filter((w) => !topic || w.t === topic);
+    const flagged = flaggedWords().slice(0, 6);
+    const due = v.filter((w) => { const r = wrec(w.h); return r && r.seen && !r.flag && r.due <= now; })
+      .sort((a, b) => wrec(a.h).due - wrec(b.h).due).slice(0, 10 - flagged.length);
+    const room = flagged.length + due.length >= 8 ? 3 : WORD_NEW;
+    const fresh = v.filter((w) => { const r = wrec(w.h); return !r || (!r.seen && !r.flag); }).slice(0, room);
+    return { flagged, due, fresh };
+  }
+  function startWords(o) {
+    o = o || {};
+    const plan = o.only ? { flagged: o.only.slice(0, 10), due: [], fresh: [] } : wordPlan(state.settings.wtopic);
+    const items = [];
+    const count = {};
+    const ask = (w, dir, type) => { items.push({ w, dir, type: type || "choice" }); count[w.h] = (count[w.h] || 0) + 1; };
+    const teach = (list) => list.forEach((w, i) => {
+      items.push({ w, type: "intro" });
+      ask(w, "zh2en");
+      if (i > 0) ask(list[i - 1], "en2zh");
+      if (i === list.length - 1) ask(w, "en2zh");
+    });
+    teach(plan.flagged);
+    shuffle(plan.due.slice()).forEach((w) => {
+      const r = wrec(w.h), dir = Math.random() < 0.5 ? "en2zh" : "zh2en";
+      const typed = state.settings.typing && r.box >= WORD_TYPE_BOX && (dir === "en2zh" || enTypable(w));
+      ask(w, dir, typed ? "type" : "choice");
+    });
+    teach(plan.fresh);
+    if (!items.length) { toast(o.only ? "No words to practise" : "No words left in this topic"); return; }
+    session = null; quiz = null; dlg = null; game = null; rush = null;
+    wsess = { items, i: -1, o, left: count, miss: {}, fresh: plan.fresh.concat(plan.flagged), newDone: [], reviewed: 0, right: 0, asked: 0, pending: null };
+    enterRun("words");
+    wordNext();
+  }
+  function wordCommit() {
+    const s = wsess, pd = s && s.pending;
+    if (!pd) return;
+    s.pending = null;
+    const it = pd.item, h = it.w.h;
+    if (!it.retry) { s.asked++; if (pd.ok) s.right++; }
+    if (!pd.ok) {
+      s.miss[h] = true;
+      if (!it.retry) s.items.splice(Math.min(s.items.length, s.i + 4), 0, { w: it.w, dir: it.dir, type: "choice", retry: true });
+    }
+    if (it.retry) return;
+    s.left[h]--;
+    if (s.left[h] > 0) return;
+    const r = wprog(h), was = r.seen;
+    r.seen = 1;
+    if (s.miss[h]) { r.box = 1; r.missed++; r.known = false; }
+    else { r.box = Math.min(MAX_BOX, Math.max(1, r.box + 1)); r.got++; delete r.flag; }
+    r.due = addDays(startOfToday(), BOX_DAYS[r.box]);
+    if (!was) s.newDone.push(it.w); else s.reviewed++;
+    save();
+  }
+  function wordNext() {
+    hideSheet();
+    const s = wsess;
+    if (!s) return;
+    wordCommit();
+    s.i++;
+    if (s.i >= s.items.length) return wordsDone();
+    setRunProgress(s.i, s.items.length);
+    showRunPart("quizBox");
+    const box = $("quizBox");
+    box.innerHTML = "";
+    box.classList.remove("quiz"); void box.offsetWidth; box.classList.add("quiz");
+    const it = s.items[s.i];
+    if (it.type === "intro") wordIntro(it, box);
+    else if (it.type === "type") wordType(it, box);
+    else wordChoice(it, box);
+  }
+  function wordFace(w, big) {
+    const d = el("div", "wface" + (big ? " big" : ""));
+    const py = el("div", "pinyin"); py.appendChild(toned(w.p));
+    const hz = el("div", "hanzi hz", w.h); hz.lang = "zh-CN";
+    d.append(py, hz);
+    return d;
+  }
+  function wordIntro(it, box) {
+    const w = it.w, s = wsess, r = wrec(w.h);
+    box.append(el("div", "quiz-kicker", r && r.flag ? "Unsure word" : "New word"), wordFace(w, true), el("div", "wmean", w.e));
+    const listen = el("div", "listen");
+    fillListen(listen, () => w.h);
+    box.appendChild(listen);
+    const ex = wordUses(w)[0];
+    if (ex) {
+      const n = el("div", "note");
+      n.append(el("b", null, "In a phrase"), el("div", "wex-py", ex.pinyin), el("div", "wex-en", ex.english));
+      box.appendChild(n);
+    }
+    const row = el("div", "actions stackable");
+    row.append(
+      btn("btn btn-primary wide", "Got it", wordNext),
+      btn("btn wide", "I already know this", () => {
+        markKnown(w);
+        s.items = s.items.filter((x, k) => k <= s.i || x.w !== w);
+        s.fresh = s.fresh.filter((x) => x !== w);
+        toast("Marked as known. It will be checked once in 2 weeks.");
+        wordNext();
+      })
+    );
+    box.appendChild(row);
+    speak(w.h, true);
+  }
+  function wordAnswered(it, ok, typed) {
+    const s = wsess;
+    s.pending = { item: it, ok };
+    sfx(ok ? "ok" : "bad");
+    buzz(ok ? 8 : 30);
+    combo(ok);
+    const w = it.w;
+    showSheet(ok, { pinyin: w.p, hanzi: w.h, english: w.e }, ok ? pick(["Nice!", "Correct!", "You got it!"]) : "Correct answer:");
+    if (!ok && typed) {
+      $("sheetBody").appendChild(btn("btn wide", "I was right", () => {
+        s.pending.ok = true;
+        wordNext();
+      }));
+    }
+  }
+  function wordPrompt(it, box, kicker) {
+    const w = it.w;
+    box.appendChild(el("div", "quiz-kicker", kicker));
+    if (it.dir === "en2zh") box.appendChild(el("div", "prompt-en", w.e));
+    else {
+      box.appendChild(wordFace(w, true));
+      const listen = el("div", "listen");
+      fillListen(listen, () => w.h);
+      box.appendChild(listen);
+      speak(w.h, true);
+    }
+  }
+  function optionGrid(w, dir, done) {
+    const grid = el("div", "options" + (dir === "zh2en" ? " en" : ""));
+    wordOptions(w, dir).forEach((x) => {
+      const b = btn("opt");
+      if (dir === "en2zh") b.appendChild(stack(x.p, x.h));
+      else b.textContent = x.e;
+      b.onclick = () => {
+        if (grid.dataset.done) return;
+        grid.dataset.done = "1";
+        const ok = x === w;
+        b.classList.add(ok ? "right" : "wrong");
+        [...grid.children].forEach((n, k) => { n.disabled = true; });
+        if (!ok) grid.querySelector("[data-ok]").classList.add("right");
+        done(ok);
+      };
+      if (x === w) b.dataset.ok = "1";
+      grid.appendChild(b);
+    });
+    return grid;
+  }
+  function wordChoice(it, box) {
+    wordPrompt(it, box, it.dir === "en2zh" ? "How do you say it?" : "What does it mean?");
+    box.appendChild(optionGrid(it.w, it.dir, (ok) => wordAnswered(it, ok, false)));
+  }
+  function wordType(it, box) {
+    const w = it.w, zh = it.dir === "en2zh";
+    wordPrompt(it, box, zh ? "Type the pinyin" : "Type the English");
+    const form = el("form", "wtype");
+    const input = el("input");
+    input.type = "text";
+    input.autocomplete = "off"; input.spellcheck = false;
+    input.setAttribute("autocapitalize", "off"); input.setAttribute("autocorrect", "off");
+    input.placeholder = zh ? "pinyin, no tone marks needed" : "English meaning";
+    input.setAttribute("aria-label", input.placeholder);
+    const check = btn("btn btn-primary wide", "Check");
+    check.type = "submit";
+    const skip = btn("btn wide", "I don't know", () => finish(false));
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      input.disabled = true; check.disabled = true; skip.disabled = true;
+      input.blur();
+      wordAnswered(it, ok, true);
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (!input.value.trim()) return;
+      finish(zh ? cleanPinyin(input.value) === cleanPinyin(w.p) : enMatches(input.value, w));
+    };
+    form.append(input, check, skip);
+    box.appendChild(form);
+    setTimeout(() => { try { input.focus({ preventScroll: true }); } catch (e) { /* optional */ } }, 350);
+  }
+  function wordsDone() {
+    const s = wsess;
+    wsess = null;
+    const sections = [];
+    if (s.newDone.length) { const d = el("div", "words"); d.appendChild(wordChips(s.newDone)); sections.push(["New words", d]); }
+    const known = vocab().filter(wordKnown).length;
+    panel({
+      title: "Words done",
+      text: s.asked ? s.right + " of " + s.asked + " right first time." : "",
+      tiles: [["New", String(s.newDone.length), "gold"], ["Reviewed", String(s.reviewed), "blue"], ["Known", String(known), "green"]],
+      sections, cheer: true,
+      buttons: [["Keep going", "btn-primary", () => startWords()], ["Done", "", exitRun]]
+    });
+  }
+
+  /* ---------------- word rush: 60 seconds of quick-fire words ---------------- */
+  let rush = null;
+  const RUSH_MS = 60000;
+  function startRush() {
+    if (vocab().length < 8) { toast("Not enough words"); return; }
+    session = null; quiz = null; dlg = null; game = null; wsess = null;
+    rush = { score: 0, streak: 0, right: 0, level: 0, spent: 0, last: 0, missed: [], recent: [], lock: false };
+    enterRun("words");
+    const r = rush;
+    r.last = performance.now();
+    const frame = (now) => {
+      if (rush !== r) return;
+      if (!r.lock) r.spent += Math.min(now - r.last, 200); // pauses while an answer is shown or the app is away
+      r.last = now;
+      const left = Math.max(0, 1 - r.spent / RUSH_MS);
+      if (r.bar) { r.bar.style.transform = "scaleX(" + left + ")"; r.bar.classList.toggle("low", left < 0.2); }
+      $("runCount").textContent = Math.ceil(left * RUSH_MS / 1000) + "s";
+      if (left <= 0) { rushOver(); return; }
+      requestAnimationFrame(frame);
+    };
+    rushNext();
+    requestAnimationFrame(frame);
+  }
+  // starts on the commonest words and reaches further down the list as you keep scoring
+  function rushPick(r) {
+    const v = vocab(), reach = Math.min(v.length, 40 + r.level * 30);
+    for (let i = 0; i < 40; i++) {
+      const w = v[Math.floor(Math.random() * reach)];
+      if (r.recent.includes(w)) continue;
+      const rec = wrec(w.h);
+      if (rec && rec.seen || Math.random() < 0.45 || i > 25) return w; // words you have met come up more often
+    }
+    return v[Math.floor(Math.random() * reach)];
+  }
+  function rushNext() {
+    const r = rush;
+    if (!r) return;
+    r.lock = false;
+    const w = rushPick(r);
+    r.recent.push(w);
+    if (r.recent.length > 10) r.recent.shift();
+    const dir = r.level >= 2 && Math.random() < 0.5 ? "en2zh" : "zh2en";
+    showRunPart("quizBox");
+    $("runFill").style.width = Math.min(100, (r.right % 5) * 20) + "%";
+    const box = $("quizBox");
+    box.innerHTML = "";
+    const hud = el("div", "climb-hud");
+    const mult = 1 + Math.min(3, Math.floor(r.streak / 5));
+    const score = el("b", "climb-score", String(r.score));
+    hud.append(el("span", "rush-mult" + (mult > 1 ? " on" : ""), "×" + mult), score);
+    const timer = el("div", "climb-timer");
+    r.bar = el("div");
+    timer.appendChild(r.bar);
+    box.append(hud, timer);
+    if (dir === "en2zh") box.appendChild(el("div", "prompt-en rush-en", w.e));
+    else { box.appendChild(wordFace(w, true)); speak(w.h, true); }
+    box.appendChild(optionGrid(w, dir, (ok) => {
+      if (rush !== r) return;
+      r.lock = true;
+      sfx(ok ? "pair" : "bad");
+      buzz(ok ? 6 : 30);
+      if (ok) {
+        r.right++;
+        r.streak++;
+        r.score += 10 * mult;
+        if (r.right % 5 === 0) r.level++;
+        score.textContent = String(r.score);
+        score.classList.add("bump");
+        hud.appendChild(el("span", "climb-plus", "+" + 10 * mult));
+      } else {
+        r.streak = 0;
+        r.spent += 3000;
+        if (!r.missed.includes(w)) r.missed.push(w);
+        hud.appendChild(el("span", "climb-plus bad", "-3s"));
+      }
+      setTimeout(() => { if (rush === r) rushNext(); }, ok ? 320 : 1100);
+    }));
+  }
+  function rushOver() {
+    const r = rush;
+    if (!r) return;
+    rush = null;
+    const rec = state.game;
+    const best = r.score > (rec.rush || 0);
+    if (best) rec.rush = r.score;
+    save();
+    const sections = [];
+    if (r.missed.length) { const d = el("div", "words"); d.appendChild(wordChips(r.missed)); sections.push(["Missed words", d]); }
+    const buttons = [["Play again", "btn-primary", startRush], ["Done", "", exitRun]];
+    if (r.missed.length) buttons.splice(1, 0, ["Practise missed words", "", () => { const list = r.missed.slice(0, 10); list.forEach((w) => setFlag(w, true)); startWords({ only: list }); }]);
+    panel({
+      title: best && r.score > 0 ? "New best score" : "Time's up",
+      mood: best && r.score > 0 ? "cheer" : "happy",
+      text: plural(r.right, "word") + " right in 60 seconds.",
+      tiles: [["Score", String(r.score), "gold"], ["Right", String(r.right), "blue"], ["Best", String(rec.rush || 0), "green"]],
+      sections, cheer: best && r.score > 0, buttons
+    });
+  }
+
+  /* ---------------- words tab ---------------- */
+  let wordLimit = 40;
+  function wordRow(w) {
+    const li = el("li", "tappable");
+    const m = el("div", "li-main");
+    const zh = el("div", "li-zh hz", w.h); zh.lang = "zh-CN";
+    m.append(el("div", "li-py", w.p), el("div", "li-en", w.e), zh);
+    li.appendChild(m);
+    const r = wrec(w.h);
+    if (r && r.flag) li.appendChild(el("span", "count", "unsure"));
+    else if (wordKnown(w)) { const c = el("span", "done-badge"); c.innerHTML = ICON.check; li.appendChild(c); }
+    li.appendChild(speakBtn(w.h));
+    li.onclick = () => openWord(w);
+    return li;
+  }
+  function renderWords() {
+    const s = state.settings, v = vocab();
+    const scope = v.filter((w) => !s.wtopic || w.t === s.wtopic);
+    const known = scope.filter(wordKnown).length;
+    const learning = scope.filter((w) => wordStatus(w) === "learning").length;
+    const plan = wordPlan(s.wtopic);
+    const flagged = flaggedWords().length;
+    countUp($("wordsKnown"), known);
+    $("wordsTotal").textContent = "of " + scope.length.toLocaleString() + " words known";
+    $("wordsFill").style.width = (scope.length ? known / scope.length * 100 : 0) + "%";
+    $("wordsNote").textContent = [learning + " learning", plan.due.length + " due", flagged ? flagged + " unsure" : ""].filter(Boolean).join(" · ");
+    const todo = plan.flagged.length + plan.due.length + plan.fresh.length;
+    $("btnWords").disabled = !todo;
+    $("btnWords").textContent = !todo ? "All done here" : plan.due.length + plan.flagged.length ? "Review and learn" : "Learn new words";
+
+    const menu = $("wordModes");
+    menu.innerHTML = "";
+    const rows = [["rush", "gold", "Word Rush", state.game.rush ? "Best score " + state.game.rush : "60 seconds, as many words as you can", startRush]];
+    if (flagged) rows.push(["trouble", "bad", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords() })]);
+    rows.forEach(([icon, color, title, sub, fn]) => {
+      const b = btn("mode", null, fn);
+      const ic = el("span", "mode-icon " + color); ic.innerHTML = ICON[icon];
+      const t = el("span", "mode-text");
+      t.append(el("b", null, title), el("span", null, sub));
+      const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
+      b.append(ic, t, ch);
+      menu.appendChild(b);
+    });
+
+    const chips = $("wordTopics");
+    chips.innerHTML = "";
+    const topics = [""].concat(Object.keys(TOPIC_NAMES).filter((t) => v.some((w) => w.t === t)));
+    topics.forEach((t) => {
+      const c = btn("chip" + ((s.wtopic || "") === t ? " active" : ""), t ? TOPIC_NAMES[t] : "All topics", () => {
+        s.wtopic = t; wordLimit = 40; save(); renderWords();
+      });
+      chips.appendChild(c);
+    });
+
+    const mode = s.wlist || "new";
+    document.querySelectorAll("#wordSeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.wlist === mode));
+    const q = $("wordSearch").value.trim().toLowerCase(), qp = plainPinyin(q).replace(/\s+/g, "");
+    let list = scope.filter((w) => wordStatus(w) === mode);
+    if (q) list = (s.wtopic ? scope : v).filter((w) => w.e.toLowerCase().includes(q) || cleanPinyin(w.p).includes(qp) || w.h.includes(q));
+    const ul = $("wordList");
+    ul.innerHTML = "";
+    if (!list.length) ul.appendChild(emptyRow(q ? "No words match." : mode === "known" ? "Words you know will collect here." : mode === "learning" ? "Words you are learning will show here." : "Nothing left to learn here."));
+    list.slice(0, wordLimit).forEach((w) => ul.appendChild(wordRow(w)));
+    $("wordMore").hidden = list.length <= wordLimit;
+  }
+
   /* ---------------- dialogues: the app speaks one side, you say the other ---------------- */
   let dlg = null;
   function startDialogue(d, role) {
@@ -1488,9 +1952,18 @@
     const listen = el("div", "listen");
     fillListen(listen, () => w.h);
     b.append(el("div", "detail-en", w.e), py, hz, listen);
-    const uses = w.ids.map(byId).filter(Boolean).slice(0, 5);
+    const vw = vocab() && VMAP.get(w.h);
+    if (vw) {
+      const r = wrec(vw.h), row = el("div", "actions stackable");
+      row.append(
+        btn("btn wide", r && r.flag ? "Stop practising it" : "Unsure, practise it", () => { setFlag(vw, !(r && r.flag)); closeSheets(); refreshAll(); toast(r && r.flag ? "Removed from Words practice" : "Added to Words practice"); }),
+        btn("btn wide", wordKnown(vw) ? "Learn it again" : "I know this", () => { if (wordKnown(vw)) { const x = wprog(vw.h); x.known = false; x.box = 1; x.due = 0; save(); } else markKnown(vw); closeSheets(); refreshAll(); })
+      );
+      b.appendChild(row);
+    }
+    const uses = w.ids ? w.ids.map(byId).filter(Boolean).slice(0, 5) : wordUses(w);
     if (uses.length) {
-      b.appendChild(el("h2", "panel-h", "You met it in"));
+      b.appendChild(el("h2", "panel-h", w.ids ? "You met it in" : "Used in"));
       const list = el("div", "mini-list");
       uses.forEach((p) => list.appendChild(miniRow(p)));
       b.appendChild(list);
@@ -1719,6 +2192,7 @@
     $("soundSwitch").setAttribute("aria-checked", !!s.sound);
     $("hanziSwitch").setAttribute("aria-checked", !!s.hanzi);
     $("tonesSwitch").setAttribute("aria-checked", !!s.tones);
+    $("typingSwitch").setAttribute("aria-checked", !!s.typing);
     $("toneLegend").hidden = !s.tones;
     document.body.classList.toggle("no-hanzi", !s.hanzi);
   }
@@ -1775,11 +2249,11 @@
   /* ---------------- navigation ---------------- */
   const PARENT = { patterns: "practice", dialogues: "practice", trouble: "practice" };
   const RENDER = {
-    today: renderToday, practice: renderPractice, library: renderLibrary, patterns: renderPatterns,
+    today: renderToday, practice: renderPractice, words: renderWords, library: renderLibrary, patterns: renderPatterns,
     dialogues: renderDialogues, trouble: renderTrouble, settings: renderSwitches
   };
   let currentView = "today";
-  const TAB_ORDER = ["today", "practice", "library"];
+  const TAB_ORDER = ["today", "practice", "words", "library"];
   // screens slide the way an app does: tabs sideways, sub-pages push in, a session rises from the bottom
   function show(view) {
     const prev = currentView;
@@ -1905,7 +2379,11 @@
     $("card").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); reveal(); } };
     $("btnGot").onclick = () => grade(true);
     $("btnMiss").onclick = () => grade(false);
-    $("sheetNext").onclick = nextQuestion;
+    $("sheetNext").onclick = () => (wsess ? wordNext() : nextQuestion());
+    $("btnWords").onclick = () => startWords();
+    $("wordSearch").oninput = () => { wordLimit = 40; renderWords(); };
+    $("wordMore").onclick = () => { wordLimit += 60; renderWords(); };
+    document.querySelectorAll("#wordSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlist = b.dataset.wlist; wordLimit = 40; save(); renderWords(); }));
 
     document.querySelectorAll("#libSeg .seg-btn").forEach((b) => (b.onclick = () => {
       state.settings.lib = b.dataset.lib; libLimit = 60; save(); renderLibrary();
@@ -1934,6 +2412,7 @@
     $("soundSwitch").onclick = flip("sound");
     $("hanziSwitch").onclick = flip("hanzi");
     $("tonesSwitch").onclick = flip("tones");
+    $("typingSwitch").onclick = flip("typing");
 
     const py = $("addForm").elements.pinyin;
     py.addEventListener("input", () => {
@@ -2011,6 +2490,7 @@
   // exposed for automated tests
   window.__shuoba = {
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, mascot, celebrate,
+    vocab, wordPlan, enMatches, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get state() { return state; }, get all() { return ALL; }
   };
 

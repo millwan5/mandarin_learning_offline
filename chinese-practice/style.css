@@ -634,3 +634,31 @@ main { position: relative; }
 .brand-badge .mascot { display: block; margin-top: 2px; }
 .brand-name { font-size: 1.3rem; letter-spacing: -.01em; }
 .brand-name b { color: #f0700f; font-weight: 800; }
+
+/* ---------- words tab ---------- */
+.wprog { background: var(--surface); border: 2px solid var(--line); border-radius: 18px; padding: 14px 16px 6px; margin-bottom: 14px; }
+.wprog-top { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.wprog-top b { font-size: 2rem; font-weight: 800; line-height: 1; color: var(--go-text); font-variant-numeric: tabular-nums; }
+.wprog-top span { color: var(--muted); font-weight: 700; }
+#view-words .menu { margin: 12px 0 16px; }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px 6px; scrollbar-width: none; }
+.chips.scroll::-webkit-scrollbar { display: none; }
+.chips.scroll .chip { flex: none; white-space: nowrap; }
+#view-words .search { margin-bottom: 4px; }
+.wface { text-align: center; margin: 14px 0 6px; }
+.wface .pinyin { font-size: 2.1rem; font-weight: 800; line-height: 1.2; }
+.wface .hanzi { font-family: var(--zh); font-size: 1.5rem; color: var(--muted); margin-top: 2px; }
+.wmean { text-align: center; font-size: 1.3rem; font-weight: 700; margin-bottom: 8px; }
+.quiz > .listen { display: flex; justify-content: center; gap: 10px; margin: 6px 0 14px; }
+.wex-py { font-weight: 700; color: var(--go-text); margin-top: 2px; } .wex-en { color: var(--muted); font-size: .92rem; }
+.options.en .opt { font-family: var(--ui); font-size: 1rem; font-weight: 700; min-height: 64px; line-height: 1.25; padding: 8px 10px; }
+.wtype { display: grid; gap: 10px; margin-top: 10px; }
+.wtype input { height: 58px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); color: var(--text); font-size: 1.2rem; font-weight: 700; padding: 0 16px; text-align: center; }
+.wtype input:focus { outline: none; border-color: var(--info); }
+.sheet-body > .btn { margin-top: 10px; }
+.word.unsure { border-color: var(--gold); background: var(--gold-soft); }
+.words-hint { flex-basis: 100%; text-align: center; font-size: .8rem; color: var(--muted); }
+.rush-mult { font-weight: 800; font-size: 1.1rem; padding: 4px 12px; border-radius: 999px; background: var(--line); color: var(--muted); }
+.rush-mult.on { background: var(--gold); color: #3d2a00; animation: pop .3s ease both; }
+.rush-en { text-align: center; font-size: 1.6rem; margin: 22px 0 18px; }
+.climb-plus.bad { color: var(--bad-text); }

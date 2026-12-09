@@ -69,6 +69,30 @@
       <p class="muted small">The topic and level filter applies to Flashcards and Quiz.</p>
     </section>
 
+    <!-- Words -->
+    <section id="view-words" class="view" aria-label="Words">
+      <h1 class="page-title">Words</h1>
+      <div class="wprog">
+        <div class="wprog-top"><b id="wordsKnown">0</b><span id="wordsTotal"></span></div>
+        <div class="progress"><div id="wordsFill"></div></div>
+        <p class="muted small" id="wordsNote"></p>
+      </div>
+      <button class="btn btn-primary big wide" id="btnWords">Learn new words</button>
+      <div class="menu" id="wordModes" data-stagger></div>
+      <div class="chips scroll" id="wordTopics"></div>
+      <div class="seg" id="wordSeg">
+        <button class="seg-btn" data-wlist="new">To learn</button>
+        <button class="seg-btn" data-wlist="learning">Learning</button>
+        <button class="seg-btn" data-wlist="known">Known</button>
+      </div>
+      <div class="search">
+        <span data-icon="search"></span>
+        <input id="wordSearch" type="search" placeholder="Search English or pinyin" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <ul class="list" id="wordList"></ul>
+      <button class="btn wide" id="wordMore" hidden>Show more</button>
+    </section>
+
     <!-- Library -->
     <section id="view-library" class="view" aria-label="Library">
       <h1 class="page-title">Library</h1>
@@ -128,6 +152,7 @@
       <h2>Display and sound</h2>
       <button class="switch" id="tonesSwitch" role="switch" aria-checked="true"><span class="switch-text">Tone colours</span><span class="knob"></span></button>
       <p class="legend" id="toneLegend"><span class="t1">mā</span> flat <span class="t2">má</span> rising <span class="t3">mǎ</span> dipping <span class="t4">mà</span> falling <span class="t0">ma</span> light</p>
+      <button class="switch" id="typingSwitch" role="switch" aria-checked="true"><span class="switch-text">Typing questions in Words</span><span class="knob"></span></button>
       <button class="switch" id="hanziSwitch" role="switch" aria-checked="true"><span class="switch-text">Show Chinese characters</span><span class="knob"></span></button>
       <button class="switch" id="soundSwitch" role="switch" aria-checked="true"><span class="switch-text">Sound effects</span><span class="knob"></span></button>
       <p class="muted small" id="voiceInfo" hidden></p>
@@ -183,6 +208,7 @@
   <nav class="tabbar" aria-label="Main">
     <button class="tab active" data-view="today"><span data-icon="today"></span>Today</button>
     <button class="tab" data-view="practice"><span data-icon="practice"></span>Practice</button>
+    <button class="tab" data-view="words"><span data-icon="words"></span>Words</button>
     <button class="tab" data-view="library"><span data-icon="library"></span>Library</button>
   </nav>
 
@@ -242,6 +268,7 @@
 
   <script src="mascot.js"></script>
   <script src="phrases.js"></script>
+  <script src="words.js"></script>
   <script src="patterns.js"></script>
   <script src="dialogues.js"></script>
   <script src="app.js"></script>
