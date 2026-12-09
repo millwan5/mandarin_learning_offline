@@ -74,7 +74,6 @@
         <span id="filterLabel"></span>
         <span class="filter-count" id="filterCount"></span>
       </button>
-      <p class="muted small filter-note">The filter applies to Flashcards, Quiz and Climb. Pick Saved to practise only what you saved.</p>
       <div class="menu" id="modeList" data-stagger></div>
     </section>
 
@@ -86,16 +85,18 @@
         <div class="progress"><div id="wordsFill"></div></div>
         <p class="muted small" id="wordsNote"></p>
       </div>
-      <div class="seg-label">New words start from</div>
-      <div class="seg" id="wordLevel">
-        <button class="seg-btn" data-wlevel="1">Basics</button>
-        <button class="seg-btn" data-wlevel="2">Common</button>
-        <button class="seg-btn" data-wlevel="3">Wider</button>
-        <button class="seg-btn" data-wlevel="4">Advanced</button>
-      </div>
       <div class="start-tiles" id="wordStart"></div>
+      <button class="filter-btn" id="wfilterBtn" aria-haspopup="dialog">
+        <span data-icon="filter"></span>
+        <span id="wfilterLabel"></span>
+        <span class="filter-count" id="wfilterCount"></span>
+      </button>
       <div class="menu" id="wordModes" data-stagger></div>
-      <div class="chips scroll" id="wordTopics"></div>
+    </section>
+
+    <!-- All words: browse and search -->
+    <section id="view-wordlist" class="view" aria-label="All words">
+      <div class="subhead"><button class="icon-btn ghost" data-back="words" aria-label="Back"></button><h1>All words</h1></div>
       <div class="seg" id="wordSeg">
         <button class="seg-btn" data-wlist="new">To learn</button>
         <button class="seg-btn" data-wlist="learning">Learning</button>
@@ -258,6 +259,22 @@
       <div class="chips topics" id="topicChips"></div>
       <h2>Level</h2>
       <div class="chips" id="levelChips"></div>
+      <button class="btn btn-primary wide" data-close>Done</button>
+    </div>
+  </div>
+
+  <div class="sheet plain" id="wfilterSheet" role="dialog" aria-label="Word filter" hidden>
+    <div class="sheet-inner">
+      <div class="grabber"></div>
+      <h2>New words start from</h2>
+      <div class="seg" id="wordLevel">
+        <button class="seg-btn" data-wlevel="1">Basics</button>
+        <button class="seg-btn" data-wlevel="2">Common</button>
+        <button class="seg-btn" data-wlevel="3">Wider</button>
+        <button class="seg-btn" data-wlevel="4">Advanced</button>
+      </div>
+      <h2>Topic</h2>
+      <div class="chips" id="wordTopics"></div>
       <button class="btn btn-primary wide" data-close>Done</button>
     </div>
   </div>

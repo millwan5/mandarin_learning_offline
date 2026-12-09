@@ -656,7 +656,7 @@
     $("backdrop").hidden = false;
   }
   function closeSheets() {
-    ["filterSheet", "detailSheet", "addSheet", "cardSheet", "calSheet"].forEach((id) => { $(id).hidden = true; });
+    ["filterSheet", "detailSheet", "addSheet", "cardSheet", "calSheet", "wfilterSheet"].forEach((id) => { $(id).hidden = true; });
     $("backdrop").hidden = true;
   }
 
@@ -1973,6 +1973,9 @@
     const nSaved = Object.keys(state.saved.w).length;
     if (nSaved) rows.push(["bookmark", "gold", "Saved words", plural(nSaved, "word") + " you saved", () => startWords({ only: shuffle(savedWords()) })]);
     if (flagged) rows.push(["trouble", "bad", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords() })]);
+    rows.push(["search", "info", "All words", "Browse and search " + scope.length.toLocaleString() + " words", () => show("wordlist")]);
+    $("wfilterLabel").textContent = (s.wtopic ? TOPIC_NAMES[s.wtopic] : "All topics") + " · from " + ["", "Basics", "Common", "Wider", "Advanced"][s.wlevel];
+    $("wfilterCount").textContent = plural(scope.length, "word").replace(/^\d+/, (n) => (+n).toLocaleString());
     rows.forEach(([icon, color, title, sub, fn]) => {
       const b = btn("mode", null, fn);
       const ic = el("span", "mode-icon " + color); ic.innerHTML = ICON[icon];
@@ -2541,17 +2544,27 @@
     renderFilter();
     renderPracticeProgress();
     const n = trouble().length + troubleWords().length;
-    const modes = [
-      ["cards", "go", "Flashcards", "Learn new, review, or a mix", openCardSheet],
-      ["quiz", "info", "Quiz", "Test yourself in a short round", () => startQuiz(filtered(), { back: "practice" })],
-      ["game", "gold", "Climb", state.game.best ? "Best score " + state.game.best + ", stage " + state.game.stage : "Build phrases for a score, easy to advanced", startGame],
-      ["pattern", "info", "Patterns", "Drill one sentence pattern at a time", () => show("patterns")],
-      ["dialogue", "vio", "Dialogues", "Play one side of a short conversation", () => show("dialogues")],
-      ["trouble", "bad", "Struggles", n ? plural(n, "thing") + " you have missed, and your history" : "What you miss collects here, with your history", () => show("trouble")]
-    ];
+    const c = cardCounts(filtered());
     const box = $("modeList");
     box.innerHTML = "";
-    modes.forEach((m) => box.appendChild(modeRow(...m)));
+    // flashcards lead; the other modes sit in a grid below
+    const feature = modeRow("cards", "go", "Flashcards", [c.due ? c.due + " due" : "", c.fresh ? c.fresh.toLocaleString() + " new" : ""].filter(Boolean).join(" · ") || "Practise what you have learned", openCardSheet);
+    feature.classList.add("feature");
+    box.appendChild(feature);
+    [
+      ["quiz", "info", "Quiz", "A short test", () => startQuiz(filtered(), { back: "practice" })],
+      ["game", "gold", "Climb", state.game.best ? "Best " + state.game.best : "Build phrases", startGame],
+      ["pattern", "info", "Patterns", "One pattern at a time", () => show("patterns")],
+      ["dialogue", "vio", "Dialogues", "Play one side", () => show("dialogues")]
+    ].forEach(([icon, color, title, sub, fn]) => {
+      const b = btn("mode-tile", null, fn);
+      const ic = el("span", "mode-icon " + color); ic.innerHTML = ICON[icon];
+      b.append(ic, el("b", null, title), el("span", null, sub));
+      box.appendChild(b);
+    });
+    const st = modeRow("trouble", "bad", "Struggles", n ? plural(n, "thing") + " you have missed, and your history" : "What you miss collects here, with your history", () => show("trouble"));
+    st.classList.add("full");
+    box.appendChild(st);
   }
 
   /* ---------------- settings ---------------- */
@@ -2615,10 +2628,10 @@
   }
 
   /* ---------------- navigation ---------------- */
-  const PARENT = { patterns: "practice", dialogues: "practice", trouble: "practice" };
+  const PARENT = { patterns: "practice", dialogues: "practice", trouble: "practice", wordlist: "words" };
   const RENDER = {
     today: renderToday, practice: renderPractice, words: renderWords, library: renderLibrary, patterns: renderPatterns,
-    dialogues: renderDialogues, trouble: renderTrouble, settings: renderSwitches
+    dialogues: renderDialogues, trouble: renderTrouble, settings: renderSwitches, wordlist: renderWords
   };
   let currentView = "today";
   const TAB_ORDER = ["today", "practice", "words", "library"];
@@ -2742,6 +2755,7 @@
     $("tileWords").onclick = () => show("words");
     $("weekStrip").onclick = () => { renderCalendar(); openSheet("calSheet"); };
     $("filterBtn").onclick = () => openSheet("filterSheet");
+    $("wfilterBtn").onclick = () => openSheet("wfilterSheet");
 
     $("btnQuit").onclick = exitRun;
     $("card").onclick = reveal;

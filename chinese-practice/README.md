@@ -7,7 +7,7 @@ Offline-first PWA for speaking everyday Mandarin. Plain HTML, CSS and JavaScript
 | File | Purpose |
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | The app |
-| `phrases.js` | The phrase library: 1,331 phrases across 12 topics and 3 levels, each with a memory tip, plus sentence patterns and vocabulary |
+| `phrases.js` | The phrase library: 2,134 phrases across 12 topics and 3 levels, each with a memory tip, plus sentence patterns and vocabulary |
 | `words.js` | The everyday word list for the Words tab |
 | `mascot.js` | The mascot as a list of shapes, shared by the app and the icon script |
 | `patterns.js` | 89 sentence patterns used to group phrases for the Patterns drill |
@@ -18,8 +18,8 @@ Offline-first PWA for speaking everyday Mandarin. Plain HTML, CSS and JavaScript
 
 Three tabs, plus Settings behind the gear icon:
 
-- **Today.** One Start button. It runs your due reviews, then new cards, then a short quiz on those same phrases. Below it: minutes toward the daily goal, phrases and words learned, and a four-week calendar.
-- **Practice.** Pick one thing to drill: Flashcards, Quiz, Climb, Patterns, Dialogues or Trouble phrases. The topic and level filter applies to Flashcards and Quiz.
+- **Today.** One card with the cat, your goal ring, what is up next and one Start button. Start runs a mix of reviews and new cards, then a short quiz on those phrases. Below it: this week at a glance, your phrase and word totals, and a shortcut to what you missed lately or saved.
+- **Practice.** Flashcards (Learn new, Review or Mix), Quiz, Climb, Patterns, Dialogues and Struggles. The filter (everything, saved, learned or struggles, plus topic and level) applies to Flashcards, Quiz and Climb.
 - **Library.** My phrases (every card you have got right, newest first), My words (the vocabulary inside them) and All. Tap anything to see it again with its tip, pattern, words and audio. The + button adds your own phrase.
 
 How the pieces work:
@@ -32,7 +32,8 @@ How the pieces work:
 - **Quiz rounds.** Each round mixes fill the blank, word order (one clause at a time for long sentences) and matching words. A missed question comes back once at the end of the round.
 - **Patterns.** Choose a pattern such as "suīrán … dànshì …" and drill every phrase that uses it.
 - **Dialogues.** The app speaks one side. You say the other out loud, then check. Roles can be swapped.
-- **Trouble phrases.** Your most-missed phrases, with plain-text copy and a drill button.
+- **Struggles.** The phrases and words you missed lately, ranked by how recent the misses are, with a history of your sessions, practise buttons and plain-text copy.
+- **Saved.** Tap the bookmark on a card, or Save on any phrase or word, then practise only those from the Practice filter or the Words tab.
 - **Daily goal** of 10, 15 or 20 minutes, with a streak counter.
 - **Backup.** JSON export and import in Settings.
 - **App feel.** Screens slide like a native app, a revealed card can be swiped right (Got it) or left (Missed it), bottom sheets pull down to close, and the mascot reacts when tapped.

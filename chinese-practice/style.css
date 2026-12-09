@@ -778,3 +778,23 @@ details[open] > summary.hist-row::after { transform: rotate(-135deg); margin-top
 .nudge .chev svg { width: 20px; height: 20px; }
 #calSheet .cal { margin: 14px 0 18px; }
 .wprog .levels { margin: 4px 0 10px; }
+
+/* ---- practice: flashcards lead, other modes in a grid; words: one filter button ---- */
+#modeList { grid-template-columns: 1fr 1fr; margin-top: 14px; }
+#modeList .feature, #modeList .full { grid-column: 1 / -1; }
+.mode.feature { background: var(--go); border-color: var(--go); color: var(--on-go); box-shadow: 0 var(--edge) 0 var(--go-edge); padding-top: 18px; padding-bottom: 18px; }
+.mode.feature .mode-icon { background: color-mix(in srgb, var(--on-go) 22%, transparent); color: var(--on-go); }
+.mode.feature .mode-text b { font-size: 1.2rem; }
+.mode.feature .mode-text span, .mode.feature .chev { color: var(--on-go); opacity: .9; }
+.mode-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px; text-align: left;
+  border: 2px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+  box-shadow: 0 var(--edge) 0 var(--line); margin-bottom: var(--edge); transition: transform .12s ease, box-shadow .06s;
+}
+.mode-tile:active { transform: translateY(var(--edge)); box-shadow: none; }
+.mode-tile .mode-icon { margin-bottom: 8px; }
+.mode-tile b { font-size: 1.02rem; }
+.mode-tile span:last-child { color: var(--muted); font-size: .82rem; line-height: 1.3; }
+#view-practice .filter-btn, #view-words .filter-btn { margin-top: 0; }
+#view-words .filter-btn { margin-bottom: 14px; }
+#wfilterSheet .seg { margin-bottom: 4px; }

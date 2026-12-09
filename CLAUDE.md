@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v13"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v14"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -43,8 +43,8 @@ Consequences for every change:
 | `index.html` | All views and sheets as static markup. Script order: mascot, phrases, words, patterns, dialogues, app. |
 | `app.js` | All logic, one IIFE, about 2,500 lines. Sections are marked with `/* ---- name ---- */` comments. |
 | `style.css` | All styles. Light and dark via CSS variables. Later blocks override earlier ones. |
-| `phrases.js` | 1,331 phrases: id, hanzi, pinyin, english, category (12), level (1 to 3), tip, optional pattern and words. |
-| `words.js` | 1,486 everyday words: `[hanzi, pinyin, english, topic, tier]`, most useful first. Tier 1 = basics, 4 = less frequent. |
+| `phrases.js` | 2,134 phrases: id, hanzi, pinyin, english, category (12), level (1 to 3), tip, optional pattern and words. |
+| `words.js` | 2,805 everyday words: `[hanzi, pinyin, english, topic, tier]`, most useful first. Tier 1 = basics, 4 = less frequent. |
 | `patterns.js` | 89 grammar patterns `{t, e, k}` matched against each phrase's pattern note. Specific ones first. |
 | `dialogues.js` | 24 six-line dialogues, strictly alternating speakers A and B. |
 | `mascot.js` | The mascot as a list of shapes. Used by the app (SVG) and by the icon script. |
@@ -57,9 +57,9 @@ Consequences for every change:
 
 Four tabs plus Settings (gear icon):
 
-- **Today:** daily goal ring, streak, Start button. Start runs flashcards (due, then new), then a short quiz on those phrases, then a summary of new phrases and words.
-- **Practice:** progress box for the current filter, then Flashcards (opens a sheet: Learn new, Review, Mix), Quiz, Climb, Patterns, Dialogues, Struggles. The filter (`settings.src` source: everything, saved, learned, struggles; plus topic and level) applies to Flashcards, Quiz and Climb. Climb falls back to all phrases when the filter has fewer than 12 buildable ones.
-- **Words:** three start tiles (Learn new, Review, Mix), Word Rush, Saved words, Unsure words, browse and search.
+- **Today:** greeting, then one hero card (cat, goal ring, an "Up next" line computed from `planCards(ALL, "mix")` so it says what Start opens, Start button). Below: this week as 7 dots (tap for the 4-week calendar sheet), Phrases and Words progress cards, and at most one nudge (recent misses, else saved phrases). Start runs mixed flashcards, then a short quiz, then a summary. Fits one screen; keep it that way.
+- **Practice:** progress box with level bars for the current filter, the filter button, Flashcards as the featured card (opens a sheet: Learn new, Review, Mix), a 2-column grid (Quiz, Climb, Patterns, Dialogues), then Struggles. The filter (`settings.src` source: everything, saved, learned, struggles; plus topic and level) applies to Flashcards, Quiz and Climb. Climb falls back to all phrases when the filter has fewer than 12 buildable ones.
+- **Words:** progress, three start tiles (Learn new, Review, Mix), one filter button (topic and start level, in a sheet), then Word Rush, Saved words, Unsure words and All words (browse and search, sub-page `wordlist`).
 - **Library:** learned phrases, learned words, saved phrases and words, all phrases, add your own phrase.
 - **Struggles** (view id `trouble`): phrases and words ranked by recent misses, plus a history of the last 30 finished sessions with what was missed in each.
 
@@ -72,7 +72,7 @@ Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
 - **Phrases:** Leitner boxes, `BOX_DAYS = [0, 0, 1, 3, 7, 14]`, 10 cards per session. "Learned" means got right at least once. `planCards(list, mode)` builds a session: "new" = unseen only; "review" = due, then learned ones least recently seen (so finished phrases can be practised any time); "mix" (default, also Today) = up to 5 due reviews alternating with new ones. Cards seen in the last 4 hours (`pr.last`, `RECENT_MS`) go to the back. A miss puts the card back in the session after 3 others and sets it due tomorrow (not now, which made the same cards open every session). The card screen shows one dot per card and an "N to retry" pill; retried cards are labelled Retry, learned ones Learned.
 - **Saved:** `state.saved = { p: {id: time}, w: {characters: time} }`. Bookmark on the card, Save in the phrase and word detail sheets.
 - **Struggles:** every miss (cards, quiz, Climb, Words, Rush) increments `missed` and appends a time to `missAt` (last 5). `heat()` ranks by recent misses, halving each week. `state.log` keeps the last 200 finished sessions `{t, m, n, r, x}`; `x` holds missed phrase ids and `"w:" + characters` for words.
-- **Quiz:** fill the blank, word order (one clause for long sentences) and word matching. A missed question is asked once more at the end. Misses feed Trouble phrases.
+- **Quiz:** fill the blank, word order (one clause for long sentences) and word matching. A missed question is asked once more at the end. Misses feed Struggles.
 - **Words:** state in `state.words`, keyed by the characters. `wordPlan(topic, mode)`: "new" = up to 6 new words only; "review" = unsure and due words, topped up with met words least recently seen; "mix" = the original plan. A new word gets an intro card, then multiple choice in both directions. From box 3 the review is typed (pinyin without tone marks, or English). Each word's box moves at most once per session. A miss sends it to box 1 and repeats it later in the session. At most 5 new words per session, 3 when many are due.
   - "I already know this" sets the word to known and schedules one typed check 14 days later.
   - "New words start from" (`settings.wlevel`, 1 to 4) skips easier tiers without marking them known.
@@ -101,9 +101,9 @@ cd chinese-practice && python3 -m http.server 8765
 ## Known gaps
 
 - Never verified on a real phone: animation smoothness, swipe feel, frosted bars, audio, typing with a phone keyboard.
-- The word list and the dialogues were not reviewed by a native speaker. Word pinyin was checked by script for valid readings; neutral tones, English meanings and tier placement were not checked word by word.
+- The word list, the dialogues and the 803 phrases and 1,319 words added in December 2026 (written by a helper, checked by script for character-to-pinyin alignment only) were not reviewed by a native speaker. Word pinyin was checked by script for valid readings; neutral tones, English meanings and tier placement were not checked word by word.
 - 61 phrase pattern notes fit no pattern group.
-- Ideas offered but not built: listening stages and typing stages in Climb, a daily challenge.
+- Ideas offered but not built: listening stages and typing stages in Climb, a daily challenge, swap-one-word drills, situation packs, a "light day" of five cards, tap-to-explain tone changes.
 
 ## Workflow
 
