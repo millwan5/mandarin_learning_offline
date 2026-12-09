@@ -2537,12 +2537,10 @@
     const goal = state.settings.goal, secs = todaySeconds();
     const mins = Math.floor(secs / 60), met = goalMet();
     $("goalMinutes").textContent = mins;
-    $("goalMinutes").classList.toggle("long", mins > 99);
-    const chip = $("goalChip");
-    chip.classList.toggle("met", met);
-    chip.innerHTML = met ? ICON.check : "";
-    chip.append(goal + " min goal");
-    $("goalRing").style.strokeDashoffset = 75.4 * (1 - Math.min(1, secs / (goal * 60)));
+    $("goalOf").textContent = met ? "min" : "/ " + goal + " min"; // past the goal the target drops away
+    $("goalCheck").hidden = !met;
+    $("goalCheck").innerHTML = ICON.check;
+    $("goalFill").style.width = Math.min(1, secs / (goal * 60)) * 100 + "%";
     $("streakStat").classList.toggle("lit", met);
     $("streakCount").textContent = streak();
     document.querySelectorAll("#goalSeg .seg-btn").forEach((b) => b.classList.toggle("active", +b.dataset.goal === goal));
@@ -2570,10 +2568,10 @@
       troubleWords().filter((w) => lastMiss(wrec(w.h)) > since).length;
   }
   function renderToday() {
-    const ring = $("goalRing"); // the ring sweeps round from empty each time you come back
-    ring.style.transition = "none"; ring.style.strokeDashoffset = 75.4;
-    void ring.getBoundingClientRect();
-    ring.style.transition = "";
+    const fill = $("goalFill"); // the bar fills from empty each time you come back
+    fill.style.transition = "none"; fill.style.width = "0";
+    void fill.getBoundingClientRect();
+    fill.style.transition = "";
     renderGoal();
     const hour = new Date().getHours();
     $("greet").textContent = hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";

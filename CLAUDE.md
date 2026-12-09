@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v16"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v17"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -35,6 +35,7 @@ Consequences for every change:
 - UI taste: Duolingo-like but not "vibe coded". Simple, not overloaded, feels like a phone app, polished animation.
 - The mascot is an orange cat that is also a mandarin orange, redrawn closely from a picture the owner supplied. Do not restyle it without being asked.
 - The flashcards are the feature the owner values most.
+- The owner rejected a goal ring with text inside it twice (cramped). Keep the goal as number plus bar.
 - Ideas the owner turned down: listen-and-repeat mode, record-and-compare, reminder notifications. Typing was turned down for phrase quizzes but later asked for in the Words tab, so typing exists only there and has an off switch.
 
 ## Files
@@ -59,7 +60,7 @@ Consequences for every change:
 
 Four tabs plus Settings (gear icon):
 
-- **Today:** greeting, then one hero card (cat, goal ring showing minutes today with the goal as a badge on the ring that turns green when met, an "Up next" line computed from `planCards(ALL, "mix")` so it says what Start opens, Start button). Below: this week as 7 dots (tap for the 4-week calendar sheet), Phrases and Words progress cards, and at most one nudge (recent misses, else saved phrases). Start runs mixed flashcards, then a short quiz, then a summary. Fits one screen; keep it that way.
+- **Today:** greeting, then one hero card (cat, today's minutes as a big number with "/ 15 min" beside it and a bar under it; once the goal is met the target is replaced by a green tick, an "Up next" line computed from `planCards(ALL, "mix")` so it says what Start opens, Start button). Below: this week as 7 dots (tap for the 4-week calendar sheet), Phrases and Words progress cards, and at most one nudge (recent misses, else saved phrases). Start runs mixed flashcards, then a short quiz, then a summary. Fits one screen; keep it that way.
 - **Practice:** progress box with level bars for the current filter, the filter button, Flashcards as the featured card (opens a sheet: Learn new, Review, Mix), a 2-column grid (Quiz, Climb, Patterns, Dialogues), then Struggles. The filter (`settings.src` source: everything, saved, learned, struggles; plus topic and level) applies to Flashcards, Quiz and Climb. Climb falls back to all phrases when the filter has fewer than 12 buildable ones.
 - **Words:** progress, three start tiles (Learn new, Review, Mix), one filter button (topic and start level, in a sheet), then Word Rush, Saved words, Unsure words and All words (browse and search, sub-page `wordlist`).
 - **Library:** learned phrases, learned words, saved phrases and words, all phrases, add your own phrase.

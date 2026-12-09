@@ -74,12 +74,6 @@ h2 { font-size: .8rem; font-weight: 800; letter-spacing: .08em; text-transform: 
 #streakStat.lit .f { fill-opacity: 1; }
 #streakStat.lit { color: var(--gold); }
 #streakStat.lit svg { animation: flame 1.6s ease-in-out infinite; transform-origin: 50% 90%; }
-.ring-bg, .ring-fg { fill: none; stroke-width: 4.5; }
-.ring-bg { stroke: var(--line); }
-.ring-fg {
-  stroke: var(--go); stroke-linecap: round; stroke-dasharray: 75.4; stroke-dashoffset: 75.4;
-  transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .9s cubic-bezier(.2, .9, .3, 1);
-}
 
 /* ---------- filters ---------- */
 .filter-btn {
@@ -732,26 +726,16 @@ details[open] > summary.hist-row::after { transform: rotate(-135deg); margin-top
   background: linear-gradient(180deg, color-mix(in srgb, var(--gold-soft) 55%, var(--surface)), var(--surface) 62%);
   box-shadow: 0 var(--edge) 0 var(--line); margin-bottom: calc(14px + var(--edge));
 }
-.hero-card .hero { justify-content: space-around; padding: 0; min-height: 124px; }
-.ring-wrap { position: relative; width: 116px; height: 116px; flex: none; margin-bottom: 12px; }
-.ring-wrap svg { display: block; }
-.ring-wrap .ring-bg, .ring-wrap .ring-fg { stroke-width: 3; }
-.ring-wrap .ring-bg { stroke: color-mix(in srgb, var(--line) 70%, var(--surface)); }
-.ring-in { position: absolute; inset: 0 0 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.ring-in b { font-size: 2.3rem; font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.ring-in b.long { font-size: 1.8rem; }
-.ring-in > span { font-size: .8rem; font-weight: 800; color: var(--muted); margin-top: 2px; }
-#view-run.cards .run-count { display: none; }
-#view-run.cards .combo { top: calc(62px + env(safe-area-inset-top)); } /* level with the card count, clear of the segments */
-/* the goal sits on the ring as a small badge, and turns solid green once it is met */
-.ring-chip {
-  position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 11px; border-radius: 999px;
-  font-size: .76rem; font-weight: 800; color: var(--muted); background: var(--surface); border: 2px solid var(--line);
-  transition: background .3s, color .3s, border-color .3s;
-}
-.ring-chip.met { background: var(--go); border-color: var(--go); color: var(--on-go); }
-.ring-chip svg { width: 13px; height: 13px; stroke-width: 3.6; }
+/* today's minutes: a big number, the goal beside it, and a bar under both */
+.hero-card .hero { justify-content: flex-start; gap: 18px; padding: 0 4px; min-height: 112px; }
+.goal { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.goal-num { display: flex; align-items: baseline; gap: 7px; margin: 2px 0 12px; }
+.goal-num b { font-size: 2.9rem; font-weight: 800; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.goal-num span { font-size: 1.05rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.goal-check { align-self: center; margin-left: 2px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--go); color: var(--on-go); animation: pill-in .3s ease both; }
+.goal-check svg { width: 15px; height: 15px; stroke-width: 3.4; }
+.goal-bar { height: 12px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--line) 75%, var(--surface)); }
+.goal-bar > div { height: 100%; width: 0; border-radius: 999px; background: var(--go); transition: width .9s cubic-bezier(.2, .9, .3, 1); }
 .hero-card .say { left: 128px; }
 .up-next { display: flex; flex-direction: column; text-align: center; margin: 10px 0 2px; }
 .kicker { font-size: .74rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }

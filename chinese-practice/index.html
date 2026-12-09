@@ -33,13 +33,10 @@
       <div class="hero-card">
         <div class="hero">
           <div id="heroMascot"></div>
-          <div class="hero-text ring-wrap">
-            <svg viewBox="0 0 32 32" width="116" height="116" aria-hidden="true">
-              <circle cx="16" cy="16" r="12" class="ring-bg"/>
-              <circle cx="16" cy="16" r="12" class="ring-fg" id="goalRing"/>
-            </svg>
-            <div class="ring-in"><b id="goalMinutes">0</b><span>min</span></div>
-            <span class="ring-chip" id="goalChip"></span>
+          <div class="hero-text goal">
+            <span class="kicker">Today</span>
+            <div class="goal-num"><b id="goalMinutes">0</b><span id="goalOf"></span><i class="goal-check" id="goalCheck" hidden></i></div>
+            <div class="goal-bar"><div id="goalFill"></div></div>
           </div>
           <div class="say" id="heroSay" aria-live="polite" hidden></div>
         </div>

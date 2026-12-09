@@ -19,7 +19,7 @@ Offline-first PWA for speaking everyday Mandarin. Plain HTML, CSS and JavaScript
 
 Four tabs, plus Settings behind the gear icon:
 
-- **Today.** One card with the cat, your goal ring, what is up next and one Start button. Start runs a mix of reviews and new cards, then a short quiz on those phrases. Below it: this week at a glance, your phrase and word totals, and a shortcut to what you missed lately or saved.
+- **Today.** One card with the cat, your minutes today against your goal, what is up next and one Start button. Start runs a mix of reviews and new cards, then a short quiz on those phrases. Below it: this week at a glance, your phrase and word totals, and a shortcut to what you missed lately or saved.
 - **Practice.** Flashcards (Learn new, Review or Mix), Quiz, Climb, Patterns, Dialogues and Struggles. The filter (everything, saved, learned or struggles, plus topic and level) applies to Flashcards, Quiz and Climb.
 - **Library.** My phrases (every card you have got right, newest first), My words (the vocabulary inside them) and All. Tap anything to see it again with its tip, pattern, words and audio. The + button adds your own phrase.
 
