@@ -665,3 +665,59 @@ main { position: relative; }
 
 .seg-label { font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px 2px; }
 #wordLevel .seg-btn { padding-left: 4px; padding-right: 4px; font-size: .9rem; }
+
+/* ---- saved items, start tiles, flashcard progress, struggles ---- */
+.card { position: relative; }
+.card-save-slot { position: absolute; top: 8px; right: 8px; z-index: 2; }
+.save-btn { color: var(--muted); }
+.save-btn.card-save { border: 0; background: transparent; width: 40px; height: 40px; }
+.save-btn svg { width: 22px; height: 22px; }
+.save-btn.on, .save-wide.on { color: var(--gold); }
+.save-btn.on .f, .save-wide.on .f, .saved-badge .f { fill-opacity: 1; }
+.save-wide { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+.save-wide svg { width: 20px; height: 20px; }
+.saved-badge { color: var(--gold); display: grid; place-items: center; flex: none; }
+.saved-badge svg { width: 20px; height: 20px; }
+.li-note { font-size: .78rem; color: var(--muted); margin-top: 2px; }
+.chip-n { margin-left: 6px; font-size: .78rem; opacity: .7; font-variant-numeric: tabular-nums; }
+.filter-note { margin: 8px 2px 14px; }
+
+.card-status { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 24px; margin: 0 0 12px; flex-wrap: wrap; }
+.dots { display: flex; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); transition: background .2s, transform .2s; }
+.dot.got { background: var(--go); }
+.dot.miss { background: var(--bad); }
+.dot.cur { transform: scale(1.25); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--info); }
+.retry-pill { font-size: .74rem; font-weight: 800; color: var(--bad-text); background: var(--bad-soft); border-radius: 999px; padding: 2px 10px; animation: pill-in .25s ease both; }
+.card-label.retry { background: var(--bad-soft); color: var(--bad-text); }
+.card-label svg { width: 12px; height: 12px; stroke-width: 3; vertical-align: -1px; margin-right: 4px; }
+@keyframes pill-in { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+.start-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 calc(14px + var(--edge)); }
+.start-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 92px; padding: 10px 4px; border-radius: 16px; border: 2px solid var(--line); background: var(--surface);
+  box-shadow: 0 var(--edge) 0 var(--line); color: var(--text); font: inherit; cursor: pointer; text-align: center;
+  transition: transform .12s ease, box-shadow .06s;
+}
+.start-tile .st-ic svg { width: 26px; height: 26px; color: var(--go-text); }
+.start-tile b { font-size: .98rem; }
+.start-tile span:last-child { font-size: .74rem; color: var(--muted); line-height: 1.2; }
+.start-tile.primary { background: var(--go); border-color: var(--go); color: var(--on-go); box-shadow: 0 var(--edge) 0 var(--go-edge); }
+.start-tile.primary .st-ic svg, .start-tile.primary span:last-child { color: var(--on-go); }
+.start-tile:active:not(:disabled) { transform: translateY(var(--edge)); box-shadow: none; }
+.start-tile:disabled { opacity: .5; cursor: default; }
+
+#cardModes { margin: 12px 0 16px; }
+
+.hist-day { font-weight: 800; font-size: .8rem; color: var(--muted); margin: 14px 2px 6px; }
+.hist { border: 2px solid var(--line); border-radius: 14px; background: var(--surface); margin-bottom: 8px; }
+.hist-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; list-style: none; }
+summary.hist-row { cursor: pointer; }
+summary.hist-row::-webkit-details-marker { display: none; }
+summary.hist-row::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: -4px 2px 0 0; transition: transform .2s; }
+details[open] > summary.hist-row::after { transform: rotate(-135deg); margin-top: 4px; }
+.hist-name { flex: 1; font-weight: 700; }
+.hist-score { font-weight: 800; color: var(--go-text); font-variant-numeric: tabular-nums; }
+.hist-ok { font-size: .8rem; color: var(--muted); }
+.hist .mini-list { padding: 0 10px 10px; }

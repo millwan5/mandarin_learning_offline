@@ -60,13 +60,18 @@
     <!-- Practice -->
     <section id="view-practice" class="view" aria-label="Practice">
       <h1 class="page-title">Practice</h1>
-      <div class="menu" id="modeList" data-stagger></div>
+      <div class="wprog">
+        <div class="wprog-top"><b id="pLearned">0</b><span id="pTotal"></span></div>
+        <div class="progress"><div id="pFill"></div></div>
+        <p class="muted small" id="pNote"></p>
+      </div>
       <button class="filter-btn" id="filterBtn" aria-haspopup="dialog">
         <span id="filterIcon"></span>
         <span id="filterLabel"></span>
         <span class="filter-count" id="filterCount"></span>
       </button>
-      <p class="muted small">The topic and level filter applies to Flashcards and Quiz.</p>
+      <p class="muted small filter-note">The filter applies to Flashcards, Quiz and Climb. Pick Saved to practise only what you saved.</p>
+      <div class="menu" id="modeList" data-stagger></div>
     </section>
 
     <!-- Words -->
@@ -84,7 +89,7 @@
         <button class="seg-btn" data-wlevel="3">Wider</button>
         <button class="seg-btn" data-wlevel="4">Advanced</button>
       </div>
-      <button class="btn btn-primary big wide" id="btnWords">Learn new words</button>
+      <div class="start-tiles" id="wordStart"></div>
       <div class="menu" id="wordModes" data-stagger></div>
       <div class="chips scroll" id="wordTopics"></div>
       <div class="seg" id="wordSeg">
@@ -104,8 +109,9 @@
     <section id="view-library" class="view" aria-label="Library">
       <h1 class="page-title">Library</h1>
       <div class="seg" id="libSeg">
-        <button class="seg-btn" data-lib="mine">My phrases</button>
-        <button class="seg-btn" data-lib="words">My words</button>
+        <button class="seg-btn" data-lib="mine">Phrases</button>
+        <button class="seg-btn" data-lib="words">Words</button>
+        <button class="seg-btn" data-lib="saved">Saved</button>
         <button class="seg-btn" data-lib="all">All</button>
       </div>
       <div class="search-row">
@@ -134,15 +140,19 @@
       <ul class="list" id="dialogueList" data-stagger></ul>
     </section>
 
-    <!-- Trouble phrases -->
-    <section id="view-trouble" class="view" aria-label="Trouble phrases">
-      <div class="subhead"><button class="icon-btn ghost" data-back="practice" aria-label="Back"></button><h1>Trouble phrases</h1></div>
-      <p class="muted">The phrases you miss most. Drill them, or copy the list for a tutor.</p>
+    <!-- Struggles: what you keep missing, and your session history -->
+    <section id="view-trouble" class="view" aria-label="Struggles">
+      <div class="subhead"><button class="icon-btn ghost" data-back="practice" aria-label="Back"></button><h1>Struggles</h1></div>
+      <p class="muted">What you have missed lately in cards, quizzes, Climb and Words. Recent misses rank highest.</p>
       <div class="row">
-        <button class="btn" id="btnCopy">Copy list</button>
-        <button class="btn btn-primary" id="btnDrill">Drill these</button>
+        <button class="btn btn-primary" id="btnDrill">Practise phrases</button>
+        <button class="btn btn-primary" id="btnDrillWords">Practise words</button>
+        <button class="btn" id="btnCopy">Copy</button>
       </div>
+      <h2>Struggling now</h2>
       <ol class="list" id="troubleList" data-stagger></ol>
+      <h2>History</h2>
+      <div id="historyList"></div>
     </section>
 
     <!-- Settings -->
@@ -186,8 +196,13 @@
       <div class="combo" id="combo" hidden></div>
 
       <div id="cardArea" hidden>
+        <div class="card-status">
+          <div class="dots" id="cardDots" role="img"></div>
+          <span class="retry-pill" id="retryPill" hidden></span>
+        </div>
         <div class="card-stage">
           <div class="card" id="card" role="button" tabindex="0" aria-label="Flashcard. Tap to reveal.">
+            <span class="card-save-slot" id="cardSaveSlot"></span>
             <div class="card-label" id="cardLabel"></div>
             <div class="card-english" id="cardEnglish"></div>
             <div class="card-back" id="cardBack" hidden>
@@ -233,11 +248,23 @@
   <div class="sheet plain" id="filterSheet" role="dialog" aria-label="Filter" hidden>
     <div class="sheet-inner">
       <div class="grabber"></div>
+      <h2>Practise from</h2>
+      <div class="chips" id="srcChips"></div>
       <h2>Topic</h2>
       <div class="chips topics" id="topicChips"></div>
       <h2>Level</h2>
       <div class="chips" id="levelChips"></div>
       <button class="btn btn-primary wide" data-close>Done</button>
+    </div>
+  </div>
+
+  <div class="sheet plain" id="cardSheet" role="dialog" aria-label="Flashcards" hidden>
+    <div class="sheet-inner">
+      <div class="grabber"></div>
+      <h1 class="sheet-h">Flashcards</h1>
+      <p class="muted small" id="cardSheetInfo"></p>
+      <div class="menu" id="cardModes"></div>
+      <button class="btn wide" data-close>Cancel</button>
     </div>
   </div>
 

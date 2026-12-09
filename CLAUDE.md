@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v11"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v12"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -58,9 +58,10 @@ Consequences for every change:
 Four tabs plus Settings (gear icon):
 
 - **Today:** daily goal ring, streak, Start button. Start runs flashcards (due, then new), then a short quiz on those phrases, then a summary of new phrases and words.
-- **Practice:** Flashcards, Quiz, Climb, Patterns, Dialogues, Trouble phrases. A topic and level filter applies to Flashcards and Quiz.
-- **Words:** vocabulary course, Word Rush game, browse and search.
-- **Library:** learned phrases, learned words, all phrases, add your own phrase.
+- **Practice:** progress box for the current filter, then Flashcards (opens a sheet: Learn new, Review, Mix), Quiz, Climb, Patterns, Dialogues, Struggles. The filter (`settings.src` source: everything, saved, learned, struggles; plus topic and level) applies to Flashcards, Quiz and Climb. Climb falls back to all phrases when the filter has fewer than 12 buildable ones.
+- **Words:** three start tiles (Learn new, Review, Mix), Word Rush, Saved words, Unsure words, browse and search.
+- **Library:** learned phrases, learned words, saved phrases and words, all phrases, add your own phrase.
+- **Struggles** (view id `trouble`): phrases and words ranked by recent misses, plus a history of the last 30 finished sessions with what was missed in each.
 
 Anything interactive (cards, quiz, dialogue, games, word sessions) runs inside one full-screen view, `view-run`. `enterRun(back)` opens it and `exitRun()` closes it and clears every session variable (`session`, `quiz`, `dlg`, `game`, `wsess`, `rush`). `showRunPart(id)` picks which box is visible. `panel({...})` draws the result screen.
 
@@ -68,9 +69,11 @@ Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
 
 ## Learning rules
 
-- **Phrases:** Leitner boxes, `BOX_DAYS = [0, 0, 1, 3, 7, 14]`, 10 cards per session. "Learned" means got right at least once.
+- **Phrases:** Leitner boxes, `BOX_DAYS = [0, 0, 1, 3, 7, 14]`, 10 cards per session. "Learned" means got right at least once. `planCards(list, mode)` builds a session: "new" = unseen only; "review" = due, then learned ones least recently seen (so finished phrases can be practised any time); "mix" (default, also Today) = up to 5 due reviews alternating with new ones. Cards seen in the last 4 hours (`pr.last`, `RECENT_MS`) go to the back. A miss puts the card back in the session after 3 others and sets it due tomorrow (not now, which made the same cards open every session). The card screen shows one dot per card and an "N to retry" pill; retried cards are labelled Retry, learned ones Learned.
+- **Saved:** `state.saved = { p: {id: time}, w: {characters: time} }`. Bookmark on the card, Save in the phrase and word detail sheets.
+- **Struggles:** every miss (cards, quiz, Climb, Words, Rush) increments `missed` and appends a time to `missAt` (last 5). `heat()` ranks by recent misses, halving each week. `state.log` keeps the last 200 finished sessions `{t, m, n, r, x}`; `x` holds missed phrase ids and `"w:" + characters` for words.
 - **Quiz:** fill the blank, word order (one clause for long sentences) and word matching. A missed question is asked once more at the end. Misses feed Trouble phrases.
-- **Words:** state in `state.words`, keyed by the characters. A new word gets an intro card, then multiple choice in both directions. From box 3 the review is typed (pinyin without tone marks, or English). Each word's box moves at most once per session. A miss sends it to box 1 and repeats it later in the session. At most 5 new words per session, 3 when many are due.
+- **Words:** state in `state.words`, keyed by the characters. `wordPlan(topic, mode)`: "new" = up to 6 new words only; "review" = unsure and due words, topped up with met words least recently seen; "mix" = the original plan. A new word gets an intro card, then multiple choice in both directions. From box 3 the review is typed (pinyin without tone marks, or English). Each word's box moves at most once per session. A miss sends it to box 1 and repeats it later in the session. At most 5 new words per session, 3 when many are due.
   - "I already know this" sets the word to known and schedules one typed check 14 days later.
   - "New words start from" (`settings.wlevel`, 1 to 4) skips easier tiers without marking them known.
   - Tapping a word on a flashcard back marks it unsure (`flag`), which puts it at the front of the next Words session.
@@ -100,7 +103,6 @@ cd chinese-practice && python3 -m http.server 8765
 - Never verified on a real phone: animation smoothness, swipe feel, frosted bars, audio, typing with a phone keyboard.
 - The word list and the dialogues were not reviewed by a native speaker. Word pinyin was checked by script for valid readings; neutral tones, English meanings and tier placement were not checked word by word.
 - 61 phrase pattern notes fit no pattern group.
-- Climb misses do not feed Trouble phrases.
 - Ideas offered but not built: listening stages and typing stages in Climb, a daily challenge.
 
 ## Workflow
