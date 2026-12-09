@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v15"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v16"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -41,13 +41,14 @@ Consequences for every change:
 
 | File | What it holds |
 |---|---|
-| `index.html` | All views and sheets as static markup. Script order: mascot, phrases, words, patterns, dialogues, app. |
-| `app.js` | All logic, one IIFE, about 2,500 lines. Sections are marked with `/* ---- name ---- */` comments. |
+| `index.html` | All views and sheets as static markup. Script order: mascot, phrases, words, patterns, dialogues, glosses, app. |
+| `app.js` | All logic, one IIFE, about 3,000 lines. Sections are marked with `/* ---- name ---- */` comments. |
 | `style.css` | All styles. Light and dark via CSS variables. Later blocks override earlier ones. |
-| `phrases.js` | 2,134 phrases: id, hanzi, pinyin, english, category (12), level (1 to 3), tip, optional pattern and words. |
-| `words.js` | 2,805 everyday words: `[hanzi, pinyin, english, topic, tier]`, most useful first. Tier 1 = basics, 4 = less frequent. |
+| `phrases.js` | 3,560 phrases: id, hanzi, pinyin, english, category (12), level (1 to 3), tip, optional pattern and words. |
+| `words.js` | 4,010 everyday words: `[hanzi, pinyin, english, topic, tier]`, most useful first. Tier 1 = basics, 4 = less frequent. |
 | `patterns.js` | 89 grammar patterns `{t, e, k}` matched against each phrase's pattern note. Specific ones first. |
-| `dialogues.js` | 24 six-line dialogues, strictly alternating speakers A and B. |
+| `glosses.js` | `GLOSSES`: 525 short meanings `{characters: "meaning"}` for sentence pieces that are in no word list. Used by the word-by-word line. |
+| `dialogues.js` | 40 six-line dialogues, strictly alternating speakers A and B. |
 | `mascot.js` | The mascot as a list of shapes. Used by the app (SVG) and by the icon script. |
 | `sw.js` | Service worker: precache, cache-first, version bump shows a "New version ready" bar. |
 | `manifest.json`, `icons/` | PWA install data. Icons are generated, do not edit them by hand. |
@@ -71,6 +72,10 @@ Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
 ## Learning rules
 
 - **Phrases:** Leitner boxes, `BOX_DAYS = [0, 0, 1, 3, 7, 14]`, 10 cards per session. "Learned" means got right at least once. `planCards(list, mode)` builds a session: "new" = unseen only; "review" = due, then learned ones least recently seen (so finished phrases can be practised any time); "mix" (default, also Today) = up to 5 due reviews alternating with new ones. Cards seen in the last 4 hours (`pr.last`, `RECENT_MS`) go to the back. A miss puts the card back in the session after 3 others and sets it due tomorrow (not now, which made the same cards open every session). The card screen header shows one segment per card (green got it, red coming back, outlined current) in place of the plain bar, with "Card N of M" and an "N to retry" pill under it; retried cards are labelled Retry, learned ones Learned.
+  - Card backs and detail sheets show a word-by-word line: `breakdown(p)` walks `segment(p)` and `meaningOf()` looks up each piece in the phrase's own words, then the word list, then `GLOSSES`. Tips and pattern notes are formatted by `fillNote()` (one sentence per line, a leading "term:" in bold).
+  - Fill the gap: in review, a phrase in box 3 or higher may show its pinyin with one word left out (`gapFor`). Display only, scheduling is unchanged.
+  - Tone taps: on a revealed card, bú, yí and yì are underlined and a tap explains the change (`sandhiNote`).
+- **Light day:** a text button under Start runs 5 mixed cards with no quiz and counts the day for the streak. At most 2 per week (`LIGHT_PER_WEEK`), days kept in `state.light`.
 - **Saved:** `state.saved = { p: {id: time}, w: {characters: time} }`. Bookmark on the card, Save in the phrase and word detail sheets.
 - **Struggles:** every miss (cards, quiz, Climb, Words, Rush) increments `missed` and appends a time to `missAt` (last 5). `heat()` ranks by recent misses, halving each week. `state.log` keeps the last 200 finished sessions `{t, m, n, r, x}`; `x` holds missed phrase ids and `"w:" + characters` for words.
 - **Quiz:** fill the blank, word order (one clause for long sentences) and word matching. A missed question is asked once more at the end. Misses feed Struggles.
@@ -102,9 +107,11 @@ cd chinese-practice && python3 -m http.server 8765
 ## Known gaps
 
 - Never verified on a real phone: animation smoothness, swipe feel, frosted bars, audio, typing with a phone keyboard.
-- The word list, the dialogues and the 803 phrases and 1,319 words added in December 2026 (written by a helper, checked by script for character-to-pinyin alignment only) were not reviewed by a native speaker. Word pinyin was checked by script for valid readings; neutral tones, English meanings and tier placement were not checked word by word.
-- 61 phrase pattern notes fit no pattern group.
-- Ideas offered but not built: listening stages and typing stages in Climb, a daily challenge, swap-one-word drills, situation packs, a "light day" of five cards, tap-to-explain tone changes.
+- No native speaker has reviewed the helper-written content: the word list, the dialogues, the glosses, the tips rewritten in December 2026 and the 2,229 phrases added that month. A script checked that every character has a valid pinyin reading in order, and nothing else. Wrong tones that are still valid readings, neutral tones, English meanings, tier placement and the Cantonese sound bridges in tips are unchecked. Some glosses for fragments of longer words are loose guesses.
+- 878 of the 4,010 listed words (mostly the 1,205 added last) have no example phrase yet.
+- 817 phrases with a pattern note fall into none of the 89 pattern groups.
+- The stylesheet has no single spacing scale; later blocks override earlier ones.
+- Ideas offered but not built: listening stages and typing stages in Climb, a daily challenge, swap-one-word drills, situation packs.
 
 ## Workflow
 
