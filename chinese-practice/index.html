@@ -150,13 +150,13 @@
     <section id="view-trouble" class="view" aria-label="Struggles">
       <div class="subhead"><button class="icon-btn ghost" data-back="practice" aria-label="Back"></button><h1>Struggles</h1></div>
       <p class="muted">What you have missed lately in cards, quizzes, Climb and Words. Recent misses rank highest.</p>
-      <div class="row">
+      <div class="row pair">
         <button class="btn btn-primary" id="btnDrill">Practise phrases</button>
         <button class="btn btn-primary" id="btnDrillWords">Practise words</button>
-        <button class="btn" id="btnCopy">Copy</button>
       </div>
       <h2>Struggling now</h2>
       <ol class="list" id="troubleList" data-stagger></ol>
+      <button class="link-btn" id="btnCopy">Copy this list as text, for a tutor</button>
       <h2>History</h2>
       <div id="historyList"></div>
     </section>
@@ -166,30 +166,40 @@
       <div class="subhead"><button class="icon-btn ghost" data-back="today" aria-label="Back"></button><h1>Settings</h1></div>
 
       <h2>Daily goal</h2>
-      <div class="seg" id="goalSeg">
-        <button class="seg-btn" data-goal="10">10 min</button>
-        <button class="seg-btn" data-goal="15">15 min</button>
-        <button class="seg-btn" data-goal="20">20 min</button>
+      <div class="group">
+        <div class="seg" id="goalSeg">
+          <button class="seg-btn" data-goal="10">10 min</button>
+          <button class="seg-btn" data-goal="15">15 min</button>
+          <button class="seg-btn" data-goal="20">20 min</button>
+        </div>
+        <p class="muted small">Minutes of practice that count as a day for your streak.</p>
       </div>
 
       <h2>Display and sound</h2>
-      <button class="switch" id="tonesSwitch" role="switch" aria-checked="true"><span class="switch-text">Tone colours</span><span class="knob"></span></button>
-      <p class="legend" id="toneLegend"><span class="t1">mā</span> flat <span class="t2">má</span> rising <span class="t3">mǎ</span> dipping <span class="t4">mà</span> falling <span class="t0">ma</span> light</p>
-      <button class="switch" id="typingSwitch" role="switch" aria-checked="true"><span class="switch-text">Typing questions in Words</span><span class="knob"></span></button>
-      <button class="switch" id="hanziSwitch" role="switch" aria-checked="true"><span class="switch-text">Show Chinese characters</span><span class="knob"></span></button>
-      <button class="switch" id="soundSwitch" role="switch" aria-checked="true"><span class="switch-text">Sound effects</span><span class="knob"></span></button>
-      <p class="muted small" id="voiceInfo" hidden></p>
+      <div class="group">
+        <button class="switch" id="tonesSwitch" role="switch" aria-checked="true"><span class="switch-text">Tone colours</span><span class="knob"></span></button>
+        <p class="legend" id="toneLegend"><span class="t1">mā</span> flat <span class="t2">má</span> rising <span class="t3">mǎ</span> dipping <span class="t4">mà</span> falling <span class="t0">ma</span> light</p>
+        <button class="switch" id="hanziSwitch" role="switch" aria-checked="true"><span class="switch-text">Show Chinese characters</span><span class="knob"></span></button>
+        <button class="switch" id="typingSwitch" role="switch" aria-checked="true"><span class="switch-text">Typing questions in Words</span><span class="knob"></span></button>
+        <button class="switch" id="soundSwitch" role="switch" aria-checked="true"><span class="switch-text">Sound effects</span><span class="knob"></span></button>
+        <p class="muted small" id="voiceInfo" hidden></p>
+      </div>
 
       <h2>Backup</h2>
-      <div class="row">
-        <button class="btn" id="btnExport">Export</button>
-        <label class="btn">Import<input type="file" id="importFile" accept="application/json,.json" hidden></label>
+      <div class="group">
+        <p class="muted small">Progress lives only on this device. Export a backup now and then.</p>
+        <div class="row">
+          <button class="btn" id="btnExport">Export</button>
+          <label class="btn">Import<input type="file" id="importFile" accept="application/json,.json" hidden></label>
+        </div>
+        <p class="muted small" id="storageInfo"></p>
       </div>
-      <p class="muted small">Progress lives only on this device. Export a backup now and then.</p>
-      <p class="muted small" id="storageInfo"></p>
 
       <h2>Start over</h2>
-      <button class="btn btn-miss wide" id="btnReset">Reset all progress</button>
+      <div class="group">
+        <p class="muted small">Erases progress, streaks, saved items and your own phrases.</p>
+        <button class="btn btn-miss wide" id="btnReset">Reset all progress</button>
+      </div>
     </section>
 
     <!-- Running a session: cards, quiz or dialogue -->

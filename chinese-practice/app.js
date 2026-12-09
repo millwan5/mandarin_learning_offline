@@ -41,7 +41,7 @@
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
   function isObj(x) { return x && typeof x === "object" && !Array.isArray(x); }
   function plainPinyin(s) { return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ü/g, "u").toLowerCase(); }
-  function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+  function plural(n, word) { return n.toLocaleString("en") + " " + word + (n === 1 ? "" : "s"); }
   function matches(n) { return n + (n === 1 ? " match" : " matches"); }
   // a short tick on phones that support it
   function buzz(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern || 8); } catch (e) { /* optional */ } }
@@ -2116,7 +2116,7 @@
     if (flagged) rows.push(["trouble", "bad", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords() })]);
     rows.push(["search", "info", "All words", "Browse and search " + scope.length.toLocaleString() + " words", () => show("wordlist")]);
     $("wfilterLabel").textContent = (s.wtopic ? TOPIC_NAMES[s.wtopic] : "All topics") + " · from " + ["", "Basics", "Common", "Wider", "Advanced"][s.wlevel];
-    $("wfilterCount").textContent = plural(scope.length, "word").replace(/^\d+/, (n) => (+n).toLocaleString());
+    $("wfilterCount").textContent = plural(scope.length, "word");
     rows.forEach(([icon, color, title, sub, fn]) => {
       const b = btn("mode", null, fn);
       const ic = el("span", "mode-icon " + color); ic.innerHTML = ICON[icon];
@@ -2313,10 +2313,10 @@
     b.append(el("div", "detail-en", w.e), py, hz, listen, savedToggle("w", w.h));
     const vw = vocab() && VMAP.get(w.h);
     if (vw) {
-      const r = wrec(vw.h), row = el("div", "actions stackable");
+      const r = wrec(vw.h), row = el("div", "row pair");
       row.append(
-        btn("btn wide", r && r.flag ? "Stop practising it" : "Unsure, practise it", () => { setFlag(vw, !(r && r.flag)); closeSheets(); refreshAll(); toast(r && r.flag ? "Removed from Words practice" : "Added to Words practice"); }),
-        btn("btn wide", wordKnown(vw) ? "Learn it again" : "I know this", () => { if (wordKnown(vw)) { const x = wprog(vw.h); x.known = false; x.box = 1; x.due = 0; save(); } else markKnown(vw); closeSheets(); refreshAll(); })
+        btn("btn", r && r.flag ? "Not unsure now" : "I'm unsure", () => { setFlag(vw, !(r && r.flag)); closeSheets(); refreshAll(); toast(r && r.flag ? "Removed from Words practice" : "Added to Words practice"); }),
+        btn("btn", wordKnown(vw) ? "Learn it again" : "I know this", () => { if (wordKnown(vw)) { const x = wprog(vw.h); x.known = false; x.box = 1; x.due = 0; save(); } else markKnown(vw); closeSheets(); refreshAll(); })
       );
       b.appendChild(row);
     }
@@ -2668,7 +2668,7 @@
   function renderPracticeProgress() {
     const list = filtered(), done = list.filter(isLearned).length, c = cardCounts(list);
     countUp($("pLearned"), done);
-    $("pTotal").textContent = "of " + plural(list.length, "phrase").replace(/^\d+/, (n) => (+n).toLocaleString()) + " learned";
+    $("pTotal").textContent = "of " + plural(list.length, "phrase") + " learned";
     $("pFill").style.width = (list.length ? done / list.length * 100 : 0) + "%";
     const saved = Object.keys(state.saved.p).length;
     $("pNote").textContent = [c.due + " due", c.fresh.toLocaleString() + " new", saved ? saved + " saved" : ""].filter(Boolean).join(" · ");

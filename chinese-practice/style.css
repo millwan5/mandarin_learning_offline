@@ -833,3 +833,21 @@ details[open] > summary.hist-row::after { transform: rotate(-135deg); margin-top
 .tone-note { font-size: .84rem; color: var(--info-text); background: var(--info-soft); border-radius: 10px; padding: 6px 10px; text-align: left; }
 .link-btn { display: block; width: 100%; margin-top: 10px; padding: 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .wk-dot.met.light, .cal-d.met.light { background: color-mix(in srgb, var(--go) 45%, var(--surface)); border-color: transparent; }
+
+/* ---- polish: grouped settings, paired buttons, small fixes ---- */
+.group { border: 2px solid var(--line); border-radius: 18px; background: var(--surface); padding: 6px 14px; }
+.group > .seg { margin: 8px 0 6px; }
+.group > .row { margin: 8px 0; }
+.group > .btn.wide { margin: 6px 0 10px; }
+.group > p { margin: 6px 0; }
+.group .switch { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.group .switch:last-of-type { border-bottom: 0; }
+.group .legend { margin: 6px 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.group #storageInfo:empty, .group #voiceInfo:empty { display: none; }
+#view-settings h2 { margin-top: 22px; }
+.row.pair { display: grid; grid-template-columns: 1fr 1fr; }
+.row.pair .btn[hidden] + .btn, .row.pair .btn:only-child { grid-column: 1 / -1; }
+#detailBody .row.pair { margin: 10px 0 4px; }
+#view-trouble .link-btn { margin: 4px 0 0; }
+.tab .ic { opacity: .75; }
+.tab.active .ic { opacity: 1; }
