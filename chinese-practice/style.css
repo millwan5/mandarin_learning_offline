@@ -483,6 +483,9 @@ html { scrollbar-width: none; overscroll-behavior: none; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; overscroll-behavior: none; }
 input, select, textarea { -webkit-user-select: text; user-select: text; }
 .ic .f { fill: currentColor; fill-opacity: .2; stroke-linejoin: round; }
+.ic.fi { fill: currentColor; stroke: none; }
+.ic.fi .d { opacity: .38; }
+.ic.fi .s { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
 /* glassy bars */
 .topbar, .tabbar { background: var(--bg); }
@@ -798,3 +801,35 @@ details[open] > summary.hist-row::after { transform: rotate(-135deg); margin-top
 #view-practice .filter-btn, #view-words .filter-btn { margin-top: 0; }
 #view-words .filter-btn { margin-bottom: 14px; }
 #wfilterSheet .seg { margin-bottom: 4px; }
+
+/* a bookmark is an outline until it is saved */
+.save-btn:not(.on) .fi path, .save-wide:not(.on) .fi path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+
+/* ---- notes as short lines, word-by-word row, gap cards, tone taps, light day ---- */
+.note .note-h { display: block; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; opacity: .85; }
+.note-line { margin-top: 3px; }
+.note-line:first-of-type { margin-top: 0; }
+.note b.note-term, .note .note-term { display: inline; font-size: inherit; letter-spacing: 0; text-transform: none; margin: 0; font-weight: 800; }
+.note div.note-term { display: block; font-size: 1.02rem; }
+.note.plainbox { background: var(--surface); border: 2px solid var(--line); margin-top: 10px; }
+#cardWords { display: block; text-align: left; border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+#cardWords .note-h { display: block; font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+#cardWords .words-hint { text-align: left; margin-top: 8px; }
+.gloss { display: flex; flex-wrap: wrap; gap: 8px 6px; }
+.gl {
+  display: flex; flex-direction: column; align-items: flex-start; padding: 3px 7px; min-height: 40px; justify-content: center;
+  border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; line-height: 1.2;
+  transition: background .15s, transform .12s ease;
+}
+.gl:active { transform: scale(.95); background: var(--line); }
+.gl-py { font-weight: 700; font-size: .95rem; }
+.gl-en { font-size: .74rem; color: var(--muted); max-width: 9.5em; }
+.gl.key { background: color-mix(in srgb, var(--line) 55%, transparent); }
+.gl.unsure { background: var(--gold-soft); box-shadow: inset 0 0 0 2px var(--gold); }
+.card-gap { margin-top: 6px; }
+.gap-line { font-size: 1.12rem; font-weight: 700; line-height: 1.7; color: var(--text); }
+.gap-hint { font-size: .86rem; color: var(--muted); margin-top: 4px; }
+.sandhi { border-bottom: 2px dotted var(--muted); cursor: pointer; }
+.tone-note { font-size: .84rem; color: var(--info-text); background: var(--info-soft); border-radius: 10px; padding: 6px 10px; text-align: left; }
+.link-btn { display: block; width: 100%; margin-top: 10px; padding: 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.wk-dot.met.light, .cal-d.met.light { background: color-mix(in srgb, var(--go) 45%, var(--surface)); border-color: transparent; }

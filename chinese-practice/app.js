@@ -18,6 +18,7 @@
   const PATTERN_DATA = typeof PATTERNS !== "undefined" ? PATTERNS : [];
   const DIALOGUE_DATA = typeof DIALOGUES !== "undefined" ? DIALOGUES : [];
   const WORD_DATA = typeof WORDS !== "undefined" ? WORDS : [];
+  const GLOSS_DATA = typeof GLOSSES !== "undefined" ? GLOSSES : {};
 
   /* ---------------- small helpers ---------------- */
   function el(tag, cls, text) {
@@ -70,52 +71,57 @@
     });
   }
 
-  /* ---------------- icons: one set, 24px grid, 2px round strokes ---------------- */
+  /* ---------------- icons: one custom set on a 24px grid ---------------- */
+  // Filled, two-tone: solid shapes in the current colour, class "d" = the lighter second tone,
+  // class "s" = a thick round line for the few details that cannot be a shape.
+  function fi(inner) { return '<svg class="ic fi" viewBox="0 0 24 24" aria-hidden="true">' + inner + "</svg>"; }
+  // small interface marks (check, cross, arrows) stay as heavy round lines
   function svg(inner) {
-    return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
+    return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
   }
-  // every icon: 2px round outline, plus one softly tinted shape (class f)
+  const HEART = '<path d="M12 20.5c-.3 0-.6-.1-.9-.3C8.6 18.5 3.5 14.6 3.5 9.8 3.5 7 5.6 4.8 8.2 4.8c1.5 0 2.9.7 3.8 1.9.9-1.2 2.3-1.9 3.8-1.9 2.6 0 4.7 2.2 4.7 5 0 4.8-5.1 8.7-7.6 10.4-.3.2-.6.3-.9.3z"/>';
   const ICON = {
-    words: svg('<rect class="f" x="3" y="5" width="18" height="14" rx="3.5"/><path d="M7 15l2.5-6 2.5 6M8 13h3M16.5 9.5V15"/>'),
-    rush: svg('<path class="f" d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>'),
-    game: svg('<path class="f" d="M7 3.5h10V9a5 5 0 0 1-10 0z"/><path d="M7 5.5H4v1a3 3 0 0 0 3 3M17 5.5h3v1a3 3 0 0 1-3 3M12 14v4M8.5 20.5h7"/>'),
-    heart: svg('<path class="f" d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>'),
-    today: svg('<circle class="f" cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
-    practice: svg('<rect class="f" x="5" y="7" width="3.5" height="10" rx="1.4"/><rect class="f" x="15.5" y="7" width="3.5" height="10" rx="1.4"/><path d="M2.5 10.5v3M21.5 10.5v3M8.5 12h7"/>'),
-    library: svg('<path class="f" d="M12 6.5C10.5 5 8 4.5 3.5 4.5v13c4.5 0 7 .5 8.5 2 1.5-1.5 4-2 8.5-2v-13c-4.5 0-7 .5-8.5 2z"/><path d="M12 6.5v13"/>'),
-    gear: svg('<path class="f" d="M10.1 2.9L13.9 2.9L13.8 5.2L15.6 6L17.1 4.2L19.8 6.9L18 8.4L18.8 10.2L21.1 10.1L21.1 13.9L18.8 13.8L18 15.6L19.8 17.1L17.1 19.8L15.6 18L13.8 18.8L13.9 21.1L10.1 21.1L10.2 18.8L8.4 18L6.9 19.8L4.2 17.1L6 15.6L5.2 13.8L2.9 13.9L2.9 10.1L5.2 10.2L6 8.4L4.2 6.9L6.9 4.2L8.4 6L10.2 5.2z"/><circle cx="12" cy="12" r="2.8"/>'),
-    speaker: svg('<path class="f" d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>'),
-    slow: svg('<path class="f" d="M4.5 15a6.5 6.5 0 0 1 13 0z"/><circle cx="20" cy="12.5" r="1.8"/><path d="M8 15v2.5M14 15v2.5M4.5 15l-2 .8M9 10.2l2 4.8M13 10.2L11 15"/>'),
+    words: fi('<rect class="d" x="2.5" y="4.5" width="19" height="15" rx="4.5"/><path class="s" d="M7 15.5l2.6-7 2.6 7M8 13h3.2"/><path d="M16.8 10.2a3 3 0 0 0-2.3 4.9 3 3 0 0 0 2.3 1 1 1 0 0 0 2 0v-5a1 1 0 0 0-2-.9zm0 2v2a1 1 0 0 1 0-2z"/>'),
+    rush: fi('<path d="M14.3 2.3c.6-.8 1.9-.2 1.7.8L14.9 9h4.3c.9 0 1.3 1 .8 1.7l-9.3 11c-.7.8-1.9.2-1.7-.8L10.1 15H5.8c-.9 0-1.3-1-.8-1.7z"/>'),
+    game: fi('<path class="d" d="M6.5 5H4a1.5 1.5 0 0 0-1.5 1.5v.5a4.5 4.5 0 0 0 4.5 4.5h.5V9.3H7A2.3 2.3 0 0 1 4.7 7v-.3h1.8zM17.5 5H20a1.5 1.5 0 0 1 1.5 1.5v.5a4.5 4.5 0 0 1-4.5 4.5h-.5V9.3H17A2.3 2.3 0 0 0 19.3 7v-.3h-1.8z"/><path d="M6.5 4.5A1.5 1.5 0 0 1 8 3h8a1.5 1.5 0 0 1 1.5 1.5V9a5.5 5.5 0 0 1-4.3 5.4V17h1.8a1.5 1.5 0 0 1 1.5 1.5v1a1.5 1.5 0 0 1-1.5 1.5H9a1.5 1.5 0 0 1-1.5-1.5v-1A1.5 1.5 0 0 1 9 17h1.8v-2.6A5.5 5.5 0 0 1 6.5 9z"/>'),
+    heart: fi(HEART),
+    today: fi('<circle cx="12" cy="12" r="5"/><path class="d s" d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
+    practice: fi('<rect class="d" x="1.5" y="9" width="3.5" height="6" rx="1.5"/><rect class="d" x="19" y="9" width="3.5" height="6" rx="1.5"/><rect x="4" y="6" width="5" height="12" rx="2"/><rect x="15" y="6" width="5" height="12" rx="2"/><rect x="8" y="10.7" width="8" height="2.6" rx="1"/>'),
+    library: fi('<path d="M11 6.3C9.3 5.1 7 4.5 4 4.5A1.5 1.5 0 0 0 2.5 6v11A1.5 1.5 0 0 0 4 18.5c2.8 0 5 .5 6.3 1.4.3.2.7 0 .7-.4z"/><path class="d" d="M13 6.3c1.7-1.2 4-1.8 7-1.8A1.5 1.5 0 0 1 21.5 6v11a1.5 1.5 0 0 1-1.5 1.5c-2.8 0-5 .5-6.3 1.4-.3.2-.7 0-.7-.4z"/>'),
+    gear: fi('<path fill-rule="evenodd" d="M10.3 2.5h3.4l.5 2.4 1.5.6 2-1.3 2.4 2.4-1.3 2 .6 1.5 2.4.5v3.4l-2.4.5-.6 1.5 1.3 2-2.4 2.4-2-1.3-1.5.6-.5 2.4h-3.4l-.5-2.4-1.5-.6-2 1.3-2.4-2.4 1.3-2-.6-1.5-2.4-.5v-3.4l2.4-.5.6-1.5-1.3-2 2.4-2.4 2 1.3 1.5-.6zM12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z"/>'),
+    speaker: fi('<path d="M3 10.2A1.2 1.2 0 0 1 4.2 9H7l4-3.6c.8-.7 2-.1 2 .9v11.4c0 1-1.2 1.6-2 .9L7 15H4.2A1.2 1.2 0 0 1 3 13.8z"/><path class="d s" d="M16 9a4.2 4.2 0 0 1 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11"/>'),
+    slow: fi('<path d="M3 15.5a7 7 0 0 1 14 0 1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><circle cx="20" cy="13" r="2.2"/><path class="d s" d="M7 17.5v2M13 17.5v2M17 15.5h2"/>'),
     check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
     cross: svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
-    search: svg('<circle class="f" cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
+    search: fi('<circle class="d" cx="10.5" cy="10.5" r="7"/><path class="s" d="M15.8 15.8l4.7 4.7"/><circle class="s" cx="10.5" cy="10.5" r="6"/>'),
     chevron: svg('<path d="M9 5.5l6.5 6.5L9 18.5"/>'),
     back: svg('<path d="M15 5.5L8.5 12l6.5 6.5"/>'),
-    filter: svg('<path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle class="f" cx="16" cy="7" r="2.5"/><circle class="f" cx="8" cy="17" r="2.5"/>'),
-    flame: svg('<path class="f" d="M12.5 2.5c.5 3.5 5 5.5 5 10.5a5.5 5.5 0 0 1-11 0c0-2 .8-3.6 1.8-4.7.3 1.5 1 2.4 1.9 2.8-.2-3 .5-6.4 2.3-8.6z"/>'),
-    cards: svg('<rect class="f" x="3.5" y="7.5" width="12.5" height="13" rx="2.5"/><path d="M8 4h10a2.5 2.5 0 0 1 2.5 2.5V17"/>'),
-    quiz: svg('<rect class="f" x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.9M12 16.6v.1"/>'),
-    pattern: svg('<rect class="f" x="2.5" y="8" width="7.5" height="8" rx="2"/><rect x="14" y="8" width="7.5" height="8" rx="2"/><path d="M10 12h4"/>'),
-    dialogue: svg('<path class="f" d="M4.5 4.5h9a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H8.5L5 16v-3h-.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z"/><path d="M18.5 10h1a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H19v3l-3.5-3H12"/>'),
-    trouble: svg('<path class="f" d="M5 4.5h13l-2.5 4 2.5 4H5z"/><path d="M5 21V4.5"/>'),
-    all: svg('<rect class="f" x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect class="f" x="13.5" y="13.5" width="7" height="7" rx="2"/>'),
-    food: svg('<path class="f" d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 20h6M10 8L8.5 2.5M13.5 8l.5-5.5"/>'),
-    work: svg('<rect class="f" x="3" y="7.5" width="18" height="12" rx="2.5"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3 13h18"/>'),
-    plans: svg('<rect class="f" x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
-    feelings: svg('<path class="f" d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/>'),
-    "daily life": svg('<circle class="f" cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'),
-    "small talk": svg('<path class="f" d="M5.5 4.5h13A2.5 2.5 0 0 1 21 7v7a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4h-.5A2.5 2.5 0 0 1 3 14V7a2.5 2.5 0 0 1 2.5-2.5z"/><path d="M8.5 10.5v.1M12 10.5v.1M15.5 10.5v.1"/>'),
-    people: svg('<circle class="f" cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>'),
-    shopping: svg('<path class="f" d="M5 8h14l1 12.5H4z"/><path d="M8.5 8V7a3.5 3.5 0 0 1 7 0v1"/>'),
-    travel: svg('<path class="f" d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>'),
-    home: svg('<path class="f" d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9.5 20.5v-6h5v6"/>'),
-    health: svg('<path class="f" d="M9.5 3.5h5v6h6v5h-6v6h-5v-6h-6v-5h6z"/>'),
-    tech: svg('<rect class="f" x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 18h2"/>'),
-    bookmark: svg('<path class="f" d="M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v16l-6.5-4.2L5.5 21V5A1.5 1.5 0 0 1 7 3.5z"/>'),
-    sparkle: svg('<path class="f" d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>'),
+    filter: fi('<path class="d s" d="M4 7h16M4 17h16"/><circle cx="15.5" cy="7" r="3.2"/><circle cx="8.5" cy="17" r="3.2"/>'),
+    flame: fi('<path d="M12.8 2.2c.7 3.6 5.7 5.6 5.7 11a6.5 6.5 0 0 1-13 0c0-2.2.9-4 2-5.2.3-.3.8-.2.9.2.3 1.2.9 2 1.6 2.4-.2-3 .5-6.2 2-8.2.3-.3.7-.3.8-.2z"/>'),
+    cards: fi('<rect class="d" x="8" y="3" width="13.5" height="14.5" rx="3.5"/><rect x="2.5" y="6.5" width="13.5" height="14.5" rx="3.5"/>'),
+    quiz: fi('<rect class="d" x="3" y="3" width="18" height="18" rx="5.5"/><path class="s" d="M9.4 9.7a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3 1-1.3 1.9"/><circle cx="12" cy="17" r="1.3"/>'),
+    pattern: fi('<rect x="2" y="7.5" width="9" height="9" rx="2.8"/><rect class="d" x="13" y="7.5" width="9" height="9" rx="2.8"/><rect x="10" y="10.8" width="4" height="2.4" rx="1"/>'),
+    dialogue: fi('<path class="d" d="M11 9.5h8.5A2.5 2.5 0 0 1 22 12v4.5a2.5 2.5 0 0 1-2.5 2.5H19v2.2c0 .5-.6.8-1 .4L15 19h-4a2.5 2.5 0 0 1-2.5-2.5V12A2.5 2.5 0 0 1 11 9.5z"/><path d="M4.5 3h9A2.5 2.5 0 0 1 16 5.5V10a2.5 2.5 0 0 1-2.5 2.5H9l-3 2.7c-.4.4-1 .1-1-.4v-2.3h-.5A2.5 2.5 0 0 1 2 10V5.5A2.5 2.5 0 0 1 4.5 3z"/>'),
+    trouble: fi('<path class="d s" d="M5 21.5V4"/><path d="M5 3.5h12.7c.8 0 1.3.9.8 1.6L16.3 8l2.2 2.9c.5.7 0 1.6-.8 1.6H5z"/>'),
+    all: fi('<rect x="3" y="3" width="8" height="8" rx="2.5"/><rect class="d" x="13" y="3" width="8" height="8" rx="2.5"/><rect class="d" x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/>'),
+    food: fi('<path class="d s" d="M9.5 8L8.2 2.8M13.5 8l.6-5.2"/><path d="M2.5 11.5a1 1 0 0 1 1-1h17a1 1 0 0 1 1 1 9.5 9.5 0 0 1-5.5 8.6v.4a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-.4a9.5 9.5 0 0 1-5.5-8.6z"/>'),
+    work: fi('<path class="s" d="M9 7V5.8A1.8 1.8 0 0 1 10.8 4h2.4A1.8 1.8 0 0 1 15 5.8V7"/><rect class="d" x="2.5" y="7" width="19" height="13.5" rx="3.5"/><path d="M2.5 10.5A3.5 3.5 0 0 1 6 7h12a3.5 3.5 0 0 1 3.5 3.5v2.3H14v-.3a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v.3H2.5z"/>'),
+    plans: fi('<rect class="d" x="3" y="4.5" width="18" height="16.5" rx="4"/><path d="M3 8.5a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4V10H3z"/><path class="s" d="M8 2.8v3M16 2.8v3"/><circle cx="8" cy="14.8" r="1.3"/><circle cx="12" cy="14.8" r="1.3"/><circle cx="16" cy="14.8" r="1.3"/>'),
+    feelings: fi('<circle class="d" cx="12" cy="12" r="9.5"/><circle cx="8.8" cy="10" r="1.4"/><circle cx="15.2" cy="10" r="1.4"/><path class="s" d="M8 14.2a4.8 4.8 0 0 0 8 0"/>'),
+    "daily life": fi('<circle class="d" cx="12" cy="12" r="9.5"/><path class="s" d="M12 6.8V12l3.5 2.2"/>'),
+    "small talk": fi('<path fill-rule="evenodd" d="M5.5 3.5h13A3 3 0 0 1 21.5 6.5v7a3 3 0 0 1-3 3h-7.2l-4.7 3.8c-.4.3-1.1 0-1.1-.5v-3.3A3 3 0 0 1 2.5 13.5v-7a3 3 0 0 1 3-3zM8 8.7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm4 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm4 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/>'),
+    people: fi('<circle class="d" cx="16.8" cy="8.3" r="3.3"/><path class="d" d="M15.8 13.2a6.3 6.3 0 0 1 6.7 6.3 1 1 0 0 1-1 1h-3.6a8.7 8.7 0 0 0-2.1-7.3z"/><circle cx="8.8" cy="7.5" r="4"/><path d="M1.5 19.5a7.3 7.3 0 0 1 14.6 0 1 1 0 0 1-1 1H2.5a1 1 0 0 1-1-1z"/>'),
+    shopping: fi('<path class="s" d="M8.5 8.5V7a3.5 3.5 0 0 1 7 0v1.5"/><path d="M5.9 8h12.2a1.5 1.5 0 0 1 1.5 1.4l.8 9.4a2.5 2.5 0 0 1-2.5 2.7H6.1a2.5 2.5 0 0 1-2.5-2.7l.8-9.4A1.5 1.5 0 0 1 5.9 8z"/>'),
+    travel: fi('<path fill-rule="evenodd" d="M12 2.5a7.5 7.5 0 0 1 7.5 7.5c0 5-5.2 10-6.8 11.4a1 1 0 0 1-1.4 0C9.7 20 4.5 15 4.5 10A7.5 7.5 0 0 1 12 2.5zm0 4.7a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z"/>'),
+    home: fi('<path fill-rule="evenodd" d="M10.7 3.1a2 2 0 0 1 2.6 0l7.5 6.5c.4.4.7.9.7 1.5v8.4a2 2 0 0 1-2 2H4.5a2 2 0 0 1-2-2v-8.4c0-.6.3-1.1.7-1.5zM10 14.5a1 1 0 0 0-1 1v6h6v-6a1 1 0 0 0-1-1z"/>'),
+    health: fi('<path d="M10 3h4a1.5 1.5 0 0 1 1.5 1.5v4h4A1.5 1.5 0 0 1 21 10v4a1.5 1.5 0 0 1-1.5 1.5h-4v4A1.5 1.5 0 0 1 14 21h-4a1.5 1.5 0 0 1-1.5-1.5v-4h-4A1.5 1.5 0 0 1 3 14v-4a1.5 1.5 0 0 1 1.5-1.5h4v-4A1.5 1.5 0 0 1 10 3z"/>'),
+    tech: fi('<path fill-rule="evenodd" d="M9 2h6a3.5 3.5 0 0 1 3.5 3.5v13A3.5 3.5 0 0 1 15 22H9a3.5 3.5 0 0 1-3.5-3.5v-13A3.5 3.5 0 0 1 9 2zm1.5 15.8a.9.9 0 0 0 0 1.8h3a.9.9 0 0 0 0-1.8z"/>'),
+    bookmark: fi('<path d="M7.5 3h9A2.5 2.5 0 0 1 19 5.5v14.7c0 .8-.9 1.3-1.6.8L12 17.3l-5.4 3.7c-.7.5-1.6 0-1.6-.8V5.5A2.5 2.5 0 0 1 7.5 3z"/>'),
+    sparkle: fi('<path d="M10.5 3.3c.2-.7 1.1-.7 1.4 0l1.5 4.3c.1.3.3.5.6.6l4.3 1.5c.7.2.7 1.1 0 1.4L14 12.6c-.3.1-.5.3-.6.6l-1.5 4.3c-.2.7-1.1.7-1.4 0L9 13.2c-.1-.3-.3-.5-.6-.6l-4.3-1.5c-.7-.2-.7-1.1 0-1.4l4.3-1.5c.3-.1.5-.3.6-.6z"/><path class="d" d="M18.2 14.8c.1-.4.7-.4.8 0l.6 1.7c0 .1.2.3.3.3l1.7.6c.4.1.4.7 0 .8l-1.7.6c-.1 0-.3.2-.3.3l-.6 1.7c-.1.4-.7.4-.8 0l-.6-1.7c0-.1-.2-.3-.3-.3l-1.7-.6c-.4-.1-.4-.7 0-.8l1.7-.6c.1 0 .3-.2.3-.3z"/>'),
     repeat: svg('<path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3"/>'),
-    mix: svg('<path d="M3.5 7h3.2c2 0 3.1.9 4.2 2.6l2.2 4.8c1.1 1.7 2.2 2.6 4.2 2.6h3.2M3.5 17h3.2c1.6 0 2.6-.6 3.5-1.7M13.6 8.7C14.5 7.6 15.5 7 17.1 7h3.4M18 4.5L20.5 7 18 9.5M18 14.5l2.5 2.5-2.5 2.5"/>')
+    mix: svg('<path d="M3.5 7h3.2c2 0 3.1.9 4.2 2.6l2.2 4.8c1.1 1.7 2.2 2.6 4.2 2.6h3.2M3.5 17h3.2c1.6 0 2.6-.6 3.5-1.7M13.6 8.7C14.5 7.6 15.5 7 17.1 7h3.4M18 4.5L20.5 7 18 9.5M18 14.5l2.5 2.5-2.5 2.5"/>'),
+    leaf: fi('<path d="M20.5 3.5c.3 8.5-3 14.5-10 14.5-1.2 0-2.3-.2-3.3-.7L5 20.5a1.1 1.1 0 0 1-1.6-1.6l2.2-2.2A6.5 6.5 0 0 1 5 13.5c0-6 6-9.7 15.5-10z"/>')
   };
   /* ---------------- mascot: an orange cat that is also a mandarin orange ---------------- */
   // drawn from the shape list in mascot.js. Both faces are in the drawing; CSS shows the one for the mood.
@@ -192,6 +198,7 @@
       game: { best: 0, stage: 0, plays: 0, rush: 0 }, // Climb and Word Rush records
       words: {},         // word (characters) -> { box, due, seen, got, missed, known, flag, last, missAt }
       saved: { p: {}, w: {} }, // saved phrases (id -> time) and words (characters -> time)
+      light: [],         // days that counted through a "light day" (5 cards)
       log: []            // finished sessions, newest last: { t, m (mode), n, r (right), x (missed keys) }
     };
   }
@@ -224,6 +231,7 @@
       game: d.game,
       words: isObj(s.words) ? s.words : {},
       saved: { p: isObj(s.saved) && isObj(s.saved.p) ? s.saved.p : {}, w: isObj(s.saved) && isObj(s.saved.w) ? s.saved.w : {} },
+      light: Array.isArray(s.light) ? s.light.filter((x) => typeof x === "string") : [],
       log: Array.isArray(s.log) ? s.log.filter((x) => isObj(x) && Number.isFinite(x.t) && typeof x.m === "string").slice(-LOG_MAX) : []
     };
     out.log.forEach((x) => { if (!Array.isArray(x.x)) x.x = []; });
@@ -741,6 +749,41 @@
     });
     return frag;
   }
+  // every word of a sentence, in order, with its meaning: the phrase's own notes first, then the word list, then the glossary
+  function meaningOf(p, text) {
+    const own = (p.words || []).find((w) => w.h === text);
+    if (own) return own.e;
+    const v = vocab() && VMAP.get(text);
+    return v ? v.e : GLOSS_DATA[text] || "";
+  }
+  function breakdown(p) {
+    const ch = segment(p);
+    if (!ch.length || !ch[0].pinyin) return (p.words || []).map((w) => ({ h: w.h, p: w.p, e: w.e, key: true }));
+    const key = new Set((p.words || []).map((w) => w.h));
+    return ch.map((c, i) => ({ h: c.text, p: i === 0 && !/^[A-Z]/.test(c.raw.slice(1, 2)) ? c.pinyin.toLowerCase() : c.pinyin, e: meaningOf(p, c.text), key: key.has(c.text) }));
+  }
+  // the sentence word by word: pinyin on top, meaning underneath. Tap a word to hear it (and, on a card, mark it unsure).
+  function glossRow(p, flaggable) {
+    const row = el("div", "gloss");
+    breakdown(p).forEach((x) => {
+      const b = btn("gl" + (x.key ? " key" : ""), null, (e) => {
+        e.stopPropagation();
+        speak(x.h);
+        if (!flaggable) return;
+        const w = vocab() && VMAP.get(x.h);
+        if (!w) return;
+        const on = !(wrec(w.h) && wrec(w.h).flag);
+        setFlag(w, on);
+        b.classList.toggle("unsure", on);
+        toast(on ? "Added to Words practice" : "Removed from Words practice");
+      });
+      if (flaggable && wrec(x.h) && wrec(x.h).flag) b.classList.add("unsure");
+      const py = el("span", "gl-py"); py.appendChild(toned(x.p));
+      b.append(py, el("span", "gl-en", x.e || "·"));
+      row.appendChild(b);
+    });
+    return row;
+  }
   // the screen between and after rounds
   function panel(o) {
     showRunPart("runPanel");
@@ -823,7 +866,8 @@
   // which cards a session gets. mode "new": only unseen phrases. "review": due first, then learned ones
   // you have not seen for longest, so finished phrases can be practised any time. "mix" (default):
   // up to 5 due reviews and the rest new, taking turns. Cards seen in the last few hours go last.
-  function planCards(list, mode) {
+  function planCards(list, mode, size) {
+    size = size || SESSION_SIZE;
     const pr = (p) => state.progress[p.id] || {};
     const backOfLine = (arr) => arr.filter((p) => !seenRecently(state.progress[p.id])).concat(arr.filter((p) => seenRecently(state.progress[p.id])));
     const due = backOfLine(dueList(list).sort((a, b) => pr(a).due - pr(b).due || pr(a).box - pr(b).box));
@@ -834,17 +878,17 @@
     if (mode === "new") out = fresh;
     else if (mode === "review") out = due.concat(older);
     else {
-      const r = due.slice(0, 5), n = fresh.slice(0, SESSION_SIZE - r.length);
+      const r = due.slice(0, Math.ceil(size / 2)), n = fresh.slice(0, size - r.length);
       out = [];
       for (let i = 0; i < Math.max(r.length, n.length); i++) { if (r[i]) out.push(r[i]); if (n[i]) out.push(n[i]); }
-      out = out.concat(due.slice(5), older);
+      out = out.concat(due.slice(r.length), older);
     }
-    return out.slice(0, SESSION_SIZE);
+    return out.slice(0, size);
   }
   // o: { flow, mode, back, ids }
   function startCards(list, o) {
     o = o || {};
-    let ids = o.ids || planCards(list, o.mode).map((p) => p.id);
+    let ids = o.ids || planCards(list, o.mode, o.size).map((p) => p.id);
     ids = ids.filter(byId);
     if (!ids.length) {
       toast(o.mode === "new" ? "No new phrases left here. Try Review." : o.mode === "review" ? "Nothing learned here yet. Try Learn new." : "No phrases here yet.");
@@ -852,7 +896,7 @@
     }
     queue = ids.slice();
     session = {
-      ids, total: ids.length, done: 0, first: {}, got: {}, newIds: [], o, list,
+      ids, total: ids.length, done: 0, first: {}, got: {}, gap: {}, newIds: [], o, list,
       wordsBefore: new Set(learnedWords().map((w) => w.h))
     };
     busy = false;
@@ -869,11 +913,39 @@
       c.classList.remove("card-in"); void c.offsetWidth; c.classList.add("card-in");
     }
   }
+  // notes read better as short lines: one sentence per line, a leading "term:" in bold tone colours,
+  // and a pattern as its formula with the meaning underneath
+  function noteLines(text) {
+    const parts = text.match(/[^.!?]+(?:[.!?]+["'”’)]*|$)/g) || [text];
+    const out = [];
+    parts.map((x) => x.trim()).filter(Boolean).forEach((x) => {
+      const prev = out[out.length - 1];
+      if (prev && (x.length < 14 || /\b(e\.g|i\.e|vs|etc)\.$/i.test(prev) || /^[a-zà-ɏ]/.test(x))) out[out.length - 1] = prev + " " + x;
+      else out.push(x);
+    });
+    return out;
+  }
   function fillNote(node, label, text) {
     node.hidden = !text;
     node.innerHTML = "";
     if (!text) return;
-    node.append(el("b", null, label), document.createTextNode(text));
+    node.appendChild(el("b", "note-h", label));
+    if (label === "Pattern" && text.includes(" = ")) {
+      const i = text.indexOf(" = ");
+      const f = el("div", "note-term"); f.appendChild(toned(text.slice(0, i)));
+      node.append(f, el("div", "note-line", text.slice(i + 3)));
+      return;
+    }
+    noteLines(text).forEach((line) => {
+      const d = el("div", "note-line");
+      const m = /^([^:.]{1,30}):\s+(.+)$/.exec(line);
+      if (m && m[1].split(" ").length <= 3) {
+        const t = el("b", "note-term");
+        if (/[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/.test(m[1])) t.appendChild(toned(m[1])); else t.textContent = m[1];
+        d.append(t, document.createTextNode(" " + m[2]));
+      } else d.textContent = line;
+      node.appendChild(d);
+    });
   }
   function renderCard() {
     if (!current || !session) return;
@@ -894,20 +966,74 @@
     $("cardEnglish").textContent = current.english;
     $("card").classList.toggle("revealed", revealed);
     $("cardBack").hidden = !revealed;
-    $("cardHint").hidden = revealed;
+    // a phrase you know well comes back with one word missing instead of blank
+    const gap = !revealed && !retry ? gapFor(current) : null;
+    const gapBox = $("cardGap");
+    gapBox.hidden = !gap;
+    gapBox.innerHTML = "";
+    if (gap) {
+      label.textContent = "Fill the gap";
+      const line = el("div", "gap-line");
+      segment(current).forEach((c, i) => {
+        if (i) line.append(" ");
+        if (i === gap.i) { line.appendChild(el("span", "gap")); const tail = c.raw.replace(/^[\p{L}'’]+/u, ""); if (tail) line.append(tail); }
+        else line.append(c.raw);
+      });
+      gapBox.append(line, el("div", "gap-hint", "missing: " + gap.e));
+    }
+    const hint = $("cardHint");
+    hint.hidden = revealed;
+    hint.textContent = gap ? "Say the whole sentence, then tap to check" : "Say it out loud, then tap to check";
     if (!revealed) return;
-    const py = $("cardPinyin");
+    const py = $("cardPinyin"), note = $("toneNote");
     py.innerHTML = "";
-    py.appendChild(toned(current.pinyin));
+    note.hidden = true;
+    const ch = segment(current);
+    if (ch.length && ch[0].pinyin) {
+      ch.forEach((c, i) => {
+        if (i) py.append(" ");
+        const why = sandhiNote(c);
+        if (!why) { py.appendChild(toned(c.raw)); return; }
+        const sp = el("span", "sandhi");
+        sp.setAttribute("role", "button");
+        sp.appendChild(toned(c.raw));
+        sp.onclick = (e) => { e.stopPropagation(); note.textContent = why; note.hidden = false; };
+        py.appendChild(sp);
+      });
+    } else py.appendChild(toned(current.pinyin));
     py.classList.toggle("long", current.pinyin.length > 34);
     $("cardHanzi").textContent = current.hanzi;
     fillNote($("cardTip"), "Memory tip", current.tip);
     fillNote($("cardPattern"), "Pattern", current.pattern);
     const w = $("cardWords");
     w.innerHTML = "";
-    w.hidden = !(current.words && current.words.length);
-    w.appendChild(wordChips(current.words || [], true));
-    if (current.words && current.words.length) w.appendChild(el("div", "words-hint", "Tap a word you are unsure about to practise it in Words"));
+    w.hidden = false;
+    w.append(el("b", "note-h", "Word by word"), glossRow(current, true), el("div", "words-hint", "Tap a word to hear it. Tapping also marks it to practise in Words."));
+  }
+  // why bù or yī changed tone in this word, or "" when nothing changed
+  function sandhiNote(c) {
+    const py = c.pinyin.toLowerCase();
+    if (c.text.includes("不") && py.includes("bú")) return "bù (not) is said bú before a falling tone, as in bú shì and bú yào. Everywhere else it stays bù.";
+    if (c.text.includes("一") && /y[íì]/.test(py)) {
+      return py.includes("yí") ? "yī (one) is said yí before a falling tone, as in yíxià and yí ge."
+        : "yī (one) is said yì before a flat, rising or dipping tone, as in yìqǐ and yìdiǎn.";
+    }
+    return "";
+  }
+  // which word to hide on a card you already know well (box 3 and up), fixed for the session
+  function gapFor(p) {
+    const s = session, pr = state.progress[p.id];
+    if (!s || !pr || pr.box < 3) return null;
+    if (p.id in s.gap) return s.gap[p.id];
+    const ch = segment(p);
+    let pickable = [];
+    if (ch.length >= 3 && ch[0].pinyin) {
+      const all = ch.map((c, i) => ({ i, e: meaningOf(p, c.text), c })).filter((x) => x.e && !FILLER.has(x.c.text));
+      const key = new Set((p.words || []).map((w) => w.h));
+      pickable = all.filter((x) => key.has(x.c.text));
+      if (!pickable.length) pickable = all.filter((x) => Array.from(x.c.text).length >= 2);
+    }
+    return (s.gap[p.id] = pickable.length ? pick(pickable) : null);
   }
   // one dot per card: green got it, red missed and coming back, outlined is the current card
   function renderDots() {
@@ -986,10 +1112,25 @@
     const firsts = Object.values(s.first);
     return firsts.length ? Math.round((firsts.filter(Boolean).length / firsts.length) * 100) : 100;
   }
+  // a light day: five cards keep the streak alive, at most twice a week (Monday to Sunday)
+  const LIGHT_SIZE = 5, LIGHT_PER_WEEK = 2;
+  function lightLeft() {
+    const d = new Date(); d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    let used = 0;
+    for (let i = 0; i < 7; i++) { if (state.light.includes(dayKey(d))) used++; d.setDate(d.getDate() + 1); }
+    return Math.max(0, LIGHT_PER_WEEK - used);
+  }
   function finishCards() {
     current = null;
     hush();
     const s = session;
+    if (s.o.light && !goalMet()) {
+      const k = dayKey();
+      if (!state.light.includes(k)) state.light.push(k);
+      state.metDays.push(k);
+      save();
+    }
     const firstMiss = s.ids.filter((id) => s.first[id] === false);
     logSession(s.o.mode === "new" ? "learn" : s.o.mode === "review" ? "review" : "cards", s.total, s.total - firstMiss.length, firstMiss);
     if (s.o.flow) {
@@ -1017,11 +1158,11 @@
       sections.push(["Needed a retry", list]);
     }
     panel({
-      title: s.o.flow ? (goalMet() ? "Goal done for today" : "Round complete") : "Session complete",
-      text: s.o.flow && !goalMet() ? minutesLeft() + " min to go for today's goal." : "",
+      title: s.o.light ? "Light day done" : s.o.flow ? (goalMet() ? "Goal done for today" : "Round complete") : "Session complete",
+      text: s.o.light ? "Your streak is safe: " + plural(streak(), "day") + "." : s.o.flow && !goalMet() ? minutesLeft() + " min to go for today's goal." : "",
       tiles, sections: sections.concat(learnedSections(s)), cheer: true,
       buttons: [
-        [s.o.flow && !goalMet() ? "Keep going" : "One more round", "btn-primary", () => startCards(s.list, s.o)],
+        [s.o.flow && !goalMet() ? "Keep going" : "One more round", "btn-primary", () => startCards(s.list, Object.assign({}, s.o, { light: false, size: 0 }))],
         ["Done", "", exitRun]
       ]
     });
@@ -2147,7 +2288,9 @@
     b.append(el("div", "detail-en", p.english), py, hz, listen, savedToggle("p", p.id));
     if (p.tip) { const n = el("div", "note tip"); fillNote(n, "Memory tip", p.tip); b.appendChild(n); }
     if (p.pattern) { const n = el("div", "note pattern"); fillNote(n, "Pattern", p.pattern); b.appendChild(n); }
-    if (p.words && p.words.length) { const w = el("div", "words"); w.appendChild(wordChips(p.words)); b.appendChild(w); }
+    const w = el("div", "note plainbox");
+    w.append(el("b", "note-h", "Word by word"), glossRow(p));
+    b.appendChild(w);
     b.appendChild(el("p", "muted small meta", p.category + " · " + LEVELS[p.level || 1] + (isLearned(p) ? " · learned" : "")));
     if (state.custom.includes(p)) {
       b.appendChild(btn("btn btn-miss wide", "Delete this phrase", () => {
@@ -2428,7 +2571,11 @@
     $("heroMascot").innerHTML = mascot(met ? "cheer" : "happy", 112);
     // say exactly what Start will open
     const plan = planCards(ALL, "mix"), fresh = plan.filter(isNew).length, review = plan.length - fresh;
-    $("goalNote").textContent = met ? "Goal reached. Keep going?" : known.length ? "Up next" : "Start here";
+    const lightToday = state.light.includes(dayKey());
+    $("goalNote").textContent = lightToday ? "Light day done. Streak safe" : met ? "Goal reached. Keep going?" : known.length ? "Up next" : "Start here";
+    const lb = $("btnLight"), left = lightLeft();
+    lb.hidden = met || !left || !known.length;
+    lb.textContent = "Light day: just " + LIGHT_SIZE + " cards (" + left + " left this week)";
     $("heroTitle").textContent = [review ? review + " to review" : "", fresh ? plural(fresh, "new phrase") : ""].filter(Boolean).join(" · ") || "All caught up";
     $("heroSub").textContent = known.length ? "" : "Say each phrase out loud, then check yourself.";
     $("heroSub").hidden = !!known.length;
@@ -2468,7 +2615,7 @@
       const d = new Date(today); d.setDate(today.getDate() - ((today.getDay() + 6) % 7) + i);
       const k = dayKey(d);
       const cell = el("span", "wk" + (k === todayKey ? " today" : ""));
-      const dot = el("span", "wk-dot" + (d > today ? " future" : met.has(k) ? " met" : state.daily[k] > 0 ? " some" : ""));
+      const dot = el("span", "wk-dot" + (d > today ? " future" : met.has(k) ? " met" + (state.light.includes(k) ? " light" : "") : state.daily[k] > 0 ? " some" : ""));
       if (met.has(k)) dot.innerHTML = ICON.check;
       cell.append(el("span", "wk-l", "MTWTFSS"[i]), dot);
       box.appendChild(cell);
@@ -2487,7 +2634,7 @@
       const k = dayKey(d);
       const c = el("span", "cal-d", String(d.getDate()));
       if (d > today) c.classList.add("future");
-      else if (met.has(k)) c.classList.add("met");
+      else if (met.has(k)) { c.classList.add("met"); if (state.light.includes(k)) c.classList.add("light"); }
       else if (state.daily[k] > 0) c.classList.add("some");
       if (k === todayKey) c.classList.add("today");
       box.appendChild(c);
@@ -2751,6 +2898,7 @@
     initSheets();
     $("btnSettings").onclick = () => show("settings");
     $("btnStart").onclick = () => startCards(ALL, { flow: true, back: "today" });
+    $("btnLight").onclick = () => startCards(ALL, { mode: "mix", size: LIGHT_SIZE, light: true, back: "today" });
     $("tilePhrases").onclick = () => show("practice");
     $("tileWords").onclick = () => show("words");
     $("weekStrip").onclick = () => { renderCalendar(); openSheet("calSheet"); };
@@ -2880,7 +3028,7 @@
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, mascot, celebrate,
     vocab, wordPlan, enMatches, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get state() { return state; }, get all() { return ALL; },
-    planCards, filtered, trouble, troubleWords, heat, get session() { return session; }
+    planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
   };
 
   init();
