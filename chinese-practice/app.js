@@ -178,7 +178,7 @@
       version: 2,
       progress: {},      // id -> { box, due, got, missed, seen, at }
       custom: [],        // user phrases
-      settings: { goal: 15, filter: "all", level: 0, sound: true, hanzi: true, tones: true, lib: "mine", typing: true, wtopic: "", wlist: "new" },
+      settings: { goal: 15, filter: "all", level: 0, sound: true, hanzi: true, tones: true, lib: "mine", typing: true, wtopic: "", wlist: "new", wlevel: 1 },
       daily: {},         // "YYYY-MM-DD" -> seconds practiced
       metDays: [],       // days the goal was reached
       dialogs: {},       // dialogue id -> times completed
@@ -217,6 +217,7 @@
     };
     Object.keys(out.words).forEach((h) => { const r = out.words[h]; if (!isObj(r) || !Number.isFinite(r.box)) delete out.words[h]; });
     if (typeof out.settings.wtopic !== "string") out.settings.wtopic = "";
+    if (![1, 2, 3, 4].includes(out.settings.wlevel)) out.settings.wlevel = 1;
     if (!["new", "learning", "known"].includes(out.settings.wlist)) out.settings.wlist = "new";
     if (isObj(s.game)) ["best", "stage", "plays", "rush"].forEach((k) => { if (Number.isFinite(s.game[k]) && s.game[k] > 0) out.game[k] = Math.floor(s.game[k]); });
     if (out.settings.filter !== "all" && !CATEGORIES.includes(out.settings.filter)) out.settings.filter = "all";
@@ -1446,7 +1447,9 @@
     const due = v.filter((w) => { const r = wrec(w.h); return r && r.seen && !r.flag && r.due <= now; })
       .sort((a, b) => wrec(a.h).due - wrec(b.h).due).slice(0, 10 - flagged.length);
     const room = flagged.length + due.length >= 8 ? 3 : WORD_NEW;
-    const fresh = v.filter((w) => { const r = wrec(w.h); return !r || (!r.seen && !r.flag); }).slice(0, room);
+    // new words start at the chosen difficulty; easier ones are left alone, not marked
+    const lvl = state.settings.wlevel;
+    const fresh = v.filter((w) => { const r = wrec(w.h); return w.n >= lvl && (!r || (!r.seen && !r.flag)); }).slice(0, room);
     return { flagged, due, fresh };
   }
   function startWords(o) {
@@ -1666,7 +1669,10 @@
   }
   // starts on the commonest words and reaches further down the list as you keep scoring
   function rushPick(r) {
-    const v = vocab(), reach = Math.min(v.length, 40 + r.level * 30);
+    const lvl = state.settings.wlevel;
+    let v = vocab().filter((w) => w.n >= lvl);
+    if (v.length < 40) v = vocab();
+    const reach = Math.min(v.length, 40 + r.level * 30);
     for (let i = 0; i < 40; i++) {
       const w = v[Math.floor(Math.random() * reach)];
       if (r.recent.includes(w)) continue;
@@ -1797,7 +1803,8 @@
     const mode = s.wlist || "new";
     document.querySelectorAll("#wordSeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.wlist === mode));
     const q = $("wordSearch").value.trim().toLowerCase(), qp = plainPinyin(q).replace(/\s+/g, "");
-    let list = scope.filter((w) => wordStatus(w) === mode);
+    document.querySelectorAll("#wordLevel .seg-btn").forEach((b) => b.classList.toggle("active", +b.dataset.wlevel === s.wlevel));
+    let list = scope.filter((w) => wordStatus(w) === mode && (mode !== "new" || w.n >= s.wlevel));
     if (q) list = (s.wtopic ? scope : v).filter((w) => w.e.toLowerCase().includes(q) || cleanPinyin(w.p).includes(qp) || w.h.includes(q));
     const ul = $("wordList");
     ul.innerHTML = "";
@@ -2381,6 +2388,7 @@
     $("btnMiss").onclick = () => grade(false);
     $("sheetNext").onclick = () => (wsess ? wordNext() : nextQuestion());
     $("btnWords").onclick = () => startWords();
+    document.querySelectorAll("#wordLevel .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlevel = +b.dataset.wlevel; wordLimit = 40; save(); renderWords(); }));
     $("wordSearch").oninput = () => { wordLimit = 40; renderWords(); };
     $("wordMore").onclick = () => { wordLimit += 60; renderWords(); };
     document.querySelectorAll("#wordSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlist = b.dataset.wlist; wordLimit = 40; save(); renderWords(); }));

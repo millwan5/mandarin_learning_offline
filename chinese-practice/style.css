@@ -662,3 +662,6 @@ main { position: relative; }
 .rush-mult.on { background: var(--gold); color: #3d2a00; animation: pop .3s ease both; }
 .rush-en { text-align: center; font-size: 1.6rem; margin: 22px 0 18px; }
 .climb-plus.bad { color: var(--bad-text); }
+
+.seg-label { font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px 2px; }
+#wordLevel .seg-btn { padding-left: 4px; padding-right: 4px; font-size: .9rem; }
