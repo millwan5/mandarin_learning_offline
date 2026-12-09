@@ -1,0 +1,110 @@
+# Manda Cat: handoff notes
+
+Read this first. It is the context a new session needs, so you do not have to rediscover it from the code.
+Keep it current: when you change how something works, update the matching section in the same commit.
+
+## What this app is for
+
+Manda Cat is an offline-first Mandarin **speaking** practice app (a PWA) for one specific learner:
+
+- Chinese heritage. Understands Cantonese and Mandarin by ear, but cannot speak Mandarin fluently.
+- **Cannot read Chinese characters.** Everything is pinyin-first. Characters are shown small as a secondary aid and can be switched off.
+- Wants to learn practical day-to-day phrases and vocabulary, and say them out loud.
+
+Consequences for every change:
+
+- Prompts, answers, tips and UI text are English plus pinyin. Never require reading hanzi to answer anything.
+- Memory tips are written without Chinese characters.
+- Audio (browser speech synthesis) matters because the learner's ear is strong.
+
+## Hard constraints
+
+- Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
+- Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
+- Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v11"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+
+## Owner preferences (stated in past sessions)
+
+- Never use em dashes in replies or in app text.
+- Be direct and precise. Say plainly what was not verified.
+- Final summaries are short: what changed, what could not be verified, what to do by hand.
+- For big features: plan first, then build.
+- Do not waste usage. Work directly. Use helper agents only when asked (the word list was written by cheaper helper agents at the owner's request).
+- UI taste: Duolingo-like but not "vibe coded". Simple, not overloaded, feels like a phone app, polished animation.
+- The mascot is an orange cat that is also a mandarin orange, redrawn closely from a picture the owner supplied. Do not restyle it without being asked.
+- The flashcards are the feature the owner values most.
+- Ideas the owner turned down: listen-and-repeat mode, record-and-compare, reminder notifications. Typing was turned down for phrase quizzes but later asked for in the Words tab, so typing exists only there and has an off switch.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `index.html` | All views and sheets as static markup. Script order: mascot, phrases, words, patterns, dialogues, app. |
+| `app.js` | All logic, one IIFE, about 2,500 lines. Sections are marked with `/* ---- name ---- */` comments. |
+| `style.css` | All styles. Light and dark via CSS variables. Later blocks override earlier ones. |
+| `phrases.js` | 1,331 phrases: id, hanzi, pinyin, english, category (12), level (1 to 3), tip, optional pattern and words. |
+| `words.js` | 1,486 everyday words: `[hanzi, pinyin, english, topic, tier]`, most useful first. Tier 1 = basics, 4 = less frequent. |
+| `patterns.js` | 89 grammar patterns `{t, e, k}` matched against each phrase's pattern note. Specific ones first. |
+| `dialogues.js` | 24 six-line dialogues, strictly alternating speakers A and B. |
+| `mascot.js` | The mascot as a list of shapes. Used by the app (SVG) and by the icon script. |
+| `sw.js` | Service worker: precache, cache-first, version bump shows a "New version ready" bar. |
+| `manifest.json`, `icons/` | PWA install data. Icons are generated, do not edit them by hand. |
+| `tools/make_icons.py` | Regenerates the icons from `mascot.js`. Run `python3 tools/make_icons.py` inside `chinese-practice`. |
+| `README.md` | User-facing description and deploy steps. |
+
+## How the app is organised
+
+Four tabs plus Settings (gear icon):
+
+- **Today:** daily goal ring, streak, Start button. Start runs flashcards (due, then new), then a short quiz on those phrases, then a summary of new phrases and words.
+- **Practice:** Flashcards, Quiz, Climb, Patterns, Dialogues, Trouble phrases. A topic and level filter applies to Flashcards and Quiz.
+- **Words:** vocabulary course, Word Rush game, browse and search.
+- **Library:** learned phrases, learned words, all phrases, add your own phrase.
+
+Anything interactive (cards, quiz, dialogue, games, word sessions) runs inside one full-screen view, `view-run`. `enterRun(back)` opens it and `exitRun()` closes it and clears every session variable (`session`, `quiz`, `dlg`, `game`, `wsess`, `rush`). `showRunPart(id)` picks which box is visible. `panel({...})` draws the result screen.
+
+Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
+
+## Learning rules
+
+- **Phrases:** Leitner boxes, `BOX_DAYS = [0, 0, 1, 3, 7, 14]`, 10 cards per session. "Learned" means got right at least once.
+- **Quiz:** fill the blank, word order (one clause for long sentences) and word matching. A missed question is asked once more at the end. Misses feed Trouble phrases.
+- **Words:** state in `state.words`, keyed by the characters. A new word gets an intro card, then multiple choice in both directions. From box 3 the review is typed (pinyin without tone marks, or English). Each word's box moves at most once per session. A miss sends it to box 1 and repeats it later in the session. At most 5 new words per session, 3 when many are due.
+  - "I already know this" sets the word to known and schedules one typed check 14 days later.
+  - "New words start from" (`settings.wlevel`, 1 to 4) skips easier tiers without marking them known.
+  - Tapping a word on a flashcard back marks it unsure (`flag`), which puts it at the front of the next Words session.
+  - Words that only appear inside phrases are appended to the list with topic `phrases` and tier 5.
+- **Climb:** build phrases from tiles. 3 lives, 4 right answers per stage. Later stages add longer phrases, a timer, decoy tiles and complex sentences. Best score in `state.game`.
+- **Word Rush:** 60 seconds of multiple choice, streak multiplier up to 4, a miss costs 3 seconds. Best score in `state.game.rush`.
+
+## Pinyin conventions
+
+- Tone marks, never tone numbers.
+- Spoken tone changes for bù and yī are written (bú shì, yíxià, yìqǐ). Third-tone sandhi is not written.
+- Neutral tones carry no mark. Non-erhua forms preferred.
+- Phrases: words separated by spaces. Word list: each word written joined (péngyou).
+
+## Testing
+
+There is no test suite in the repository. Past sessions tested with throwaway Playwright scripts against a local server:
+
+```
+cd chinese-practice && python3 -m http.server 8765
+```
+
+`window.__shuoba` exposes internals for such scripts (state, vocab, segment, wordPlan, game, wsess, rush and others). At minimum run `node --check app.js`, open the app, and exercise the feature you touched in light and dark mode at phone width (390 px).
+
+## Known gaps
+
+- Never verified on a real phone: animation smoothness, swipe feel, frosted bars, audio, typing with a phone keyboard.
+- The word list and the dialogues were not reviewed by a native speaker. Word pinyin was checked by script for valid readings; neutral tones, English meanings and tier placement were not checked word by word.
+- 61 phrase pattern notes fit no pattern group.
+- Climb misses do not feed Trouble phrases.
+- Ideas offered but not built: listening stages and typing stages in Climb, a daily challenge.
+
+## Workflow
+
+- Commit and push after each finished change. Open a pull request only when asked.
+- No model names in commits, code or files.
+- Tell the owner how to get the change: redeploy the `chinese-practice` folder, open the app, tap Update. On iPhone the home screen icon only changes when the app is removed and added again (export a backup in Settings first).
