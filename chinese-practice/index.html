@@ -29,32 +29,35 @@
   <main>
     <!-- Today -->
     <section id="view-today" class="view active" aria-label="Today">
-      <div class="hero">
-        <div id="heroMascot"></div>
-        <div class="hero-text">
-          <h1 id="heroTitle"></h1>
-          <p class="muted" id="heroSub"></p>
+      <h1 class="page-title" id="greet"></h1>
+      <div class="hero-card">
+        <div class="hero">
+          <div id="heroMascot"></div>
+          <div class="hero-text ring-wrap">
+            <svg viewBox="0 0 32 32" width="112" height="112" aria-hidden="true">
+              <circle cx="16" cy="16" r="12" class="ring-bg"/>
+              <circle cx="16" cy="16" r="12" class="ring-fg" id="goalRing"/>
+            </svg>
+            <div class="ring-in"><b id="goalMinutes">0</b><span>of <span id="goalTarget">15</span> min</span></div>
+          </div>
+          <div class="say" id="heroSay" aria-live="polite" hidden></div>
         </div>
-        <div class="say" id="heroSay" aria-live="polite" hidden></div>
+        <div class="up-next">
+          <span class="kicker" id="goalNote"></span>
+          <b id="heroTitle"></b>
+          <span class="muted" id="heroSub"></span>
+        </div>
+        <button class="btn btn-primary big wide" id="btnStart">Start</button>
       </div>
-      <div class="goal-row">
-        <svg viewBox="0 0 32 32" width="52" height="52" aria-hidden="true">
-          <circle cx="16" cy="16" r="12" class="ring-bg"/>
-          <circle cx="16" cy="16" r="12" class="ring-fg" id="goalRing"/>
-        </svg>
-        <div><b><span id="goalMinutes">0</span> of <span id="goalTarget">15</span> min</b><span class="muted small" id="goalNote"></span></div>
-      </div>
-      <button class="btn btn-primary big wide" id="btnStart">Start</button>
 
-      <h2>Learned so far</h2>
+      <button class="week" id="weekStrip" aria-label="This week. Tap for the last 4 weeks"></button>
+
       <div class="tiles-2" data-stagger>
-        <button class="stat-btn" id="tilePhrases"><b id="statPhrases">0</b><span>phrases</span></button>
-        <button class="stat-btn" id="tileWords"><b id="statWords">0</b><span>words</span></button>
+        <button class="stat-btn" id="tilePhrases"><span class="stat-k">Phrases</span><b id="statPhrases">0</b><span id="statPhrasesOf"></span><div class="progress thin"><div id="statPhrasesFill"></div></div></button>
+        <button class="stat-btn" id="tileWords"><span class="stat-k">Words</span><b id="statWords">0</b><span id="statWordsOf"></span><div class="progress thin"><div id="statWordsFill"></div></div></button>
       </div>
-      <div class="levels" id="levelBars" data-stagger></div>
 
-      <h2>Last 4 weeks</h2>
-      <div class="cal" id="calendar" data-stagger></div>
+      <button class="nudge" id="nudge" hidden></button>
     </section>
 
     <!-- Practice -->
@@ -64,6 +67,7 @@
         <div class="wprog-top"><b id="pLearned">0</b><span id="pTotal"></span></div>
         <div class="progress"><div id="pFill"></div></div>
         <p class="muted small" id="pNote"></p>
+        <div class="levels" id="levelBars"></div>
       </div>
       <button class="filter-btn" id="filterBtn" aria-haspopup="dialog">
         <span id="filterIcon"></span>
@@ -255,6 +259,16 @@
       <h2>Level</h2>
       <div class="chips" id="levelChips"></div>
       <button class="btn btn-primary wide" data-close>Done</button>
+    </div>
+  </div>
+
+  <div class="sheet plain" id="calSheet" role="dialog" aria-label="Last 4 weeks" hidden>
+    <div class="sheet-inner">
+      <div class="grabber"></div>
+      <h1 class="sheet-h">Last 4 weeks</h1>
+      <p class="muted small">Filled days are days you reached your goal.</p>
+      <div class="cal" id="calendar"></div>
+      <button class="btn wide" data-close>Close</button>
     </div>
   </div>
 

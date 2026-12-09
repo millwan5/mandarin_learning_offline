@@ -721,3 +721,60 @@ details[open] > summary.hist-row::after { transform: rotate(-135deg); margin-top
 .hist-score { font-weight: 800; color: var(--go-text); font-variant-numeric: tabular-nums; }
 .hist-ok { font-size: .8rem; color: var(--muted); }
 .hist .mini-list { padding: 0 10px 10px; }
+
+/* ---- home: one hero card, a week strip, two progress cards, at most one nudge ---- */
+#view-today .page-title { margin-bottom: 12px; }
+.hero-card {
+  border: 2px solid var(--line); border-radius: 24px; padding: 16px 16px calc(14px + var(--edge));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold-soft) 55%, var(--surface)), var(--surface) 62%);
+  box-shadow: 0 var(--edge) 0 var(--line); margin-bottom: calc(14px + var(--edge));
+}
+.hero-card .hero { justify-content: space-around; padding: 0; min-height: 124px; }
+.ring-wrap { position: relative; width: 112px; height: 112px; flex: none; }
+.ring-wrap svg { display: block; }
+.ring-wrap .ring-bg, .ring-wrap .ring-fg { stroke-width: 3.2; }
+.ring-wrap .ring-bg { stroke: color-mix(in srgb, var(--line) 70%, var(--surface)); }
+.ring-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.ring-in b { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ring-in > span { font-size: .76rem; font-weight: 700; color: var(--muted); }
+.hero-card .say { left: 128px; }
+.up-next { display: flex; flex-direction: column; text-align: center; margin: 10px 0 2px; }
+.kicker { font-size: .74rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.up-next b { font-size: 1.25rem; line-height: 1.3; }
+.up-next .muted { margin: 2px 0 0; font-size: .9rem; }
+.hero-card .btn.big { margin-top: 12px; }
+
+.week {
+  display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; padding: 10px 8px; margin: 0 0 14px;
+  border: 2px solid var(--line); border-radius: 18px; background: var(--surface); color: inherit; font: inherit; cursor: pointer;
+  transition: transform .12s ease;
+}
+.week:active { transform: scale(.98); }
+.wk { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.wk-l { font-size: .7rem; font-weight: 800; color: var(--muted); }
+.wk.today .wk-l { color: var(--text); }
+.wk-dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; color: var(--on-go); }
+.wk-dot svg { width: 15px; height: 15px; stroke-width: 3.2; }
+.wk-dot.some { background: var(--go-soft); border-color: var(--go-soft); }
+.wk-dot.met { background: var(--go); border-color: var(--go); }
+.wk-dot.future { opacity: .4; }
+.wk.today .wk-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--gold); }
+
+#view-today .stat-btn { padding: 12px 14px 14px; color: inherit; font: inherit; }
+#view-today .stat-btn b { font-size: 1.7rem; margin-top: 2px; }
+#view-today .stat-btn span { font-size: .8rem; }
+.stat-btn .stat-k { display: block; font-size: .74rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.stat-btn .progress { margin-top: 8px; height: 8px; }
+
+.nudge {
+  display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 10px 12px; text-align: left;
+  border: 2px solid var(--line); border-radius: 18px; background: var(--surface); color: inherit; font: inherit; cursor: pointer;
+  transition: transform .12s ease;
+}
+.nudge:active { transform: scale(.98); }
+.nudge .mode-icon { width: 40px; height: 40px; border-radius: 12px; }
+.nudge .mode-icon svg { width: 22px; height: 22px; }
+.nudge .chev { color: var(--muted); display: grid; }
+.nudge .chev svg { width: 20px; height: 20px; }
+#calSheet .cal { margin: 14px 0 18px; }
+.wprog .levels { margin: 4px 0 10px; }

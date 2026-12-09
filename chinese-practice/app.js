@@ -656,7 +656,7 @@
     $("backdrop").hidden = false;
   }
   function closeSheets() {
-    ["filterSheet", "detailSheet", "addSheet", "cardSheet"].forEach((id) => { $(id).hidden = true; });
+    ["filterSheet", "detailSheet", "addSheet", "cardSheet", "calSheet"].forEach((id) => { $(id).hidden = true; });
     $("backdrop").hidden = true;
   }
 
@@ -2386,41 +2386,90 @@
     $("goalMinutes").textContent = mins;
     $("goalTarget").textContent = goal;
     $("goalRing").style.strokeDashoffset = 75.4 * (1 - Math.min(1, secs / (goal * 60)));
-    $("goalNote").textContent = met ? "Goal reached" : "today's goal";
     $("streakStat").classList.toggle("lit", met);
     $("streakCount").textContent = streak();
     document.querySelectorAll("#goalSeg .seg-btn").forEach((b) => b.classList.toggle("active", +b.dataset.goal === goal));
   }
 
   /* ---------------- today ---------------- */
+  function levelBars(box, list) {
+    box.innerHTML = "";
+    [1, 2, 3].forEach((lv) => {
+      const of = list.filter((p) => (p.level || 1) === lv);
+      if (!of.length) return;
+      const got = of.filter(isLearned).length;
+      const row = el("div", "level");
+      const bar = el("div", "progress thin");
+      const fill = el("div"); fill.style.width = (got / of.length) * 100 + "%";
+      bar.appendChild(fill);
+      row.append(el("span", "level-name", LEVELS[lv]), bar, el("span", "level-n", got + "/" + of.length));
+      box.appendChild(row);
+    });
+  }
+  // what you missed in the last three days, phrases and words together
+  function recentMisses() {
+    const since = Date.now() - 3 * 864e5;
+    return trouble().filter((p) => lastMiss(state.progress[p.id]) > since).length +
+      troubleWords().filter((w) => lastMiss(wrec(w.h)) > since).length;
+  }
   function renderToday() {
     const ring = $("goalRing"); // the ring sweeps round from empty each time you come back
     ring.style.transition = "none"; ring.style.strokeDashoffset = 75.4;
     void ring.getBoundingClientRect();
     ring.style.transition = "";
     renderGoal();
+    const hour = new Date().getHours();
+    $("greet").textContent = hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
     const met = goalMet(), started = todaySeconds() >= 30;
-    const due = dueList(ALL).length, known = learned();
-    $("heroMascot").innerHTML = mascot(met ? "cheer" : "happy", 104);
-    $("heroTitle").textContent = met ? "Goal done for today" : started ? "Keep it going" : known.length ? "Ready to practise?" : "Welcome";
-    $("heroSub").textContent = due ? plural(due, "phrase") + " to review, then new ones."
-      : known.length ? "New phrases are waiting for you." : "Say each phrase out loud, then check yourself.";
+    const known = learned();
+    $("heroMascot").innerHTML = mascot(met ? "cheer" : "happy", 112);
+    // say exactly what Start will open
+    const plan = planCards(ALL, "mix"), fresh = plan.filter(isNew).length, review = plan.length - fresh;
+    $("goalNote").textContent = met ? "Goal reached. Keep going?" : known.length ? "Up next" : "Start here";
+    $("heroTitle").textContent = [review ? review + " to review" : "", fresh ? plural(fresh, "new phrase") : ""].filter(Boolean).join(" · ") || "All caught up";
+    $("heroSub").textContent = known.length ? "" : "Say each phrase out loud, then check yourself.";
+    $("heroSub").hidden = !!known.length;
     $("btnStart").textContent = met ? "Practise more" : started ? "Continue" : "Start";
+
     countUp($("statPhrases"), known.length);
-    countUp($("statWords"), learnedWords(known).length);
-    const bars = $("levelBars");
-    bars.innerHTML = "";
-    [1, 2, 3].forEach((lv) => {
-      const all = ALL.filter((p) => (p.level || 1) === lv).length;
-      const got = known.filter((p) => (p.level || 1) === lv).length;
-      const row = el("div", "level");
-      const bar = el("div", "progress thin");
-      const fill = el("div"); fill.style.width = (all ? (got / all) * 100 : 0) + "%";
-      bar.appendChild(fill);
-      row.append(el("span", "level-name", LEVELS[lv]), bar, el("span", "level-n", got + "/" + all));
-      bars.appendChild(row);
-    });
-    renderCalendar();
+    $("statPhrasesOf").textContent = "of " + ALL.length.toLocaleString() + " learned";
+    $("statPhrasesFill").style.width = (ALL.length ? known.length / ALL.length * 100 : 0) + "%";
+    const v = vocab(), wk = v.filter(wordKnown).length;
+    countUp($("statWords"), wk);
+    $("statWordsOf").textContent = "of " + v.length.toLocaleString() + " known";
+    $("statWordsFill").style.width = (v.length ? wk / v.length * 100 : 0) + "%";
+
+    renderWeek();
+    // one nudge at most: recent misses first, then saved phrases
+    const nudge = $("nudge"), missed = recentMisses(), saved = savedPhrases();
+    nudge.hidden = !missed && !saved.length;
+    if (missed) fillNudge(nudge, "trouble", "bad", plural(missed, "thing") + " you missed lately", "Practise them again", () => show("trouble"));
+    else if (saved.length) fillNudge(nudge, "bookmark", "gold", plural(saved.length, "saved phrase"), "Practise only these", () => startCards(savedPhrases(), { back: "today" }));
+  }
+  function fillNudge(b, icon, color, title, sub, fn) {
+    b.innerHTML = "";
+    const ic = el("span", "mode-icon " + color); ic.innerHTML = ICON[icon];
+    const t = el("span", "mode-text");
+    t.append(el("b", null, title), el("span", null, sub));
+    const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
+    b.append(ic, t, ch);
+    b.onclick = fn;
+  }
+  // this week, Monday to Sunday: filled = goal met, tinted = some practice
+  function renderWeek() {
+    const box = $("weekStrip");
+    box.innerHTML = "";
+    const today = new Date(); today.setHours(12, 0, 0, 0);
+    const met = new Set(state.metDays), todayKey = dayKey(today);
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(today); d.setDate(today.getDate() - ((today.getDay() + 6) % 7) + i);
+      const k = dayKey(d);
+      const cell = el("span", "wk" + (k === todayKey ? " today" : ""));
+      const dot = el("span", "wk-dot" + (d > today ? " future" : met.has(k) ? " met" : state.daily[k] > 0 ? " some" : ""));
+      if (met.has(k)) dot.innerHTML = ICON.check;
+      cell.append(el("span", "wk-l", "MTWTFSS"[i]), dot);
+      box.appendChild(cell);
+    }
   }
   function renderCalendar() {
     const box = $("calendar");
@@ -2473,6 +2522,7 @@
     $("pFill").style.width = (list.length ? done / list.length * 100 : 0) + "%";
     const saved = Object.keys(state.saved.p).length;
     $("pNote").textContent = [c.due + " due", c.fresh.toLocaleString() + " new", saved ? saved + " saved" : ""].filter(Boolean).join(" · ");
+    levelBars($("levelBars"), list);
   }
   function openCardSheet() {
     const list = filtered(), c = cardCounts(list);
@@ -2688,8 +2738,9 @@
     initSheets();
     $("btnSettings").onclick = () => show("settings");
     $("btnStart").onclick = () => startCards(ALL, { flow: true, back: "today" });
-    $("tilePhrases").onclick = () => { state.settings.lib = "mine"; show("library"); };
-    $("tileWords").onclick = () => { state.settings.lib = "words"; show("library"); };
+    $("tilePhrases").onclick = () => show("practice");
+    $("tileWords").onclick = () => show("words");
+    $("weekStrip").onclick = () => { renderCalendar(); openSheet("calSheet"); };
     $("filterBtn").onclick = () => openSheet("filterSheet");
 
     $("btnQuit").onclick = exitRun;
