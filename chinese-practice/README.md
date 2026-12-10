@@ -86,7 +86,7 @@ Edit any file, then bump `CACHE_VERSION` in `sw.js` (for example `"v4"` to `"v5"
 
 ## Sounds
 
-The sound effects in `sounds/` are public domain (CC0 1.0), from the uisfx library by Romain Simon. No credit is required; the licence text is in `sounds/LICENSE-AUDIO.txt`.
+The sound effects in `sounds/` are original to this app. They are synthesised by `tools/make_sounds.py` (numpy and ffmpeg), so no third-party licence applies.
 
 ## Dictionary
 

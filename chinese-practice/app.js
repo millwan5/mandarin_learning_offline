@@ -839,7 +839,7 @@
       storageOk = false;
     }
     $("storageInfo").textContent = storageOk ? ""
-      : "Warning: this browser is not saving progress (private mode or storage full). Export a backup.";
+      : "Progress is not being saved (private mode or full storage). Export a backup.";
   }
 
   let state = load();
@@ -1081,8 +1081,8 @@
   function renderVoiceInfo() {
     const e = $("voiceInfo");
     let msg = "";
-    if (!synth) msg = "This browser has no speech support. Everything else still works.";
-    else if (voicesLoaded && !zhVoice) msg = "No Mandarin voice found on this device. iPhone: Settings > Accessibility > Spoken Content > Voices > Chinese. Android: Settings > Text-to-speech > install Chinese.";
+    if (!synth) msg = "No speech in this browser. Everything else works.";
+    else if (voicesLoaded && !zhVoice) msg = "No Mandarin voice found. iPhone: Settings > Accessibility > Spoken Content > Voices > Chinese. Android: Settings > Text-to-speech > install Chinese.";
     e.textContent = msg;
     e.hidden = !msg;
   }
@@ -1270,7 +1270,7 @@
     o.innerHTML = '<div class="rays"></div>';
     const box = el("div", "goal-box");
     box.innerHTML = mascot("cheer", 180); mkMount(box.firstElementChild, "dance");
-    box.append(el("h1", null, title), el("p", null, text), el("span", null, "Tap to continue"));
+    box.append(el("h1", null, title), el("p", null, text));
     o.appendChild(box);
     o.hidden = false;
     o.onclick = () => { o.hidden = true; };
@@ -1389,7 +1389,7 @@
     session = null; quiz = null; dlg = null; current = null; game = null; wsess = null; rush = null;
     combo(false);
     show(runBack);
-    if (paused) toast("Saved. Continue it from Today.");
+    if (paused) toast("Saved. Continue from Today.");
   }
   function showRunPart(id) {
     ["cardArea", "quizBox", "dialogBox", "runPanel"].forEach((x) => { $(x).hidden = x !== id; });
@@ -1499,13 +1499,13 @@
       });
       bar.innerHTML = "";
       if (a < 0) {
-        bar.appendChild(el("div", "words-hint", "Tap a word to hear it. Pick one, or several next to each other, to save for practice."));
+        bar.appendChild(el("div", "words-hint", "Tap to hear. Pick words to save."));
         return;
       }
       const sel = items.slice(a, z + 1), on = kept(a, z);
       const b = btn("btn gl-save" + (on ? " on" : ""), null, (e) => { e.stopPropagation(); toggleChunk(p, sel); a = z = -1; paint(); });
       b.innerHTML = ICON.bookmark;
-      b.append(el("span", "gl-save-t", on ? "Saved. Tap to remove" : sel.length > 1 ? "Save as one" : "Save this word"), el("span", "gl-save-py", sel.map((x) => x.p).join(" ")));
+      b.append(el("span", "gl-save-t", on ? "Saved" : sel.length > 1 ? "Save as one" : "Save"), el("span", "gl-save-py", sel.map((x) => x.p).join(" ")));
       bar.appendChild(b);
     };
     items.forEach((x, i) => {
@@ -1566,7 +1566,7 @@
     if (phrases.length) {
       const list = el("div", "mini-list");
       phrases.forEach((p) => list.appendChild(miniRow(p)));
-      out.push([plural(phrases.length, "new phrase") + " learned", list]);
+      out.push([plural(phrases.length, "new phrase"), list]);
       const words = learnedWords(phrases).filter((w) => !s.wordsBefore.has(w.h));
       if (words.length) {
         const w = el("div", "words");
@@ -1798,7 +1798,7 @@
     }
     const hint = $("cardHint");
     hint.hidden = revealed;
-    hint.textContent = gap ? "Say the whole sentence, then tap to check" : "Say it out loud, then tap to check";
+    hint.textContent = gap ? "Say the whole sentence, then tap" : "Say it, then tap";
     if (!revealed) return;
     const py = $("cardPinyin"), note = $("toneNote");
     py.innerHTML = "";
@@ -1865,7 +1865,7 @@
       box.appendChild(el("span", "pseg" + (s.got[id] ? " got" : missed ? " miss" : "") + (cur ? " cur" : "")));
     });
     box.setAttribute("aria-label", s.done + " of " + s.total + " done");
-    $("cardPos").textContent = pos ? "Card " + pos + " of " + s.ids.length : "";
+    $("cardPos").textContent = pos ? pos + " of " + s.ids.length : "";
     const pill = $("retryPill");
     pill.hidden = !retry;
     pill.textContent = retry + " to retry";
@@ -1957,10 +1957,9 @@
     if (s.o.flow) {
       panel({
         mood: "happy", title: "Cards done",
-        text: "Now a quick quiz on the phrases you just practised.",
         buttons: [
-          ["Start quiz", "btn-primary", () => { if (!startQuiz(s.ids.map(byId), { exact: true, n: 6, flow: s, back: runBack })) doneCards(s); }],
-          ["Skip the quiz", "", () => doneCards(s)]
+          ["Quick quiz", "btn-primary", () => { if (!startQuiz(s.ids.map(byId), { exact: true, n: 6, flow: s, back: runBack })) doneCards(s); }],
+          ["Skip", "", () => doneCards(s)]
         ]
       });
       sfx("ok");
@@ -1976,11 +1975,11 @@
     if (retried.length) {
       const list = el("div", "mini-list");
       retried.forEach((p) => list.appendChild(miniRow(p)));
-      sections.push(["Needed a retry", list]);
+      sections.push(["Retried", list]);
     }
     panel({
       title: s.o.light ? "Light day done" : s.o.flow ? (goalMet() ? "Goal done for today" : "Round complete") : "Session complete",
-      text: s.o.light ? "Your streak is safe: " + plural(streak(), "day") + "." : s.o.flow && !goalMet() ? minutesLeft() + " min to go for today's goal." : "",
+      text: s.o.light ? "Streak safe: " + plural(streak(), "day") : s.o.flow && !goalMet() ? minutesLeft() + " min to go today" : "",
       tiles, sections: sections.concat(learnedSections(s)), cheer: true, perfect: !retried.length && (!quizScore || quizScore.split("/")[0] === quizScore.split("/")[1]),
       buttons: [
         [s.o.flow && !goalMet() ? "Keep going" : "One more round", "btn-primary", () => startCards(s.list, Object.assign({}, s.o, { light: false, size: 0 }))],
@@ -2099,7 +2098,7 @@
     sfx(ok ? "ok" : "bad");
     buzz(ok ? 8 : 30);
     combo(ok);
-    const title = !item.p ? "All matched!" : ok ? pick(["Nice!", "Correct!", "Great job!", "You got it!"]) : "Correct answer:";
+    const title = !item.p ? "All matched!" : ok ? pick(["Nice!", "Correct!", "Great job!", "You got it!"]) : "Correct answer";
     showSheet(ok, item.p, title);
   }
   function finishQuiz() {
@@ -2132,7 +2131,7 @@
         const g = patGroup(key);
         if (!g) return;
         const row = el("div", "pat-result"), m = el("div", "li-main");
-        m.append(el("div", "mini-py", g.pt.t), el("div", "mini-en", q.patRes[key].miss ? "Missed some. Back tomorrow" : patStatusText(key)));
+        m.append(el("div", "mini-py", g.pt.t), el("div", "mini-en", q.patRes[key].miss ? "Back tomorrow" : patStatusText(key)));
         row.append(patDot(key), m);
         pl.appendChild(row);
       });
@@ -2140,10 +2139,10 @@
       if (q.missed.length) {
         const list = el("div", "mini-list");
         q.missed.forEach((p) => list.appendChild(miniRow(p)));
-        sections.push(["Worth another look", list]);
+        sections.push(["Missed", list]);
       }
       panel({
-        title: q.right === q.asked ? "Perfect round" : "Pattern drill complete",
+        title: q.right === q.asked ? "Perfect round" : "Drill done",
         tiles: [["Score", score, "gold"], ["Missed", String(q.missed.length), "blue"], ["Today", Math.floor(todaySeconds() / 60) + " min", "green"]],
         sections, cheer: true, perfect: q.right === q.asked,
         buttons: [["Practise again", "btn-primary", () => startPatternDrill(q.keys, q.o)], ["Done", "", exitRun]]
@@ -2156,7 +2155,7 @@
     if (q.missed.length) {
       const list = el("div", "mini-list");
       q.missed.forEach((p) => list.appendChild(miniRow(p)));
-      sections.push(["Worth another look", list]);
+      sections.push(["Missed", list]);
     }
     panel({
       title: q.right === q.asked ? "Perfect round" : "Quiz complete",
@@ -2201,7 +2200,7 @@
     }
     const k = pick(idxs);
     const answer = chunks[k];
-    box.append(el("div", "quiz-kicker", "Fill in the blank"), el("div", "prompt-en", p.english));
+    box.append(el("div", "quiz-kicker", "Fill the gap"), el("div", "prompt-en", p.english));
     const sent = el("div", "sentence");
     let blankEl;
     chunks.forEach((c, i) => {
@@ -2241,7 +2240,7 @@
     const target = chunks.map((c) => c.text).join("");
     let tiles = shuffle(chunks.map((c, i) => ({ c, i })));
     if (tiles.map((t) => t.c.text).join("") === target) tiles = tiles.slice(1).concat(tiles[0]); // never start solved
-    box.append(el("div", "quiz-kicker", partial ? "Build the missing part" : "Put it in order"), el("div", "prompt-en", p.english));
+    box.append(el("div", "quiz-kicker", partial ? "Build the gap" : "Put in order"), el("div", "prompt-en", p.english));
     if (partial) {
       const ctx = el("div", "context");
       const before = all.slice(0, plan.from).map((c) => c.raw).join(" ");
@@ -2287,7 +2286,7 @@
 
   function matchQuiz(item, box) {
     const words = item.words;
-    box.append(el("div", "quiz-kicker", "Match the pairs"), el("div", "prompt-en", "Tap a word, then its meaning"));
+    box.append(el("div", "quiz-kicker", "Match the pairs"));
     const grid = el("div", "pairs");
     const left = words.map((w) => ({ w, side: "l" })), right = shuffle(words.map((w) => ({ w, side: "r" })));
     let sel = null, matched = 0, lock = false;
@@ -2372,7 +2371,7 @@
     if (pool.length < ALL.length) {
       const usable = pool.filter((p) => climbPlan(p, 2, 8));
       if (usable.length >= 12) pool = usable;
-      else { pool = ALL; toast("Not enough phrases in your filter for Climb, so it uses all of them."); }
+      else { pool = ALL; toast("Filter too small, so Climb uses all phrases."); }
     }
     game = { stage: 1, inStage: 0, score: 0, lives: 3, streak: 0, right: 0, used: new Set(), missed: [], q: null, pool };
     enterRun("practice");
@@ -2421,7 +2420,7 @@
     const timer = el("div", "climb-timer" + (rules.timed ? "" : " off"));
     const bar = el("div");
     timer.appendChild(bar);
-    box.append(hud, timer, el("div", "quiz-kicker", partial ? "Build the missing part" : "Build the phrase"), el("div", "prompt-en", p.english));
+    box.append(hud, timer, el("div", "quiz-kicker", partial ? "Build the gap" : "Put in order"), el("div", "prompt-en", p.english));
     if (partial) {
       const ctx = el("div", "context");
       const before = all.slice(0, pk.plan.from).map((c) => c.raw).join(" ");
@@ -2480,7 +2479,7 @@
       const ans = el("div", "climb-answer");
       const py = el("div", "pinyin");
       py.textContent = p.pinyin;
-      ans.append(el("div", "climb-why", timeout ? "Out of time. It was:" : "It was:"), py, el("div", "en", p.english));
+      ans.append(el("div", "climb-why", timeout ? "Out of time" : "It was"), py, el("div", "en", p.english));
       const next = btn("btn btn-primary wide", g.lives > 0 ? "Next" : "See score", () => { if (game !== g) return; if (g.lives > 0) climbNext(); else climbOver(); });
       foot.append(ans, next);
       next.focus({ preventScroll: true });
@@ -2535,13 +2534,12 @@
     if (g.missed.length) {
       const list = el("div", "mini-list");
       g.missed.forEach((p) => list.appendChild(miniRow(p)));
-      sections.push(["Worth another look", list]);
+      sections.push(["Missed", list]);
     }
     g.q = null;
     panel({
       title: best && g.score > 0 ? "New best score" : "Game over",
       mood: best && g.score > 0 ? "cheer" : "happy",
-      text: "You built " + plural(g.right, "phrase") + " and reached stage " + g.stage + ".",
       tiles: [["Score", String(g.score), "gold"], ["Stage", String(g.stage), "blue"], ["Best", String(rec.best), "green"]],
       sections, cheer: best && g.score > 0,
       buttons: [["Play again", "btn-primary", startGame], ["Done", "", exitRun]]
@@ -2680,7 +2678,7 @@
       ask(w, dir, typed ? "type" : "choice");
     });
     teach(plan.fresh);
-    if (!items.length) { toast(o.only ? "No words to practise" : o.mode === "review" ? "Nothing to review here yet. Try Learn new." : "No new words left in this topic"); return; }
+    if (!items.length) { toast(o.only ? "No words to practise" : o.mode === "review" ? "Nothing to review yet. Try Learn new." : "No new words left here"); return; }
     session = null; quiz = null; dlg = null; game = null; rush = null;
     wsess = { items, i: -1, o, left: count, miss: {}, fresh: plan.fresh.concat(plan.flagged), newDone: [], reviewed: 0, right: 0, asked: 0, pending: null };
     enterRun(o.back || "words");
@@ -2743,7 +2741,7 @@
     const listen = el("div", "listen");
     fillListen(listen, () => ex.hanzi);
     listen.firstChild.lastChild.textContent = "Hear the phrase";
-    n.append(el("b", null, "In a phrase"), py, el("div", "wex-en", ex.english), listen);
+    n.append(el("b", "note-h", "In a phrase"), py, el("div", "wex-en", ex.english), listen);
     return n;
   }
   function wordIntro(it, box) {
@@ -2757,11 +2755,11 @@
     const row = el("div", "actions stackable");
     row.append(
       btn("btn btn-primary wide", "Got it", wordNext),
-      btn("btn wide", "I already know this", () => {
+      btn("btn wide", "I know this", () => {
         markKnown(w);
         s.items = s.items.filter((x, k) => k <= s.i || x.w !== w);
         s.fresh = s.fresh.filter((x) => x !== w);
-        toast("Marked as known. It will be checked once in 2 weeks.");
+        toast("Known. Checked again in 2 weeks.");
         wordNext();
       })
     );
@@ -2775,7 +2773,7 @@
     buzz(ok ? 8 : 30);
     combo(ok);
     const w = it.w;
-    showSheet(ok, { pinyin: w.p, hanzi: w.h, english: w.e }, ok ? pick(["Nice!", "Correct!", "You got it!"]) : "Correct answer:");
+    showSheet(ok, { pinyin: w.p, hanzi: w.h, english: w.e }, ok ? pick(["Nice!", "Correct!", "You got it!"]) : "Correct answer");
     const exNote = wordExample(w);
     if (exNote) $("sheetBody").appendChild(exNote);
     if (!ok && typed) {
@@ -2829,7 +2827,7 @@
     input.type = "text";
     input.autocomplete = "off"; input.spellcheck = false;
     input.setAttribute("autocapitalize", "off"); input.setAttribute("autocorrect", "off");
-    input.placeholder = zh ? "pinyin, no tone marks needed" : "English meaning";
+    input.placeholder = zh ? "Pinyin, no tone marks" : "English";
     input.setAttribute("aria-label", input.placeholder);
     const check = btn("btn btn-primary wide", "Check");
     check.type = "submit";
@@ -2879,7 +2877,7 @@
       input.type = "text";
       input.autocomplete = "off"; input.spellcheck = false;
       input.setAttribute("autocapitalize", "off"); input.setAttribute("autocorrect", "off");
-      input.placeholder = "pinyin, no tone marks needed";
+      input.placeholder = "Pinyin, no tone marks";
       input.setAttribute("aria-label", input.placeholder);
       const check = btn("btn btn-primary wide", "Check");
       check.type = "submit";
@@ -2893,7 +2891,7 @@
       };
       form.append(input, check);
       area.appendChild(form);
-    } else area.appendChild(el("p", "muted recall-say", "Say it out loud, then check yourself."));
+    }
     const row = el("div", "row pair recall-help");
     row.append(btn("btn", "Show choices", choices), btn("btn", "Show answer", answer));
     area.appendChild(row);
@@ -2905,12 +2903,12 @@
     logSession("words", s.asked, s.right, Object.keys(s.miss).map((h) => "w:" + h));
     const sections = [];
     const missed = Object.keys(s.miss).map((h) => VMAP.get(h)).filter(Boolean);
-    if (missed.length) { const d = el("div", "words"); d.appendChild(wordChips(missed)); sections.push(["Needed a retry", d]); }
+    if (missed.length) { const d = el("div", "words"); d.appendChild(wordChips(missed)); sections.push(["Retried", d]); }
     if (s.newDone.length) { const d = el("div", "words"); d.appendChild(wordChips(s.newDone)); sections.push(["New words", d]); }
     const known = vocab().filter(wordKnown).length;
     panel({
       title: "Words done",
-      text: s.asked ? s.right + " of " + s.asked + " right first time." : "",
+      text: s.asked ? s.right + " of " + s.asked + " right first time" : "",
       tiles: [["New", String(s.newDone.length), "gold"], ["Reviewed", String(s.reviewed), "blue"], ["Known", String(known), "green"]],
       sections, cheer: true, perfect: s.asked > 0 && s.right === s.asked,
       buttons: [["Keep going", "btn-primary", () => startWords(s.o.only ? {} : s.o)], ["Done", "", exitRun]]
@@ -3011,13 +3009,12 @@
     save();
     logSession("rush", r.right + r.missed.length, r.right, r.missed.map((w) => "w:" + w.h));
     const sections = [];
-    if (r.missed.length) { const d = el("div", "words"); d.appendChild(wordChips(r.missed)); sections.push(["Missed words", d]); }
+    if (r.missed.length) { const d = el("div", "words"); d.appendChild(wordChips(r.missed)); sections.push(["Missed", d]); }
     const buttons = [["Play again", "btn-primary", startRush], ["Done", "", exitRun]];
-    if (r.missed.length) buttons.splice(1, 0, ["Practise missed words", "", () => { const list = r.missed.slice(0, 10); list.forEach((w) => setFlag(w, true)); startWords({ only: list }); }]);
+    if (r.missed.length) buttons.splice(1, 0, ["Practise missed", "", () => { const list = r.missed.slice(0, 10); list.forEach((w) => setFlag(w, true)); startWords({ only: list }); }]);
     panel({
       title: best && r.score > 0 ? "New best score" : "Time's up",
       mood: best && r.score > 0 ? "cheer" : "happy",
-      text: plural(r.right, "word") + " right in 60 seconds.",
       tiles: [["Score", String(r.score), "gold"], ["Right", String(r.right), "blue"], ["Best", String(rec.rush || 0), "green"]],
       sections, cheer: best && r.score > 0, buttons
     });
@@ -3111,7 +3108,7 @@
     const b = btn("bubble " + (mine ? "mine" : "theirs"));
     const py = el("div", "b-py"); py.appendChild(toned(line.p));
     const hz = el("div", "b-hz hz", line.h); hz.lang = "zh-CN";
-    if (mine) b.appendChild(el("div", "b-kicker", "Your turn. Say:"));
+    if (mine) b.appendChild(el("div", "b-kicker", "Your turn"));
     b.append(el("div", "b-en", line.e), py, hz);
     b.onclick = () => { if (!b.classList.contains("hidden-answer")) speak(line.h); };
     return b;
@@ -3167,7 +3164,7 @@
       const li = el("li", "tappable");
       const ic = el("span", "li-icon"); ic.innerHTML = ICON[d.category] || ICON.dialogue;
       const m = el("div", "li-main");
-      m.append(el("div", "li-title", d.title), el("div", "li-en", d.category + " · " + plural(d.lines.length, "line")));
+      m.append(el("div", "li-title", d.title));
       li.append(ic, m);
       if (state.dialogs[d.id]) { const c = el("span", "done-badge"); c.innerHTML = ICON.check; li.appendChild(c); }
       li.onclick = () => startDialogue(d);
@@ -3277,7 +3274,7 @@
   }
   function spotQuiz(item, box) {
     const p = item.p, right = pid(item.g.pt);
-    box.append(el("div", "quiz-kicker", "Which pattern says this?"), el("div", "prompt-en", p.english));
+    box.append(el("div", "quiz-kicker", "Which pattern?"), el("div", "prompt-en", p.english));
     const grid = el("div", "options pats");
     item.options.forEach((pt) => {
       const b = btn("opt");
@@ -3302,13 +3299,11 @@
   }
   function sayQuiz(item, box) {
     const p = item.p, pt = item.g.pt;
-    box.append(el("div", "quiz-kicker", "Say it out loud"), el("div", "prompt-en", p.english));
+    box.append(el("div", "quiz-kicker", "Say it with this pattern"), el("div", "prompt-en", p.english));
     const frame = el("div", "say-frame");
     frame.appendChild(formula(pt));
-    const hint = el("div", "say-hint", "Use the pattern. Say the whole sentence, then check.");
     const row = el("div", "row");
     const reveal = btn("btn btn-primary", "Show answer", () => {
-      hint.remove();
       row.innerHTML = "";
       const ans = el("div", "say-answer");
       const py = el("div", "pinyin"); py.appendChild(toned(p.pinyin));
@@ -3320,7 +3315,7 @@
       row.append(btn("btn btn-miss", "Not yet", () => done(false)), btn("btn btn-primary", "Got it", () => done(true)));
     });
     row.appendChild(reveal);
-    box.append(frame, hint, row);
+    box.append(frame, row);
   }
 
   /* ---------------- patterns: the screens ---------------- */
@@ -3341,10 +3336,10 @@
   function patStatusText(key) {
     const st = patStatus(key), r = patRec(key);
     if (st === "new") return "New";
-    if (patIsDue(key)) return (st === "known" ? "Known" : "Learning") + " · due for review";
-    if (st === "learning") return "Learning · " + r.ok + " of 3 clean rounds";
+    if (patIsDue(key)) return (st === "known" ? "Known" : "Learning") + " · due";
+    if (st === "learning") return "Learning · " + r.ok + "/3";
     const days = Math.max(1, Math.round((r.due - startOfToday()) / 864e5));
-    return "Known · review in " + plural(days, "day");
+    return "Known · back in " + plural(days, "day");
   }
   function patOf(p) { patternGroups(); return patternCache.of.get(p.id); }
   function patRow(g) {
@@ -3365,7 +3360,6 @@
     head.setAttribute("aria-expanded", !!famOpen[f.id]);
     const t = el("span", "fam-text");
     t.appendChild(el("b", null, f.name));
-    if (f.blurb) t.appendChild(el("span", "fam-blurb", f.blurb));
     const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
     head.append(t, el("span", "fam-n" + (known === list.length ? " all" : ""), known + "/" + list.length), ch);
     const bar = el("div", "fam-bar"), fill = el("i");
@@ -3388,7 +3382,7 @@
     const next = patNext(2), due = patDue().length;
     const n = { new: 0, learning: 0, known: 0 };
     groups.forEach((g) => { n[patStatus(pid(g.pt))]++; });
-    hero.appendChild(el("div", "pat-kick", due ? plural(due, "pattern") + " due for review" : next.length ? "Up next" : "All patterns known"));
+    hero.appendChild(el("div", "pat-kick", due ? plural(due, "pattern") + " due" : next.length ? "Up next" : "All known"));
     next.forEach((g) => hero.appendChild(el("div", "pat-up", g.pt.t)));
     if (next.length) {
       hero.appendChild(el("div", "pat-sub", next.map((g) => g.pt.e).join(" · ")));
@@ -3408,7 +3402,7 @@
     const stray = FAMILY_DATA.length ? groups.filter((g) => !ids.has(g.pt.f)) : [];
     if (stray.length) sets.push([{ id: "more", name: "More patterns" }, stray]);
     const mine = groups.filter((g) => isSaved("t", pid(g.pt)));
-    if (mine.length) sets.unshift([{ id: "mine", name: "My patterns", blurb: "The ones you saved" }, mine]);
+    if (mine.length) sets.unshift([{ id: "mine", name: "My patterns" }, mine]);
     const shown = sets.filter((x) => x[1].length);
     // first visit: open the first family that still has something to learn
     if (!Object.keys(famOpen).length) {
@@ -3464,8 +3458,8 @@
       row.append(m, sp);
       b.appendChild(row);
     });
-    b.appendChild(btn("btn btn-primary big wide", "Practise this pattern", () => startPatternDrill([key], { back: "pattern" })));
-    b.appendChild(btn("btn wide", "Flashcards · " + plural(g.list.length, "phrase"), () => startCards(g.list, { back: "pattern" })));
+    b.appendChild(btn("btn btn-primary big wide", "Practise", () => startPatternDrill([key], { back: "pattern" })));
+    b.appendChild(btn("btn wide", "Flashcards · " + g.list.length.toLocaleString(), () => startCards(g.list, { back: "pattern" })));
   }
   // the short version, in a bottom sheet: from a flashcard or a phrase's details
   function openPatternSheet(key, inRun) {
@@ -3494,7 +3488,7 @@
     const paint = () => {
       const on = isSaved(kind, key);
       b.innerHTML = ICON.bookmark;
-      b.appendChild(document.createTextNode(on ? "Saved. Tap to remove" : "Save to practise"));
+      b.appendChild(document.createTextNode(on ? "Saved" : "Save"));
       b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", on);
     };
@@ -3518,7 +3512,7 @@
       save(); reindex(); renderFilter(); buzz(8);
       b.classList.add("on");
       b.lastChild.textContent = "Added";
-      toast("Added. Find it in Library, Saved, and in your flashcards.");
+      toast("Added to Saved and your flashcards.");
       if (currentView === "dict") renderDict();
     };
     return b;
@@ -3536,9 +3530,8 @@
     const w = el("div", "note plainbox");
     w.append(el("b", "note-h", "Word by word"), glossRow(p));
     b.appendChild(w);
-    if (!p.bank) b.appendChild(el("p", "muted small meta", p.category + " · " + LEVELS[p.level || 1] + (isLearned(p) ? " · learned" : "")));
     if (state.custom.includes(p)) {
-      b.appendChild(btn("btn btn-miss wide", "Delete this phrase", () => {
+      b.appendChild(btn("btn btn-miss wide", "Delete", () => {
         if (!confirm("Delete this phrase?\n" + p.pinyin)) return;
         state.custom = state.custom.filter((x) => x.id !== p.id);
         delete state.progress[p.id];
@@ -3562,14 +3555,14 @@
     if (vw) {
       const r = wrec(vw.h), row = el("div", "row pair");
       row.append(
-        btn("btn", r && r.flag ? "Not unsure now" : "I'm unsure", () => { setFlag(vw, !(r && r.flag)); closeSheets(); refreshAll(); toast(r && r.flag ? "Removed from Words practice" : "Added to Words practice"); }),
-        btn("btn", wordKnown(vw) ? "Learn it again" : "I know this", () => { if (wordKnown(vw)) { const x = wprog(vw.h); x.known = false; x.box = 1; x.due = 0; save(); } else markKnown(vw); closeSheets(); refreshAll(); })
+        btn("btn", r && r.flag ? "Not unsure" : "Unsure", () => { setFlag(vw, !(r && r.flag)); closeSheets(); refreshAll(); toast(r && r.flag ? "No longer unsure" : "Marked unsure"); }),
+        btn("btn", wordKnown(vw) ? "Learn again" : "I know this", () => { if (wordKnown(vw)) { const x = wprog(vw.h); x.known = false; x.box = 1; x.due = 0; save(); } else markKnown(vw); closeSheets(); refreshAll(); })
       );
       b.appendChild(row);
     }
     const uses = w.ids ? w.ids.map(byId).filter(Boolean).slice(0, 5) : wordUses(w);
     if (uses.length) {
-      b.appendChild(el("h2", "panel-h", w.ids ? "You met it in" : "Used in"));
+      b.appendChild(el("h2", "panel-h", "Used in"));
       const list = el("div", "mini-list");
       uses.forEach((p) => list.appendChild(miniRow(p)));
       b.appendChild(list);
@@ -3589,7 +3582,7 @@
   let dictMode = "w";
   function bank() { return dictMode === "s" ? SENT : DICT; }
   const DICT_SEEN = new Map(); // characters -> entry opened from the dictionary, so Save knows its pinyin and meaning
-  const DICT_FILTERS = [["all", "All"], ["common", "Common"], ["one", "One character"], ["idiom", "Idioms"], ["name", "Names and places"]];
+  const DICT_FILTERS = [["all", "All"], ["common", "Common"], ["one", "One character"], ["idiom", "Idioms"], ["name", "Names"]];
   const DICT_BROWSE = 1000;
   let dictFilter = "all", dictPage = 0, dictTimer = 0, dictLast = null;
   // lower case, no tone marks, no apostrophes: what a search is compared against
@@ -3785,7 +3778,7 @@
     const B = bank(), sent = dictMode === "s";
     document.querySelectorAll("#dictSeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.dict === dictMode));
     $("dictCredit").textContent = sent
-      ? "Sentences: Tatoeba (tatoeba.org), licence CC BY 2.0 FR. The pinyin is made by computer, so a tone can be wrong now and then."
+      ? "Sentences: Tatoeba (tatoeba.org), licence CC BY 2.0 FR. Pinyin made by computer."
       : "Dictionary data: CC-CEDICT, published by MDBG, licence CC BY-SA 4.0.";
     (sent ? SENT_FILTERS : DICT_FILTERS).forEach(([id, label]) => chips.appendChild(btn("chip" + (dictFilter === id ? " active" : ""), label, () => {
       dictFilter = id; dictPage = 0; renderDict(); swapIn($("dictList"));
@@ -3795,8 +3788,8 @@
     if (!B.rows) {
       loadDict(B);
       info.textContent = B.failed
-        ? "This has not been downloaded yet. It downloads once, about " + (sent ? 3 : 4) + " MB, then works offline. Connect to the internet and open this screen again."
-        : sent ? "Loading sentences…" : "Loading the dictionary…";
+        ? "Not downloaded yet (" + (sent ? 3 : 4) + " MB). Go online once, then it works offline."
+        : "Loading…";
       $("dictPager").hidden = true;
       return;
     }
@@ -3805,9 +3798,8 @@
       dictLast = { q, f: dictFilter, m: dictMode, hits: sent ? sentSearch(q, dictFilter) : dictSearch(q, dictFilter) };
     }
     const hits = dictLast.hits;
-    info.textContent = q ? matches(hits.length) + ". Best match first."
-      : B.rows.length.toLocaleString() + (sent ? " sentences. Easiest first." : " entries. Most common first.");
-    if (!hits.length) ul.appendChild(emptyRow(dictFilter === "all" ? "Nothing found. Try another spelling." : "Nothing found. Try the All filter."));
+    info.textContent = q ? matches(hits.length) : B.rows.length.toLocaleString() + (sent ? " sentences" : " entries");
+    if (!hits.length) ul.appendChild(emptyRow(dictFilter === "all" ? "Nothing found." : "Nothing found. Try All."));
     dictPage = Math.min(dictPage, Math.max(0, Math.ceil(hits.length / PAGE) - 1));
     hits.slice(dictPage * PAGE, dictPage * PAGE + PAGE).forEach((i) => ul.appendChild(sent ? sentRow(sentEntry(i)) : dictRow(dictEntry(i))));
     pager($("dictPager"), ul, dictPage, hits.length, (to) => { dictPage = to; renderDict(); });
@@ -3870,24 +3862,22 @@
       const words = learnedWords().filter((w) => !q || w.e.toLowerCase().includes(q) || plainPinyin(w.p).includes(q) || w.h.includes(q));
       total = words.length;
       rows = words.map((w) => () => libWordRow(w));
-      info = q ? matches(total) : total ? plural(total, "word") + " from the phrases you have learned." : "";
-      if (!total) ul.appendChild(emptyRow(q ? "Nothing found." : "Words from the cards you get right will collect here."));
+      info = q ? matches(total) : total ? plural(total, "word") : "";
+      if (!total) ul.appendChild(emptyRow(q ? "Nothing found." : "Words from learned cards show here."));
     } else if (mode === "saved") {
       const ps = savedPhrases().filter(hit);
       const ws = savedWords().filter((w) => !q || w.e.toLowerCase().includes(q) || plainPinyin(w.p).includes(q) || w.h.includes(q));
       total = ps.length + ws.length;
       rows = ps.map((p) => () => phraseRow(p, { mark: true })).concat(ws.map((w) => () => libWordRow(w)));
-      info = q ? matches(total) : total ? [ps.length ? plural(ps.length, "phrase") : "", ws.length ? plural(ws.length, "word") : ""].filter(Boolean).join(" and ") +
-        " saved. Practise phrases with Practice, filter Saved, and words with Words, Saved words." : "";
-      if (!total) ul.appendChild(emptyRow(q ? "Nothing found." : "Tap the bookmark on a card, or Save in a phrase or word, to keep it here."));
+      info = q ? matches(total) : [ps.length ? plural(ps.length, "phrase") : "", ws.length ? plural(ws.length, "word") : ""].filter(Boolean).join(" · ");
+      if (!total) ul.appendChild(emptyRow(q ? "Nothing found." : "Bookmark a card to keep it here."));
     } else {
       const list = (mode === "mine" ? learned() : ALL).filter(hit);
       total = list.length;
       rows = list.map((p) => () => phraseRow(p, { mark: mode === "all" }));
       if (q) info = matches(total);
-      else if (mode === "mine") info = total ? plural(total, "phrase") + " learned. Newest first." : "";
-      else info = plural(total, "phrase") + " in the library.";
-      if (!total) ul.appendChild(emptyRow(q ? "Nothing found. Try another word." : "Every card you mark Got it is kept here, so you can come back to it."));
+      else info = total ? plural(total, "phrase") : "";
+      if (!total) ul.appendChild(emptyRow(q ? "Nothing found." : "Cards you get right show here."));
     }
     $("libInfo").textContent = info;
     $("libInfo").hidden = !info;
@@ -3930,24 +3920,48 @@
     const p = byId(k);
     return p ? miniRow(p) : null;
   }
+  // one compact row: pinyin (at most two lines), English on one line, a quiet miss count and a speaker.
+  // The row opens the normal detail sheet, where the characters, notes and other actions are.
+  function troubleRow(py, en, missed, say, open) {
+    const li = el("li", "tappable trow");
+    const m = el("div", "li-main");
+    m.append(el("div", "li-py", py), el("div", "li-en", en));
+    const sp = speakBtn(say);
+    sp.classList.add("ghost");
+    li.append(m, el("span", "tcount", missed + "×"), sp);
+    li.onclick = open;
+    return li;
+  }
+  let troubleKind = "p";
   function renderTrouble() {
     const ol = $("troubleList");
     ol.innerHTML = "";
     const ps = trouble(), ws = troubleWords();
-    const items = ps.map((p) => ({ p, rec: state.progress[p.id] })).concat(ws.map((w) => ({ w, rec: wrec(w.h) })))
-      .sort((a, b) => heat(b.rec) - heat(a.rec)).slice(0, 20);
-    $("btnDrill").hidden = !ps.length;
-    $("btnDrillWords").hidden = !ws.length;
-    if (!items.length) ol.appendChild(emptyRow("Nothing here yet. What you miss in cards, quizzes, Climb and Words collects here."));
-    items.forEach((x) => {
-      const note = "Missed " + plural(x.rec.missed, "time") + (lastMiss(x.rec) ? ", last " + ago(lastMiss(x.rec)) : "");
-      ol.appendChild(x.p ? phraseRow(x.p, { note, mark: true }) : libWordRow(x.w, { note }));
+    // the switch shows only when both kinds have misses; otherwise the one that has them is shown
+    if (!ps.length && ws.length) troubleKind = "w";
+    else if (ps.length && !ws.length) troubleKind = "p";
+    const seg = $("troubleSeg");
+    seg.hidden = !(ps.length && ws.length);
+    seg.querySelectorAll(".seg-btn").forEach((b) => {
+      const k = b.dataset.tk;
+      b.classList.toggle("active", k === troubleKind);
+      b.textContent = (k === "p" ? "Phrases " : "Words ") + (k === "p" ? ps.length : ws.length);
+    });
+    const words = troubleKind === "w", n = words ? ws.length : ps.length;
+    $("btnDrill").hidden = !n;
+    $("btnDrill").textContent = words ? "Practise words" : "Practise phrases";
+    $("btnCopy").hidden = !ps.length && !ws.length;
+    if (!n) ol.appendChild(emptyRow("Nothing missed yet."));
+    (words ? ws : ps).slice(0, 20).forEach((x) => {
+      ol.appendChild(words
+        ? troubleRow(x.p, x.e, wrec(x.h).missed, x.h, () => openWord(x))
+        : troubleRow(x.pinyin, x.english, state.progress[x.id].missed, x.hanzi, () => openDetail(x)));
     });
 
     const hist = $("historyList");
     hist.innerHTML = "";
     const log = state.log.slice(-30).reverse();
-    if (!log.length) { hist.appendChild(el("p", "muted small", "Finished sessions will show here.")); return; }
+    if (!log.length) { hist.appendChild(el("p", "muted small", "No sessions yet.")); return; }
     let day = "";
     log.forEach((e) => {
       const d = dayKey(new Date(e.t));
@@ -4066,13 +4080,11 @@
     // say exactly what Start will open
     const plan = planCards(ALL, "mix"), fresh = plan.filter(isNew).length, review = plan.length - fresh;
     const lightToday = state.light.includes(dayKey());
-    $("goalNote").textContent = lightToday ? "Light day done. Streak safe" : met ? "Goal reached. Keep going?" : known.length ? "Up next" : "Start here";
+    $("goalNote").textContent = lightToday ? "Light day done" : met ? "Goal reached" : known.length ? "Up next" : "Start here";
     const lb = $("btnLight"), left = lightLeft();
-    lb.hidden = met || !left || !known.length;
-    lb.textContent = "Light day: just " + LIGHT_SIZE + " cards (" + left + " left this week)";
+    lb.hidden = met || lightToday || !left || !known.length;
+    lb.textContent = "Light day · " + LIGHT_SIZE + " cards";
     $("heroTitle").textContent = [review ? review + " to review" : "", fresh ? plural(fresh, "new phrase") : ""].filter(Boolean).join(" · ") || "All caught up";
-    $("heroSub").textContent = known.length ? "" : "Say each phrase out loud, then check yourself.";
-    $("heroSub").hidden = !!known.length;
     $("btnStart").textContent = met ? "Practise more" : started ? "Continue" : "Start";
 
     countUp($("statPhrases"), known.length);
@@ -4089,10 +4101,10 @@
     const pdue = patDue();
     const back = resumable();
     nudge.hidden = !missed && !saved.length && !pdue.length && !back;
-    if (back) fillNudge(nudge, "repeat", "Continue where you stopped", (back.r.k === "cards" ? "Flashcards, " + plural(back.left, "card") : "Words, " + plural(back.left, "step")) + " left", resumeRun);
-    else if (missed) fillNudge(nudge, "trouble", plural(missed, "thing") + " you missed lately", "Practise them again", () => show("trouble"));
-    else if (pdue.length) fillNudge(nudge, "pattern", plural(pdue.length, "pattern") + " due for review", "A short pattern drill", () => startPatternDrill(pdue.slice(0, 2).map((g) => pid(g.pt)), { back: "today" }));
-    else if (saved.length) fillNudge(nudge, "bookmark", plural(saved.length, "saved phrase"), "Practise only these", () => startCards(savedPhrases(), { back: "today" }));
+    if (back) fillNudge(nudge, "repeat", "Continue", (back.r.k === "cards" ? "Flashcards · " : "Words · ") + back.left + " left", resumeRun);
+    else if (missed) fillNudge(nudge, "trouble", missed + " missed lately", "", () => show("trouble"));
+    else if (pdue.length) fillNudge(nudge, "pattern", plural(pdue.length, "pattern") + " due", "", () => startPatternDrill(pdue.slice(0, 2).map((g) => pid(g.pt)), { back: "today" }));
+    else if (saved.length) fillNudge(nudge, "bookmark", plural(saved.length, "saved phrase"), "", () => startCards(savedPhrases(), { back: "today" }));
   }
   function fillNudge(b, icon, title, sub, fn) {
     b.innerHTML = "";
@@ -4251,7 +4263,7 @@
   }
   function openCardSheet() {
     const list = filtered(), c = cardCounts(list);
-    $("cardSheetInfo").textContent = $("filterLabel").textContent + " · " + plural(list.length, "phrase");
+    $("cardSheetInfo").textContent = "";
     $("cardSheetTitle").textContent = "Flashcards";
     const box = $("cardModes");
     box.innerHTML = "";
@@ -4321,11 +4333,11 @@
   function openChoiceSheet() {
     const all = choiceItems(), mine = choiceLearned();
     $("cardSheetTitle").textContent = "Which one?";
-    $("cardSheetInfo").textContent = "Pick the word that sounds natural.";
+    $("cardSheetInfo").textContent = "";
     const box = $("cardModes");
     box.innerHTML = "";
     const go = (every) => () => { closeSheets(); startChoice(every); };
-    const a = modeRow("repeat", "Words I have learned", mine.length >= 4 ? plural(mine.length, "question") : "Not enough yet", go(false));
+    const a = modeRow("repeat", "Words I know", mine.length >= 4 ? plural(mine.length, "question") : "Not enough yet", go(false));
     a.disabled = mine.length < 4;
     box.append(a, modeRow("sparkle", "Everything", plural(all.length, "question"), go(true)));
     openSheet("cardSheet");
@@ -4346,7 +4358,7 @@
   }
   function chooseQuiz(item, box) {
     const c = item.c, right = c.opts[0];
-    box.append(el("div", "quiz-kicker", "Which one sounds natural?"), el("div", "prompt-en", c.en));
+    box.append(el("div", "quiz-kicker", "Which sounds natural?"), el("div", "prompt-en", c.en));
     let blankEl = null;
     if (c.py.trim() !== "___") {
       const sent = el("div", "choose-sent"), parts = c.py.split("___");
@@ -4392,7 +4404,7 @@
     const lead = choiceItems().find((x) => x.set === c.set);
     const why = !ok && c.why.length < 70 && lead && lead !== c ? c.why + " " + lead.why : c.why;
     const whole = { pinyin: c.py.replace("___", c.opts[0][0]), hanzi: c.hz.replace("___", c.opts[0][1]), english: c.en };
-    showSheet(ok, whole, ok ? pick(["Nice!", "Correct!", "That's the natural one"]) : "The natural one:", why);
+    showSheet(ok, whole, ok ? pick(["Nice!", "Correct!", "That's the natural one"]) : "The natural one", why);
   }
   function finishChoice(q, score) {
     logSession("choice", q.asked, q.right, []);
@@ -4405,7 +4417,7 @@
         row.appendChild(m);
         list.appendChild(row);
       });
-      sections.push(["Worth another look", list]);
+      sections.push(["Missed", list]);
     }
     panel({
       title: q.right === q.asked ? "Perfect round" : "Round complete",
@@ -4666,15 +4678,20 @@
       copyText(text).then(() => toast("Copied the list."), () => toast("Copy failed. Long-press the list to select instead."));
     };
     $("btnDrill").onclick = () => {
+      if (troubleKind === "w") {
+        const list = troubleWords();
+        if (!list.length) { toast("No missed words yet."); return; }
+        startWords({ only: list.slice(0, 10), back: "trouble" });
+        return;
+      }
       const list = trouble();
       if (!list.length) { toast("No missed phrases yet."); return; }
       startCards(list, { ids: list.slice(0, SESSION_SIZE).map((p) => p.id), back: "trouble" });
     };
-    $("btnDrillWords").onclick = () => {
-      const list = troubleWords();
-      if (!list.length) { toast("No missed words yet."); return; }
-      startWords({ only: list.slice(0, 10), back: "trouble" });
-    };
+    document.querySelectorAll("#troubleSeg .seg-btn").forEach((b) => (b.onclick = () => {
+      if (troubleKind === b.dataset.tk) return;
+      troubleKind = b.dataset.tk; sfx("pick"); renderTrouble(); swapIn($("troubleList")); stagger($("view-trouble"));
+    }));
 
     document.querySelectorAll("#goalSeg .seg-btn").forEach((b) => (b.onclick = () => {
       state.settings.goal = +b.dataset.goal;
@@ -4705,7 +4722,7 @@
       };
       const tip = f.tip.value.trim();
       if (tip) p.tip = tip;
-      if (!validPhrase(p)) { toast("Please fill in pinyin, English and characters."); return; }
+      if (!validPhrase(p)) { toast("Fill in pinyin, English and characters."); return; }
       state.custom.push(p);
       save();
       e.target.reset();
