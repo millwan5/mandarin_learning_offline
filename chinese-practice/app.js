@@ -1127,16 +1127,15 @@
   const SOUND_FILES = {
     ok: "ok", bad: "bad", done: "done", goal: "goal", pair: "pair", flip: "flip", tap: "tap", pick: "pick",
     open: "open", close: "close", on: "on", off: "off", start: "start", stage: "stage", next: "next", prev: "prev",
-    perfect: "perfect", streak: "streak", over: "over", pet: "pet"
+    perfect: "perfect", over: "over", pet: "pet"
   };
   // final mix: the files are all about equally loud, frequent ones are turned down here
   const SOUND_VOL = {
-    tap: 0.3, pick: 0.32, flip: 0.42, open: 0.32, close: 0.3, next: 0.34, prev: 0.34, on: 0.42, off: 0.4, pair: 0.5,
-    ok: 0.62, bad: 0.5, start: 0.5, streak: 0.45, pet: 0.55, done: 0.72, perfect: 0.75, stage: 0.7, over: 0.55, goal: 0.8
+    tap: 0.34, pick: 0.36, flip: 0.45, open: 0.36, close: 0.36, next: 0.38, prev: 0.38, on: 0.45, off: 0.45, pair: 0.5,
+    ok: 0.65, bad: 0.55, start: 0.55, pet: 0.5, done: 0.72, perfect: 0.75, stage: 0.7, over: 0.6, goal: 0.8
   };
-  // how far each play may drift in pitch, so repeats never sound machine-identical (ok stays tight to keep the climb in tune)
-  const SOUND_VARY = { tap: 0.03, pick: 0.03, flip: 0.03, pair: 0.025, on: 0.015, off: 0.015, next: 0.02, prev: 0.02, open: 0.02, close: 0.02, ok: 0.012, bad: 0.015, pet: 0.04 };
-  const STREAK_STEPS = [0, 2, 4, 5, 7]; // semitones: a run of right answers climbs the scale, then stays at the top
+  // a small drift in pitch and level on each play, so repeats never sound machine-identical (never enough to sound like another note)
+  const SOUND_VARY = { tap: 0.015, pick: 0.015, flip: 0.015, pair: 0.015, on: 0.015, off: 0.015, next: 0.015, prev: 0.015, open: 0.015, close: 0.015, ok: 0.015, bad: 0.015, pet: 0.015 };
   const SBUF = {}, SOFF = {}, SWAIT = {};
   function audioCtx() {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -1176,8 +1175,7 @@
     if (!b || b.disabled || b.closest(".listen") || b.getAttribute("aria-label") === "Play audio") return; // audio buttons speak instead
     setTimeout(() => { if (performance.now() - lastSfx > 120) sfx(b.matches(".chip, .seg-btn") ? "pick" : "tap"); }, 0);
   }
-  // sfx(kind) plays one sound. Options: step (streak position, raises the pitch), semis (shift in semitones), vol (0 to 1).
-  // "ok" follows the current run of right answers by itself, and "streak" matches the "ok" it answers.
+  // sfx(kind) plays one sound. Options: semis (shift in semitones), vol (0 to 1).
   function sfx(kind, opts) {
     if (!state.settings.sound || !SOUND_FILES[kind]) return;
     lastSfx = performance.now();
@@ -1185,8 +1183,6 @@
       if (!audioCtx()) return;
       loadSounds();
       const o = Object.assign({}, opts);
-      if (o.step == null && kind === "ok") o.step = rightRun;
-      if (o.step == null && kind === "streak") o.step = rightRun - 1;
       if (SBUF[kind]) playSound(kind, o);
       else SWAIT[kind] = { at: performance.now(), opts: o };
     } catch (e) { /* sound is optional */ }
@@ -1194,11 +1190,10 @@
   function playSound(kind, o) {
     try {
       const ctx = actx, src = ctx.createBufferSource(), g = ctx.createGain(), vary = SOUND_VARY[kind] || 0;
-      let semis = o.semis || 0;
-      if (o.step != null) semis += STREAK_STEPS[Math.max(0, Math.min(o.step, STREAK_STEPS.length - 1))];
+      const semis = o.semis || 0;
       src.buffer = SBUF[kind];
       src.playbackRate.value = Math.pow(2, semis / 12) * (1 + (Math.random() * 2 - 1) * vary);
-      g.gain.value = (SOUND_VOL[kind] || 0.6) * (o.vol == null ? 1 : o.vol) * (vary ? 1 - Math.random() * 0.1 : 1);
+      g.gain.value = (SOUND_VOL[kind] || 0.6) * (o.vol == null ? 1 : o.vol) * (vary ? 1 - Math.random() * 0.06 : 1);
       src.connect(g); g.connect(ctx.destination);
       src.start(0, SOFF[kind] || 0);
     } catch (e) { /* sound is optional */ }
@@ -1284,7 +1279,6 @@
     rightRun = ok ? rightRun + 1 : 0;
     const c = $("combo");
     c.hidden = rightRun < 3;
-    if (ok && (rightRun === 3 || rightRun === 5 || rightRun === 10)) setTimeout(() => sfx("streak"), 190);
     if (rightRun < 3) return;
     c.innerHTML = ICON.flame;
     c.appendChild(el("b", null, rightRun + " in a row"));

@@ -22,7 +22,6 @@ const PRECACHE = [
   "./sounds/done.mp3",
   "./sounds/goal.mp3",
   "./sounds/perfect.mp3",
-  "./sounds/streak.mp3",
   "./sounds/pair.mp3",
   "./sounds/flip.mp3",
   "./sounds/tap.mp3",
