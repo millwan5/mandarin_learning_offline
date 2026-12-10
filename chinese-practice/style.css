@@ -850,3 +850,73 @@ details[open] > summary.hist-row::after { transform: rotate(-135deg); margin-top
 #view-trouble .link-btn { margin: 4px 0 0; }
 .tab .ic { opacity: .75; }
 .tab.active .ic { opacity: 1; }
+
+/* ---------------- patterns: families, one pattern page, pattern drill ---------------- */
+.pat-hero { border: 2px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: 0 var(--edge) 0 var(--line); padding: 14px 16px 16px; margin: 6px 0 calc(16px + var(--edge)); }
+.pat-hero .pat-kick { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.pat-hero .pat-up { font-weight: 800; font-size: 1.12rem; line-height: 1.3; margin: 2px 0 2px; color: var(--go-text); }
+.pat-hero .pat-up + .pat-up { margin-top: 0; }
+.pat-hero .pat-sub { color: var(--muted); font-size: .88rem; }
+.pat-hero .btn { margin-top: 12px; }
+.pat-count { display: flex; gap: 14px; margin-top: 12px; font-size: .82rem; font-weight: 700; color: var(--muted); }
+.pat-count span { display: inline-flex; align-items: center; gap: 6px; }
+
+.pat-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 2px solid var(--line); background: transparent; }
+.pat-dot.learning { border-color: var(--gold); background: var(--gold); }
+.pat-dot.known { border-color: var(--go); background: var(--go); }
+.pat-dot.due { box-shadow: 0 0 0 3px var(--gold-soft); }
+
+.fam { border: 2px solid var(--line); border-radius: 16px; background: var(--surface); margin-bottom: 10px; overflow: hidden; }
+.fam-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fam-head .fam-text { flex: 1; min-width: 0; }
+.fam-head b { display: block; font-weight: 800; font-size: 1.02rem; }
+.fam-head .fam-blurb { display: block; color: var(--muted); font-size: .86rem; }
+.fam-n { font-size: .8rem; font-weight: 800; color: var(--muted); flex: none; }
+.fam-n.all { color: var(--go-text); }
+.fam-head .chev { transition: transform .18s ease; transform: rotate(90deg); }
+.fam.open .fam-head .chev { transform: rotate(-90deg); }
+.fam-bar { height: 4px; background: var(--line); margin: 0 14px; border-radius: 4px; overflow: hidden; }
+.fam-bar i { display: block; height: 100%; background: var(--go); border-radius: 4px; }
+.fam-list { display: none; padding: 8px 8px 6px; }
+.fam.open .fam-list { display: block; }
+.pat-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 8px; border: 0; border-top: 1px solid var(--line); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pat-row:first-child { border-top: 0; }
+.pat-row:active { background: var(--go-soft); }
+.pat-row .li-main { flex: 1; min-width: 0; }
+.pat-row .pat-mark { color: var(--gold); flex: none; display: grid; }
+.pat-row .pat-mark svg { width: 16px; height: 16px; }
+.pat-row .pat-mark .f { fill-opacity: 1; }
+.fam.mine { border-color: var(--gold); }
+
+.pat-star-slot { margin-left: auto; }
+.pat-card { border: 2px solid var(--line); border-radius: 20px; background: var(--info-soft); border-color: transparent; padding: 18px 16px; text-align: center; margin: 6px 0 12px; }
+.pat-formula { font-size: 1.32rem; font-weight: 800; line-height: 1.9; color: var(--info-text); }
+.pat-slot { display: inline-block; padding: 1px 9px; margin: 0 2px; border-radius: 9px; border: 2px dashed currentColor; font-size: .82rem; font-weight: 700; line-height: 1.5; vertical-align: 2px; opacity: .8; white-space: nowrap; }
+.pat-mean { font-size: 1rem; font-weight: 700; margin-top: 6px; color: var(--text); }
+.pat-status { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: .78rem; font-weight: 800; color: var(--muted); }
+#patBody .note { margin-bottom: 10px; }
+.note.warn { background: var(--bad-soft); color: var(--bad-text); }
+.pat-ex { display: flex; align-items: center; gap: 10px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); padding: 10px 8px 10px 14px; margin-bottom: 8px; }
+.pat-ex .li-main { flex: 1; min-width: 0; cursor: pointer; }
+.pat-ex .pat-ex-py { font-weight: 700; font-size: 1.05rem; line-height: 1.35; }
+.pat-ex .hit { color: var(--info-text); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.pat-ex .icon-btn { border: 0; background: transparent; }
+.pat-link { display: inline-flex; align-items: center; gap: 2px; margin-top: 6px; padding: 4px 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: .84rem; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pat-link svg { width: 14px; height: 14px; }
+
+/* drill questions */
+.spot-phrase { font-size: 1.28rem; font-weight: 700; line-height: 1.4; text-align: center; margin: 18px 0 4px; }
+.spot-en { text-align: center; color: var(--muted); margin-bottom: 18px; }
+.options.pats { grid-template-columns: 1fr; }
+.options.pats .opt { font-family: var(--ui); min-height: 60px; padding: 8px 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.25; }
+.options.pats .opt b { font-size: 1.02rem; }
+.options.pats .opt span { font-size: .84rem; font-weight: 600; opacity: .75; }
+.say-frame { text-align: center; border-radius: 16px; background: var(--info-soft); color: var(--info-text); padding: 12px; margin: 16px 0; font-weight: 800; font-size: 1.1rem; line-height: 1.8; }
+.say-answer { text-align: center; margin: 14px 0; animation: viewIn .22s ease both; }
+.say-answer .pinyin { font-size: 1.3rem; font-weight: 700; }
+.say-hint { text-align: center; color: var(--muted); font-size: .9rem; margin-bottom: 14px; }
+.pat-result { display: flex; align-items: center; gap: 10px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); padding: 10px 14px; text-align: left; }
+.pat-result .li-main { flex: 1; min-width: 0; }
+.pat-row .li-py, .pat-row .li-en { display: block; }
+.pat-row .li-py { font-size: 1.02rem; }
+.say-answer .hanzi { font-size: .95rem; color: var(--muted); margin-top: 4px; }

@@ -197,7 +197,8 @@
       dialogs: {},       // dialogue id -> times completed
       game: { best: 0, stage: 0, plays: 0, rush: 0 }, // Climb and Word Rush records
       words: {},         // word (characters) -> { box, due, seen, got, missed, known, flag, last, missAt }
-      saved: { p: {}, w: {} }, // saved phrases (id -> time) and words (characters -> time)
+      pat: {},           // pattern key -> { box, due, ok, seen, missed, missAt, last }
+      saved: { p: {}, w: {}, t: {} }, // saved phrases (id -> time), words (characters -> time) and starred patterns (key -> time)
       light: [],         // days that counted through a "light day" (5 cards)
       log: []            // finished sessions, newest last: { t, m (mode), n, r (right), x (missed keys) }
     };
@@ -230,12 +231,14 @@
       dialogs: isObj(s.dialogs) ? s.dialogs : {},
       game: d.game,
       words: isObj(s.words) ? s.words : {},
-      saved: { p: isObj(s.saved) && isObj(s.saved.p) ? s.saved.p : {}, w: isObj(s.saved) && isObj(s.saved.w) ? s.saved.w : {} },
+      pat: isObj(s.pat) ? s.pat : {},
+      saved: { p: isObj(s.saved) && isObj(s.saved.p) ? s.saved.p : {}, w: isObj(s.saved) && isObj(s.saved.w) ? s.saved.w : {}, t: isObj(s.saved) && isObj(s.saved.t) ? s.saved.t : {} },
       light: Array.isArray(s.light) ? s.light.filter((x) => typeof x === "string") : [],
       log: Array.isArray(s.log) ? s.log.filter((x) => isObj(x) && Number.isFinite(x.t) && typeof x.m === "string").slice(-LOG_MAX) : []
     };
     out.log.forEach((x) => { if (!Array.isArray(x.x)) x.x = []; });
     Object.keys(out.words).forEach((h) => { const r = out.words[h]; if (!isObj(r) || !Number.isFinite(r.box)) delete out.words[h]; });
+    Object.keys(out.pat).forEach((k) => { const r = out.pat[k]; if (!isObj(r) || !Number.isFinite(r.box)) delete out.pat[k]; });
     if (typeof out.settings.wtopic !== "string") out.settings.wtopic = "";
     if (![1, 2, 3, 4].includes(out.settings.wlevel)) out.settings.wlevel = 1;
     if (!["new", "learning", "known"].includes(out.settings.wlist)) out.settings.wlist = "new";
@@ -340,7 +343,7 @@
     if (on) m[key] = Date.now(); else delete m[key];
     save();
     buzz(8);
-    toast(on ? "Saved. Practise it from Saved." : "Removed from Saved");
+    toast(kind === "t" ? (on ? "Saved to My patterns" : "Removed from My patterns") : on ? "Saved. Practise it from Saved." : "Removed from Saved");
     return on;
   }
   // a bookmark button that flips between saved and not saved
@@ -1009,6 +1012,7 @@
     $("cardHanzi").textContent = current.hanzi;
     fillNote($("cardTip"), "Memory tip", current.tip);
     fillNote($("cardPattern"), "Pattern", current.pattern);
+    patLink($("cardPattern"), current, true);
     const w = $("cardWords");
     w.innerHTML = "";
     w.hidden = false;
@@ -1248,6 +1252,8 @@
     const item = quiz.items[quiz.i];
     if (item.type === "match") matchQuiz(item, box);
     else if (item.type === "order") orderQuiz(item, box);
+    else if (item.type === "spot") spotQuiz(item, box);
+    else if (item.type === "say") sayQuiz(item, box);
     else blankQuiz(item, box);
   }
   function answered(item, ok) {
@@ -1256,14 +1262,25 @@
       if (ok) quiz.right++;
       else if (item.p) quiz.missed.push(item.p);
     }
+    if (item.g && quiz.patRes) {
+      const key = pid(item.g.pt);
+      const r = quiz.patRes[key] || (quiz.patRes[key] = { n: 0, right: 0, miss: 0 });
+      r.n++;
+      if (ok) r.right++;
+      else if (!item.retry) r.miss++;
+    }
     if (item.p && !ok) {
       const pr = prog(item.p.id);
       pr.missed++;
       noteMiss(pr);
       save();
       if (!item.retry) { // ask it once more at the end, the other way round
-        const plan = item.type === "blank" ? orderPlan(item.p) : null;
-        quiz.items.push(plan ? { type: "order", p: item.p, plan, retry: true } : { type: "blank", p: item.p, retry: true });
+        const extra = item.g ? { g: item.g, pat: item.pat } : {};
+        if (item.type === "spot" || item.type === "say") quiz.items.push(Object.assign({}, item, { retry: true }));
+        else {
+          const plan = item.type === "blank" ? orderPlan(item.p) : null;
+          quiz.items.push(Object.assign(plan ? { type: "order", p: item.p, plan, retry: true } : { type: "blank", p: item.p, retry: true }, extra));
+        }
       }
     }
     setRunProgress(quiz.i + 1, quiz.items.length);
@@ -1276,6 +1293,50 @@
   function finishQuiz() {
     const q = quiz;
     const score = q.right + "/" + q.asked;
+    if (q.o.pat) {
+      const missKeys = [];
+      Object.keys(q.patRes || {}).forEach((key) => {
+        const r = q.patRes[key], rec = patProg(key);
+        if (r.miss === 0) {
+          rec.box = Math.min((rec.box || 0) + 1, MAX_BOX);
+          rec.ok = (rec.ok || 0) + 1;
+          rec.due = addDays(startOfToday(), BOX_DAYS[rec.box]);
+        } else {
+          rec.box = 1;
+          rec.missed = (rec.missed || 0) + 1;
+          noteMiss(rec);
+          rec.due = addDays(startOfToday(), 1);
+          missKeys.push("t:" + key);
+        }
+        rec.seen = (rec.seen || 0) + 1;
+        rec.last = Date.now();
+      });
+      save();
+      logSession("patterns", q.asked, q.right, missKeys.concat(q.missed.map((p) => p.id)));
+      const sections = [];
+      const pl = el("div", "mini-list");
+      Object.keys(q.patRes || {}).forEach((key) => {
+        const g = patGroup(key);
+        if (!g) return;
+        const row = el("div", "pat-result"), m = el("div", "li-main");
+        m.append(el("div", "mini-py", g.pt.t), el("div", "mini-en", q.patRes[key].miss ? "Missed some. Back tomorrow" : patStatusText(key)));
+        row.append(patDot(key), m);
+        pl.appendChild(row);
+      });
+      sections.push(["Patterns", pl]);
+      if (q.missed.length) {
+        const list = el("div", "mini-list");
+        q.missed.forEach((p) => list.appendChild(miniRow(p)));
+        sections.push(["Worth another look", list]);
+      }
+      panel({
+        title: q.right === q.asked ? "Perfect round" : "Pattern drill complete",
+        tiles: [["Score", score, "gold"], ["Missed", String(q.missed.length), "blue"], ["Today", Math.floor(todaySeconds() / 60) + " min", "green"]],
+        sections, cheer: true,
+        buttons: [["Practise again", "btn-primary", () => startPatternDrill(q.keys, q.o)], ["Done", "", exitRun]]
+      });
+      return;
+    }
     logSession("quiz", q.asked, q.right, q.missed.map((p) => p.id));
     if (q.o.flow) { doneCards(q.o.flow, score); return; }
     const sections = [];
@@ -1319,7 +1380,7 @@
     let idxs = chunks.map((c, i) => i).filter((i) => !FILLER.has(chunks[i].text));
     if (!idxs.length) idxs = chunks.map((c, i) => i);
     // for pattern phrases, usually blank out a piece of the pattern itself
-    if (p.pattern && Math.random() < 0.6) {
+    if (p.pattern && (item.pat || Math.random() < 0.6)) {
       const pat = plainPinyin(p.pattern);
       const inPat = idxs.filter((i) => chunks[i].pinyin && new RegExp("(^|[^a-z])" + plainPinyin(chunks[i].pinyin) + "([^a-z]|$)").test(pat));
       if (inPat.length) idxs = inPat;
@@ -2253,22 +2314,292 @@
       if (g) g.list.push(p);
     });
     patternCache = groups.filter((g) => g.list.length >= 3);
+    patternCache.of = new Map();
+    patternCache.forEach((g) => g.list.forEach((p) => patternCache.of.set(p.id, g)));
     return patternCache;
   }
-  function renderPatterns() {
-    const ul = $("patternList");
-    ul.innerHTML = "";
-    patternGroups().forEach((g) => {
-      const li = el("li", "tappable");
-      const m = el("div", "li-main");
-      const got = g.list.filter(isLearned).length;
-      m.append(el("div", "li-py", g.pt.t), el("div", "li-en", g.pt.e), el("div", "li-meta", plural(g.list.length, "phrase") + " · " + got + " learned"));
-      const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
-      li.append(m, ch);
-      li.onclick = () => startCards(g.list, { back: "patterns" });
-      ul.appendChild(li);
+  function pid(pt) { return pt.id || pt.t; }
+  function patRec(key) { return state.pat[key]; }
+  function patProg(key) {
+    if (!state.pat[key]) state.pat[key] = { box: 0, due: 0, ok: 0, seen: 0, missed: 0, missAt: [], last: 0 };
+    return state.pat[key];
+  }
+  function patStatus(key) {
+    const r = patRec(key);
+    if (!r || !r.seen) return "new";
+    return r.ok >= 3 ? "known" : "learning";
+  }
+  function patIsDue(key) { const r = patRec(key); return !!(r && r.seen && r.due <= Date.now()); }
+  function patGroup(key) { return patternGroups().find((g) => pid(g.pt) === key); }
+  function patDue() {
+    return patternGroups().filter((g) => patIsDue(pid(g.pt))).sort((a, b) => patRec(pid(a.pt)).due - patRec(pid(b.pt)).due);
+  }
+  function patExamples(g, n) {
+    n = n || 3;
+    const cmp = (a, b) => syllableCount(a.pinyin) - syllableCount(b.pinyin) || (a.level || 1) - (b.level || 1) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    const good = g.list.filter((p) => segment(p).length >= 3).sort(cmp);
+    const rest = g.list.filter((p) => segment(p).length < 3).sort(cmp);
+    return good.concat(rest).slice(0, n);
+  }
+  function patNext(n) {
+    n = n || 2;
+    const out = [], seen = new Set();
+    const add = (g) => { const k = pid(g.pt); if (!seen.has(k)) { seen.add(k); out.push(g); } };
+    patDue().forEach(add);
+    patternGroups().filter((g) => state.saved.t[pid(g.pt)] && patStatus(pid(g.pt)) !== "known").forEach(add);
+    patternGroups().filter((g) => patStatus(pid(g.pt)) === "new").forEach(add);
+    return out.slice(0, n);
+  }
+  // 4 questions per pattern (spot, blank, order, say); several patterns are interleaved stage by stage
+  function startPatternDrill(keys, o) {
+    const groups = (keys || []).map(patGroup).filter(Boolean);
+    if (!groups.length) { toast("No pattern to practise yet."); return false; }
+    const all = patternGroups();
+    const stages = [[], [], [], []];
+    for (const g of groups) {
+      const usable = g.list.filter((p) => segment(p).length >= 2);
+      if (usable.length < 3) { toast("Not enough phrases in this pattern yet."); return false; }
+      const chosen = [];
+      let left = usable.slice();
+      while (chosen.length < 4) {
+        if (!left.length) left = usable.filter((p) => !chosen.includes(p)).length ? usable.filter((p) => !chosen.includes(p)) : usable.slice();
+        const p = weightedPick(left);
+        chosen.push(p);
+        left.splice(left.indexOf(p), 1);
+      }
+      // the one you say out loud is the shortest of the four
+      const short = chosen.reduce((a, b) => (syllableCount(b.pinyin) < syllableCount(a.pinyin) ? b : a));
+      chosen.splice(chosen.indexOf(short), 1);
+      chosen.push(short);
+      const sp = chosen[0];
+      const others = all.filter((x) => x !== g && !x.list.some((q) => q.id === sp.id));
+      const fam = shuffle(others.filter((x) => x.pt.f && x.pt.f === g.pt.f));
+      const rest = shuffle(others.filter((x) => !fam.includes(x)));
+      const dis = fam.concat(rest).slice(0, 2).map((x) => x.pt);
+      if (!dis.length) { toast("Not enough patterns to build a drill."); return false; }
+      stages[0].push({ type: "spot", p: sp, g, options: shuffle([g.pt].concat(dis)) });
+      const bp = chosen[1];
+      stages[1].push({ type: "blank", p: bp, g, pat: true });
+      const op = chosen[2], plan = orderPlan(op);
+      stages[2].push(plan ? { type: "order", p: op, g, plan } : { type: "blank", p: op, g, pat: true });
+      stages[3].push({ type: "say", p: chosen[3], g });
+    }
+    const items = [].concat(...stages).slice(0, 10);
+    quiz = { items, i: -1, asked: items.length, right: 0, missed: [], o: Object.assign({ pat: true, back: "patterns" }, o), pool: [], patRes: {}, keys: groups.map((g) => pid(g.pt)) };
+    enterRun(quiz.o.back);
+    nextQuestion();
+    return true;
+  }
+  function spotQuiz(item, box) {
+    const p = item.p, right = pid(item.g.pt);
+    box.append(el("div", "quiz-kicker", "Which pattern says this?"), el("div", "prompt-en", p.english));
+    const grid = el("div", "options pats");
+    item.options.forEach((pt) => {
+      const b = btn("opt");
+      b.appendChild(el("b", null, pt.t));
+      b.dataset.k = pid(pt);
+      b.onclick = () => {
+        if (grid.dataset.done) return;
+        grid.dataset.done = "1";
+        const ok = pid(pt) === right;
+        b.classList.add(ok ? "right" : "wrong");
+        [...grid.children].forEach((x) => {
+          if (!ok && x.dataset.k === right) x.classList.add("right");
+          x.disabled = true;
+          const o = item.options.find((y) => pid(y) === x.dataset.k);
+          if (o) x.appendChild(el("span", null, o.e)); // the meanings appear once you have answered
+        });
+        answered(item, ok);
+      };
+      grid.appendChild(b);
     });
-    if (!patternGroups().length) ul.appendChild(el("li", "blank-li", "No patterns yet."));
+    box.appendChild(grid);
+  }
+  function sayQuiz(item, box) {
+    const p = item.p, pt = item.g.pt;
+    box.append(el("div", "quiz-kicker", "Say it out loud"), el("div", "prompt-en", p.english));
+    const frame = el("div", "say-frame");
+    frame.appendChild(formula(pt));
+    const hint = el("div", "say-hint", "Use the pattern. Say the whole sentence, then check.");
+    const row = el("div", "row");
+    const reveal = btn("btn btn-primary", "Show answer", () => {
+      hint.remove();
+      row.innerHTML = "";
+      const ans = el("div", "say-answer");
+      const py = el("div", "pinyin"); py.appendChild(toned(p.pinyin));
+      const hz = el("div", "hanzi hz", p.hanzi); hz.lang = "zh-CN";
+      ans.append(py, hz);
+      box.insertBefore(ans, row);
+      speak(p.hanzi, true);
+      const done = (ok) => { row.querySelectorAll("button").forEach((b) => { b.disabled = true; }); answered(item, ok); };
+      row.append(btn("btn btn-miss", "Not yet", () => done(false)), btn("btn btn-primary", "Got it", () => done(true)));
+    });
+    row.appendChild(reveal);
+    box.append(frame, hint, row);
+  }
+
+  /* ---------------- patterns: the screens ---------------- */
+  const FAMILY_DATA = typeof PATTERN_FAMILIES !== "undefined" ? PATTERN_FAMILIES : [];
+  const famOpen = {};
+  let curPat = null;
+  // the formula with its slots drawn as dashed boxes: "yīnwèi [reason], suǒyǐ [result]"
+  function formula(pt) {
+    const f = document.createDocumentFragment();
+    (pt.s || pt.t).split(/(\[[^\]]+\])/).forEach((part) => {
+      if (!part) return;
+      if (part[0] === "[") f.appendChild(el("span", "pat-slot", part.slice(1, -1)));
+      else f.appendChild(document.createTextNode(part));
+    });
+    return f;
+  }
+  function patDot(key) { return el("span", "pat-dot " + patStatus(key) + (patIsDue(key) ? " due" : "")); }
+  function patStatusText(key) {
+    const st = patStatus(key), r = patRec(key);
+    if (st === "new") return "New";
+    if (patIsDue(key)) return (st === "known" ? "Known" : "Learning") + " · due for review";
+    if (st === "learning") return "Learning · " + r.ok + " of 3 clean rounds";
+    const days = Math.max(1, Math.round((r.due - startOfToday()) / 864e5));
+    return "Known · review in " + plural(days, "day");
+  }
+  function patOf(p) { patternGroups(); return patternCache.of.get(p.id); }
+  function patRow(g) {
+    const key = pid(g.pt);
+    const b = btn("pat-row", null, () => openPattern(key));
+    const m = el("span", "li-main");
+    m.append(el("span", "li-py", g.pt.t), el("span", "li-en", g.pt.e));
+    b.append(patDot(key), m);
+    if (isSaved("t", key)) { const s = el("span", "pat-mark"); s.innerHTML = ICON.bookmark; b.appendChild(s); }
+    const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
+    b.appendChild(ch);
+    return b;
+  }
+  function famBox(f, list) {
+    const known = list.filter((g) => patStatus(pid(g.pt)) === "known").length;
+    const box = el("div", "fam" + (f.id === "mine" ? " mine" : "") + (famOpen[f.id] ? " open" : ""));
+    const head = btn("fam-head", null, () => { famOpen[f.id] = !famOpen[f.id]; box.classList.toggle("open", famOpen[f.id]); head.setAttribute("aria-expanded", famOpen[f.id]); });
+    head.setAttribute("aria-expanded", !!famOpen[f.id]);
+    const t = el("span", "fam-text");
+    t.appendChild(el("b", null, f.name));
+    if (f.blurb) t.appendChild(el("span", "fam-blurb", f.blurb));
+    const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
+    head.append(t, el("span", "fam-n" + (known === list.length ? " all" : ""), known + "/" + list.length), ch);
+    const bar = el("div", "fam-bar"), fill = el("i");
+    fill.style.width = (known / list.length * 100) + "%";
+    bar.appendChild(fill);
+    const rows = el("div", "fam-list");
+    list.forEach((g) => rows.appendChild(patRow(g)));
+    box.append(head, bar, rows);
+    return box;
+  }
+  function renderPatterns() {
+    const groups = patternGroups();
+    const hero = $("patHero");
+    hero.innerHTML = "";
+    const box = $("patFamilies");
+    box.innerHTML = "";
+    if (!groups.length) { hero.hidden = true; box.appendChild(el("p", "muted", "No patterns yet.")); return; }
+    hero.hidden = false;
+    const next = patNext(2), due = patDue().length;
+    const n = { new: 0, learning: 0, known: 0 };
+    groups.forEach((g) => { n[patStatus(pid(g.pt))]++; });
+    hero.appendChild(el("div", "pat-kick", due ? plural(due, "pattern") + " due for review" : next.length ? "Up next" : "All patterns known"));
+    next.forEach((g) => hero.appendChild(el("div", "pat-up", g.pt.t)));
+    if (next.length) {
+      hero.appendChild(el("div", "pat-sub", next.map((g) => g.pt.e).join(" · ")));
+      hero.appendChild(btn("btn btn-primary wide", "Practise", () => startPatternDrill(next.map((g) => pid(g.pt)), { back: "patterns" })));
+    }
+    const c = el("div", "pat-count");
+    [["known", n.known + " known"], ["learning", n.learning + " learning"], ["new", n.new + " new"]].forEach(([cls, text]) => {
+      const s = el("span");
+      s.append(el("span", "pat-dot " + cls), document.createTextNode(text));
+      c.appendChild(s);
+    });
+    hero.appendChild(c);
+
+    const fams = FAMILY_DATA.length ? FAMILY_DATA.slice() : [{ id: "all", name: "All patterns" }];
+    const ids = new Set(FAMILY_DATA.map((f) => f.id));
+    const sets = fams.map((f) => [f, groups.filter((g) => !FAMILY_DATA.length || g.pt.f === f.id)]);
+    const stray = FAMILY_DATA.length ? groups.filter((g) => !ids.has(g.pt.f)) : [];
+    if (stray.length) sets.push([{ id: "more", name: "More patterns" }, stray]);
+    const mine = groups.filter((g) => isSaved("t", pid(g.pt)));
+    if (mine.length) sets.unshift([{ id: "mine", name: "My patterns", blurb: "The ones you saved" }, mine]);
+    const shown = sets.filter((x) => x[1].length);
+    // first visit: open the first family that still has something to learn
+    if (!Object.keys(famOpen).length) {
+      famOpen.mine = true;
+      const first = shown.find((x) => x[0].id !== "mine" && x[1].some((g) => patStatus(pid(g.pt)) !== "known")) || shown[0];
+      if (first) famOpen[first[0].id] = true;
+    }
+    shown.forEach(([f, list]) => box.appendChild(famBox(f, list)));
+  }
+  function openPattern(key) { curPat = key; closeSheets(); show("pattern"); }
+  // the phrase's pinyin with the words of the pattern underlined
+  function patPinyin(p) {
+    const lab = " " + plainPinyin((p.pattern || "").split("=")[0]).toLowerCase().replace(/[^a-zü]+/g, " ") + " ";
+    const d = el("div", "pat-ex-py");
+    p.pinyin.split(" ").forEach((w, i) => {
+      if (i) d.appendChild(document.createTextNode(" "));
+      const plain = plainPinyin(w).toLowerCase().replace(/[^a-zü]+/g, "");
+      const s = el("span", plain && lab.includes(" " + plain + " ") ? "hit" : null, w);
+      d.appendChild(s);
+    });
+    return d;
+  }
+  function patSummary(g) {
+    const pt = g.pt, key = pid(pt), f = document.createDocumentFragment();
+    const card = el("div", "pat-card");
+    const fo = el("div", "pat-formula"); fo.appendChild(formula(pt));
+    const st = el("div", "pat-status");
+    st.append(patDot(key), document.createTextNode(patStatusText(key)));
+    card.append(fo, el("div", "pat-mean", pt.e), st);
+    f.appendChild(card);
+    if (pt.h) { const n = el("div", "note tip"); n.append(el("b", "note-h", "Memory hook"), el("div", "note-line", pt.h)); f.appendChild(n); }
+    if (pt.x) { const n = el("div", "note warn"); n.append(el("b", "note-h", "Watch out"), el("div", "note-line", pt.x)); f.appendChild(n); }
+    return f;
+  }
+  function renderPattern() {
+    const g = curPat && patGroup(curPat);
+    if (!g) { show("patterns"); return; }
+    const key = pid(g.pt), b = $("patBody");
+    const slot = $("patStarSlot");
+    slot.innerHTML = "";
+    slot.appendChild(saveBtn("t", key));
+    b.innerHTML = "";
+    b.appendChild(patSummary(g));
+    b.appendChild(el("h2", null, "Examples"));
+    patExamples(g, 3).forEach((p) => {
+      const row = el("div", "pat-ex");
+      const m = el("div", "li-main");
+      m.append(patPinyin(p), el("div", "li-en", p.english));
+      m.onclick = () => openDetail(p);
+      const sp = btn("icon-btn", null, () => speak(p.hanzi));
+      sp.innerHTML = ICON.speaker;
+      sp.setAttribute("aria-label", "Listen");
+      row.append(m, sp);
+      b.appendChild(row);
+    });
+    b.appendChild(btn("btn btn-primary big wide", "Practise this pattern", () => startPatternDrill([key], { back: "pattern" })));
+    b.appendChild(btn("btn wide", "Flashcards · " + plural(g.list.length, "phrase"), () => startCards(g.list, { back: "pattern" })));
+  }
+  // the short version, in a bottom sheet: from a flashcard or a phrase's details
+  function openPatternSheet(key, inRun) {
+    const g = patGroup(key);
+    if (!g) return;
+    const b = $("detailBody");
+    b.innerHTML = "";
+    b.appendChild(patSummary(g));
+    b.appendChild(savedToggle("t", key));
+    if (!inRun) b.appendChild(btn("btn btn-primary wide", "Open pattern", () => openPattern(key)));
+    openSheet("detailSheet");
+  }
+  // a "See the pattern" link under a phrase's pattern note
+  function patLink(node, p, inRun) {
+    const g = p.pattern && patOf(p);
+    if (!g) return;
+    const a = btn("pat-link", "See the pattern", (e) => { e.stopPropagation(); openPatternSheet(pid(g.pt), inRun); });
+    const ch = el("span"); ch.innerHTML = ICON.chevron;
+    a.appendChild(ch.firstChild);
+    node.appendChild(a);
   }
 
   /* ---------------- phrase and word details ---------------- */
@@ -2294,7 +2625,7 @@
     fillListen(listen, () => p.hanzi);
     b.append(el("div", "detail-en", p.english), py, hz, listen, savedToggle("p", p.id));
     if (p.tip) { const n = el("div", "note tip"); fillNote(n, "Memory tip", p.tip); b.appendChild(n); }
-    if (p.pattern) { const n = el("div", "note pattern"); fillNote(n, "Pattern", p.pattern); b.appendChild(n); }
+    if (p.pattern) { const n = el("div", "note pattern"); fillNote(n, "Pattern", p.pattern); patLink(n, p, currentView === "run"); b.appendChild(n); }
     const w = el("div", "note plainbox");
     w.append(el("b", "note-h", "Word by word"), glossRow(p));
     b.appendChild(w);
@@ -2426,7 +2757,7 @@
     const days = Math.round((startOfToday() - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
     return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 14 ? days + " days ago" : Math.round(days / 7) + " weeks ago";
   }
-  const MODE_NAMES = { cards: "Flashcards", learn: "Learn new", review: "Review", quiz: "Quiz", climb: "Climb", words: "Words", rush: "Word Rush" };
+  const MODE_NAMES = { cards: "Flashcards", learn: "Learn new", review: "Review", quiz: "Quiz", climb: "Climb", words: "Words", rush: "Word Rush", patterns: "Patterns" };
   function dayTitle(t) {
     const a = ago(t);
     if (a === "today" || a === "yesterday") return a[0].toUpperCase() + a.slice(1);
@@ -2440,6 +2771,14 @@
       const b = btn("mini");
       b.append(el("span", "mini-py", w.p), el("span", "mini-en", w.e));
       b.onclick = () => openWord(w);
+      return b;
+    }
+    if (k.indexOf("t:") === 0) {
+      const g = patGroup(k.slice(2));
+      if (!g) return null;
+      const b = btn("mini");
+      b.append(el("span", "mini-py", g.pt.t), el("span", "mini-en", "Pattern · " + g.pt.e));
+      b.onclick = () => openPattern(k.slice(2));
       return b;
     }
     const p = byId(k);
@@ -2601,8 +2940,10 @@
     renderWeek();
     // one nudge at most: recent misses first, then saved phrases
     const nudge = $("nudge"), missed = recentMisses(), saved = savedPhrases();
-    nudge.hidden = !missed && !saved.length;
+    const pdue = patDue();
+    nudge.hidden = !missed && !saved.length && !pdue.length;
     if (missed) fillNudge(nudge, "trouble", plural(missed, "thing") + " you missed lately", "Practise them again", () => show("trouble"));
+    else if (pdue.length) fillNudge(nudge, "pattern", plural(pdue.length, "pattern") + " due for review", "A short pattern drill", () => startPatternDrill(pdue.slice(0, 2).map((g) => pid(g.pt)), { back: "today" }));
     else if (saved.length) fillNudge(nudge, "bookmark", plural(saved.length, "saved phrase"), "Practise only these", () => startCards(savedPhrases(), { back: "today" }));
   }
   function fillNudge(b, icon, title, sub, fn) {
@@ -2710,7 +3051,7 @@
     [
       ["quiz", "Quiz", "A short test", () => startQuiz(filtered(), { back: "practice" })],
       ["game", "Climb", state.game.best ? "Best " + state.game.best : "Build phrases", startGame],
-      ["pattern", "Patterns", "One pattern at a time", () => show("patterns")],
+      ["pattern", "Patterns", patDue().length ? patDue().length + " due" : "Build sentences", () => show("patterns")],
       ["dialogue", "Dialogues", "Play one side", () => show("dialogues")]
     ].forEach(([icon, title, sub, fn]) => {
       const b = btn("mode-tile", null, fn);
@@ -2784,9 +3125,9 @@
   }
 
   /* ---------------- navigation ---------------- */
-  const PARENT = { patterns: "practice", dialogues: "practice", trouble: "practice", wordlist: "words" };
+  const PARENT = { patterns: "practice", pattern: "patterns", dialogues: "practice", trouble: "practice", wordlist: "words" };
   const RENDER = {
-    today: renderToday, practice: renderPractice, words: renderWords, library: renderLibrary, patterns: renderPatterns,
+    today: renderToday, practice: renderPractice, words: renderWords, library: renderLibrary, patterns: renderPatterns, pattern: renderPattern,
     dialogues: renderDialogues, trouble: renderTrouble, settings: renderSwitches, wordlist: renderWords
   };
   let currentView = "today";
@@ -2810,7 +3151,8 @@
       v.classList.remove("active");
       if (on) active = v;
     });
-    const tab = PARENT[view] || view;
+    let tab = view;
+    while (PARENT[tab]) tab = PARENT[tab];
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === tab));
     document.body.classList.toggle("in-run", view === "run");
     if (RENDER[view]) RENDER[view]();
@@ -3034,9 +3376,9 @@
 
   // exposed for automated tests
   window.__shuoba = {
-    segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, mascot, celebrate,
+    segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate,
     vocab, wordPlan, enMatches, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
-    climbRules, get game() { return game; }, get state() { return state; }, get all() { return ALL; },
+    climbRules, get game() { return game; }, get quiz() { return quiz; }, get state() { return state; }, get all() { return ALL; },
     planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
   };
 
