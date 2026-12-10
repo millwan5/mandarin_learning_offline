@@ -5,9 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Manda Cat</title>
   <meta name="description" content="Offline Mandarin speaking practice: flashcards, quizzes, dialogues and spaced repetition.">
-  <meta name="theme-color" content="#fffdfa" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#181614" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" id="themeColor" content="#fffdfa">
   <meta name="color-scheme" content="light dark">
+  <script>
+    // set light or dark before the first paint, from the saved choice (Settings) or the device
+    (function () {
+      var t = "auto";
+      try { t = (JSON.parse(localStorage.getItem("shuoba.v1") || "{}").settings || {}).theme || "auto"; } catch (e) {}
+      var dark = t === "dark" || (t !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      if (dark) document.getElementById("themeColor").content = "#181614";
+    })();
+  </script>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/app-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/app-180.png">
@@ -202,6 +211,12 @@
 
       <h2>Display and sound</h2>
       <div class="group">
+        <div class="seg-label">Appearance</div>
+        <div class="seg" id="themeSeg">
+          <button class="seg-btn" data-theme="auto">Automatic</button>
+          <button class="seg-btn" data-theme="light">Light</button>
+          <button class="seg-btn" data-theme="dark">Dark</button>
+        </div>
         <button class="switch" id="tonesSwitch" role="switch" aria-checked="true"><span class="switch-text">Tone colours</span><span class="knob"></span></button>
         <p class="legend" id="toneLegend"><span class="t1">mā</span> flat <span class="t2">má</span> rising <span class="t3">mǎ</span> dipping <span class="t4">mà</span> falling <span class="t0">ma</span> light</p>
         <button class="switch" id="hanziSwitch" role="switch" aria-checked="true"><span class="switch-text">Show Chinese characters</span><span class="knob"></span></button>

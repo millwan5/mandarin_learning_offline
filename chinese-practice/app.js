@@ -82,6 +82,7 @@
       const dir = to > page ? 1 : -1;
       set(to);
       buzz(6);
+      sfx(dir > 0 ? "next" : "prev");
       if (!reduceMotion) { ul.classList.remove("page-next", "page-prev"); void ul.offsetWidth; ul.classList.add(dir > 0 ? "page-next" : "page-prev"); }
       const top = ul.getBoundingClientRect().top;
       if (top < 90) window.scrollTo({ top: Math.max(0, window.scrollY + top - 150), behavior: reduceMotion ? "auto" : "smooth" });
@@ -418,6 +419,7 @@
     }
     save();
     buzz(8);
+    sfx(on ? "on" : "off");
     return on;
   }
   // a bookmark button that flips between saved and not saved
@@ -616,33 +618,77 @@
     node.append(mk("speaker", "Listen", false), mk("slow", "Slow", true));
   }
 
-  /* ---------------- sound effects (generated, no files) ---------------- */
-  let actx = null;
+  /* ---------------- sound effects ---------------- */
+  // Real sound files (folder sounds/, public domain, see sounds/LICENSE-AUDIO.txt), decoded once and played
+  // through Web Audio so they start at once. The old generated beeps stay as a fallback until a file has loaded.
+  let actx = null, soundsAsked = false;
+  const SOUND_FILES = {
+    ok: "success", bad: "error", done: "complete", goal: "achievement", pair: "snap", flip: "swipe", tap: "press",
+    open: "open", close: "close", on: "toggle-on", off: "toggle-off", start: "start", stage: "level-up", next: "forward", prev: "back"
+  };
+  const SOUND_VOL = { tap: 0.35, flip: 0.5, open: 0.4, close: 0.4, next: 0.4, prev: 0.4, on: 0.5, off: 0.5, pair: 0.55 };
+  const SBUF = {};
   const SFX = {
     ok: [[660, 0, 0.1], [990, 0.09, 0.18]],
     bad: [[220, 0, 0.13], [165, 0.12, 0.22]],
     pair: [[784, 0, 0.09]],
     done: [[523, 0, 0.11], [659, 0.1, 0.11], [784, 0.2, 0.11], [1047, 0.3, 0.3]]
   };
+  SFX.goal = SFX.stage = SFX.done;
+  function audioCtx() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    actx = actx || new AC();
+    if (actx.state === "suspended") actx.resume();
+    return actx;
+  }
+  function loadSounds() {
+    if (soundsAsked || !state.settings.sound) return;
+    const ctx = audioCtx();
+    if (!ctx) return;
+    soundsAsked = true;
+    Object.keys(SOUND_FILES).forEach((k) => {
+      fetch("sounds/" + SOUND_FILES[k] + ".mp3").then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then((b) => new Promise((yes, no) => ctx.decodeAudioData(b, yes, no)))
+        .then((buf) => { SBUF[k] = buf; })
+        .catch(() => { /* the fallback covers it */ });
+    });
+  }
   function sfx(kind) {
     if (!state.settings.sound) return;
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      actx = actx || new AC();
-      if (actx.state === "suspended") actx.resume();
-      const t = actx.currentTime;
+      const ctx = audioCtx();
+      if (!ctx) return;
+      loadSounds();
+      if (SBUF[kind]) {
+        const src = ctx.createBufferSource(), g = ctx.createGain();
+        src.buffer = SBUF[kind];
+        g.gain.value = SOUND_VOL[kind] || 0.7;
+        src.connect(g); g.connect(ctx.destination);
+        src.start();
+        return;
+      }
+      if (!SFX[kind]) return;
+      const t = ctx.currentTime;
       SFX[kind].forEach(([freq, delay, len]) => {
-        const o = actx.createOscillator(), g = actx.createGain();
+        const o = ctx.createOscillator(), g = ctx.createGain();
         o.type = kind === "bad" ? "triangle" : "sine";
         o.frequency.value = freq;
         g.gain.setValueAtTime(0.0001, t + delay);
         g.gain.linearRampToValueAtTime(0.13, t + delay + 0.012);
         g.gain.exponentialRampToValueAtTime(0.0001, t + delay + len);
-        o.connect(g); g.connect(actx.destination);
+        o.connect(g); g.connect(ctx.destination);
         o.start(t + delay); o.stop(t + delay + len + 0.03);
       });
     } catch (e) { /* sound is optional */ }
+  }
+  /* ---------------- light and dark ---------------- */
+  const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function applyTheme() {
+    const t = state.settings.theme, dark = t === "dark" || (t !== "light" && darkQuery && darkQuery.matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const m = $("themeColor");
+    if (m) m.content = dark ? "#181614" : "#fffdfa";
   }
 
   /* ---------------- particles: confetti, sparks, celebrations ---------------- */
@@ -709,7 +755,7 @@
     o.onclick = () => { o.hidden = true; };
     clearTimeout(cheerTimer);
     cheerTimer = setTimeout(() => { o.hidden = true; }, 4200);
-    sfx("done"); confetti(); buzz([20, 60, 20]);
+    sfx("goal"); confetti(); buzz([20, 60, 20]);
   }
   // "3 in a row" badge while you keep getting them right
   let rightRun = 0;
@@ -761,10 +807,14 @@
   const SHEETS = ["filterSheet", "detailSheet", "addSheet", "cardSheet", "calSheet", "wfilterSheet"];
   function openSheet(id) {
     SHEETS.forEach((x) => { if (x !== id) { clearTimeout($(x)._t); $(x)._leaving = false; $(x).classList.remove("leaving"); $(x).hidden = true; } });
+    if ($(id).hidden) sfx("open");
     showNow($(id));
     showNow($("backdrop"));
   }
+  let closeSnd = 0;
   function closeSheets() {
+    // the closing sound waits a moment, so a sheet that closes because a session starts stays quiet
+    if (SHEETS.some((id) => !$(id).hidden && !$(id)._leaving)) { clearTimeout(closeSnd); closeSnd = setTimeout(() => sfx("close"), 40); }
     SHEETS.forEach((id) => leave($(id), 240));
     leave($("backdrop"), 240);
   }
@@ -803,9 +853,11 @@
   let runBack = "today";
   function enterRun(back) {
     runBack = back || "today";
+    sfx("start");
     combo(false);
     hideSheet();
     closeSheets();
+    clearTimeout(closeSnd);
     show("run");
   }
   function exitRun() {
@@ -1299,6 +1351,7 @@
   function reveal() {
     if (!current || revealed || busy) return;
     revealed = true;
+    sfx("flip");
     const c = $("card");
     const finish = () => { renderCard(); speak(current.hanzi, true); };
     if (reduceMotion) return finish();
@@ -1889,7 +1942,7 @@
         if (g.inStage >= CLIMB_STEP) { g.stage++; g.inStage = 0; up = true; }
         setRunProgress(up ? CLIMB_STEP : g.inStage, CLIMB_STEP);
         $("runCount").textContent = "Stage " + stage;
-        if (up) { sfx("done"); confetti(); toast("Stage " + g.stage + ": " + climbNote(g.stage)); }
+        if (up) { sfx("stage"); confetti(); toast("Stage " + g.stage + ": " + climbNote(g.stage)); }
         setTimeout(() => { if (game === g && g.q === q) climbNext(); }, up ? 1300 : 900);
         return;
       }
@@ -3767,6 +3820,7 @@
   function renderSwitches() {
     const s = state.settings;
     $("soundSwitch").setAttribute("aria-checked", !!s.sound);
+    document.querySelectorAll("#themeSeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.theme === (s.theme || "auto")));
     $("hanziSwitch").setAttribute("aria-checked", !!s.hanzi);
     $("tonesSwitch").setAttribute("aria-checked", !!s.tones);
     $("typingSwitch").setAttribute("aria-checked", !!s.typing);
@@ -3865,7 +3919,7 @@
     window.scrollTo(0, 0);
   }
   function refreshAll() {
-    reindex(); renderFilter(); renderGoal(); renderSwitches();
+    reindex(); renderFilter(); renderGoal(); renderSwitches(); applyTheme();
     show(currentView === "run" ? "today" : currentView);
   }
 
@@ -3968,8 +4022,11 @@
     CATEGORIES.forEach((c) => { const o = el("option", null, c); o.value = c; $("addCategory").appendChild(o); });
     fillListen($("cardListen"), () => (current ? current.hanzi : ""));
 
-    document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { buzz(6); show(t.dataset.view === "library" && state.settings.libTop === "dict" ? "dict" : t.dataset.view); }));
-    document.querySelectorAll(".lib-top .seg-btn").forEach((b) => (b.onclick = () => { state.settings.libTop = b.dataset.top; save(); show(b.dataset.top); }));
+    document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { buzz(6); if (!t.classList.contains("active")) sfx("tap"); show(t.dataset.view === "library" && state.settings.libTop === "dict" ? "dict" : t.dataset.view); }));
+    document.querySelectorAll(".lib-top .seg-btn").forEach((b) => (b.onclick = () => { state.settings.libTop = b.dataset.top; save(); sfx("tap"); show(b.dataset.top); }));
+    document.querySelectorAll("#themeSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.theme = b.dataset.theme; save(); sfx("tap"); applyTheme(); renderSwitches(); }));
+    if (darkQuery) { const f = () => applyTheme(); if (darkQuery.addEventListener) darkQuery.addEventListener("change", f); else if (darkQuery.addListener) darkQuery.addListener(f); }
+    document.addEventListener("pointerdown", loadSounds, { once: true, passive: true });
     document.addEventListener("click", (e) => { const m = e.target.closest && e.target.closest(".mascot"); if (m) pet(m); });
     ["pointermove", "pointerdown"].forEach((ev) => document.addEventListener(ev, lookAt, { passive: true }));
     initSwipe();
@@ -4022,7 +4079,7 @@
       if (todaySeconds() >= state.settings.goal * 60 && !goalMet()) state.metDays.push(dayKey());
       save(); renderGoal();
     }));
-    const flip = (key) => () => { state.settings[key] = !state.settings[key]; save(); renderSwitches(); if (key === "sound") sfx("ok"); };
+    const flip = (key) => () => { state.settings[key] = !state.settings[key]; save(); renderSwitches(); sfx(state.settings[key] ? "on" : "off"); };
     $("soundSwitch").onclick = flip("sound");
     $("hanziSwitch").onclick = flip("hanzi");
     $("tonesSwitch").onclick = flip("tones");

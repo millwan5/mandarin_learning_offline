@@ -84,6 +84,10 @@ Go to https://app.netlify.com/drop and drag the `chinese-practice` folder onto t
 
 Edit any file, then bump `CACHE_VERSION` in `sw.js` (for example `"v4"` to `"v5"`) and redeploy. The app shows a "New version ready" bar; tap Update.
 
+## Sounds
+
+The sound effects in `sounds/` are public domain (CC0 1.0), from the uisfx library by Romain Simon. No credit is required; the licence text is in `sounds/LICENSE-AUDIO.txt`.
+
 ## Dictionary
 
 The Library tab has a Dictionary with about 119,000 entries. Search in English, pinyin (no tone marks needed) or characters, and filter by Common, One character, Idioms, or Names and places. Save any word to practise it. The dictionary file (about 4 MB to download) is fetched once in the background and then works offline.

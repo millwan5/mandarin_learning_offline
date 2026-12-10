@@ -20,10 +20,11 @@
   --edge: 4px;
   --zh: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", "WenQuanYi Zen Hei", sans-serif;
   --ui: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color-scheme: light dark;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+/* dark: the attribute is set by a small script in index.html (saved choice, else the device) */
+:root[data-theme="dark"] {
+  color-scheme: dark;
     --bg: #181614;
     --surface: #221f1c;
     --line: #3b3632;
@@ -36,7 +37,6 @@
     --trap-soft: #3b2f10; --trap-text: #f2d589;
     --vio-soft: #2a2244;  --vio-text: #c3b1f5;
     --t1: #6bb6f5; --t2: #4fd6a4; --t3: #f2b24d; --t4: #ff8a8a; --t0: #a39b92;
-  }
 }
 
 * { box-sizing: border-box; }
@@ -998,7 +998,7 @@ html, body { overscroll-behavior: auto; overscroll-behavior-y: contain; }
 
 /* ---------- brand orange: where you are and today's goal. Green stays for actions and right answers ---------- */
 :root { --brand: #f0700f; --brand-soft: #fff0df; --brand-text: #b84f00; }
-@media (prefers-color-scheme: dark) { :root { --brand: #ff9240; --brand-soft: #3d2613; --brand-text: #ffb880; } }
+:root[data-theme="dark"] { --brand: #ff9240; --brand-soft: #3d2613; --brand-text: #ffb880; }
 .brand-name { font-size: 1.4rem; }
 .brand-name b { color: var(--brand); }
 .tab, .tab.active { height: 56px; border: 1.5px solid transparent; border-radius: 16px; margin: 0 3px; transition: background .25s, border-color .25s, color .2s, transform .3s cubic-bezier(.3, 1.7, .5, 1); }

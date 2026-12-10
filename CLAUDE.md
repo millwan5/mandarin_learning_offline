@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v32"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v33"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -34,6 +34,7 @@ Consequences for every change:
 - Icons: one filled two-tone style, and every icon tile is the same green (`.mode-icon`), as are the speaker buttons and the Listen and Slow pills. The owner asked for one colour, so do not bring back per-mode colours.
 - Brand orange (`--brand`, `--brand-soft`, `--brand-text`) marks where you are and today's goal: the active tab (a soft orange box around icon and label, asked for by the owner), selected chips, the goal bar, today's ring in the week strip. Green stays for actions, right answers and icon tiles. The top bar shows only the wordmark; the owner had the app icon removed from it.
 - Toasts (the small pop-up message): only when the screen does not already show what happened (errors, "Saved. Continue it from Today."). No toast for save or remove buttons, which change their own look. It sits at the top, never over buttons, and takes no taps.
+- Sounds: the owner asked for real sound files instead of generated beeps, and for more events. `sfx(kind)` plays: ok, bad, done, goal, pair, flip (card reveal), tap (tabs), open and close (sheets), on and off (save buttons, switches), start (a session opens), stage (Climb), next and prev (page turns). The old generated beeps remain only as a fallback while a file has not loaded.
 - UI taste: Duolingo-like but not "vibe coded". Simple, not overloaded, feels like a phone app, polished animation.
 - The mascot is an orange cat that is also a mandarin orange, redrawn closely from a picture the owner supplied. Do not restyle it without being asked.
 - The flashcards are the feature the owner values most.
@@ -46,7 +47,7 @@ Consequences for every change:
 |---|---|
 | `index.html` | All views and sheets as static markup. Script order: mascot, phrases, words, patterns, dialogues, glosses, choices, app. |
 | `app.js` | All logic, one IIFE, about 3,000 lines. Sections are marked with `/* ---- name ---- */` comments. |
-| `style.css` | All styles. Light and dark via CSS variables. Later blocks override earlier ones. |
+| `style.css` | All styles. Light and dark via CSS variables; dark is `:root[data-theme="dark"]`, not a media query (Settings has Automatic, Light, Dark in `settings.theme`; a script in the head of `index.html` sets the attribute before first paint and `applyTheme()` keeps it current). Later blocks override earlier ones. |
 | `phrases.js` | 3,560 phrases: id, hanzi, pinyin, english, category (12), level (1 to 3), tip, optional pattern and words. |
 | `words.js` | 4,036 everyday words (150 of them in the topic `linking`: actually, although, anyway and the like): `[hanzi, pinyin, english, topic, tier]`, most useful first. Tier 1 = basics, 4 = less frequent. |
 | `patterns.js` | 163 grammar patterns `{id, t, e, k, f, s, h, x}` matched against each phrase's pattern note (specific ones first), and `PATTERN_FAMILIES` (9, in teaching order). `s` = formula with `[slots]`, `h` = memory hook, `x` = optional common mistake. |
@@ -59,6 +60,7 @@ Consequences for every change:
 | `dialogues.js` | 40 six-line dialogues, strictly alternating speakers A and B. |
 | `mascot.js` | The mascot as a list of shapes. Used by the app (SVG) and by the icon script. |
 | `sw.js` | Service worker: precache, cache-first, version bump shows a "New version ready" bar. |
+| `sounds/` | 15 short MP3 sound effects (108 KB), public domain (CC0), the "rubber" set of the uisfx library taken from the npm package `@wubbleai/community-sfx`. Licence text in `sounds/LICENSE-AUDIO.txt`. `SOUND_FILES` in `app.js` maps app events to files; each file is also in `PRECACHE`. |
 | `manifest.json`, `icons/` | PWA install data. Icons are generated, do not edit them by hand. |
 | `tools/make_icons.py` | Regenerates the icons from `mascot.js`. Run `python3 tools/make_icons.py` inside `chinese-practice`. |
 | `README.md` | User-facing description and deploy steps. |
@@ -127,6 +129,7 @@ cd chinese-practice && python3 -m http.server 8765
 
 ## Known gaps
 
+- The sound set was chosen by name, length and loudness figures; nobody has listened to it.
 - Never verified on a real phone: animation smoothness, swipe feel, frosted bars, audio, typing with a phone keyboard.
 - No native speaker has reviewed the helper-written content: the word list, the dialogues, the glosses, the tips rewritten in December 2026 and the 2,229 phrases added that month. A script checked that every character has a valid pinyin reading in order, and nothing else. Wrong tones that are still valid readings, neutral tones, English meanings, tier placement and the Cantonese sound bridges in tips are unchecked. Some glosses for fragments of longer words are loose guesses.
 - English meanings: in December 2026 a helper model read all 3,560 phrases for English that leaves out something the Chinese says (clothes, eating, which relative). It flagged 50 and 44 were changed. It was cautious, so more loose translations may remain.
