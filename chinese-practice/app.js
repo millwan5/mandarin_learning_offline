@@ -3776,26 +3776,51 @@
     c.addEventListener("pointerup", end);
     c.addEventListener("pointercancel", end);
   }
-  // pull a bottom sheet down by its handle to close it
+  // Pull a bottom sheet down to close it. The drag can start anywhere on the sheet (when its content
+  // is scrolled to the top), not only on the handle. It closes on a long pull or a quick flick down.
   function initSheets() {
     document.querySelectorAll(".sheet.plain").forEach((s) => {
-      const g = s.querySelector(".grabber");
-      let y0 = null, dy = 0;
-      g.addEventListener("pointerdown", (e) => { y0 = e.clientY; dy = 0; try { g.setPointerCapture(e.pointerId); } catch (err) { /* fine */ } });
-      g.addEventListener("pointermove", (e) => {
+      let y0 = null, x0 = 0, dy = 0, on = false, lastY = 0, lastT = 0, v = 0;
+      const scrolled = (n) => { for (; n && n !== s.parentNode; n = n.parentNode) if (n.scrollTop > 0) return true; return false; };
+      const start = (x, y, t) => { if (s._leaving || scrolled(t)) return; y0 = y; x0 = x; dy = 0; on = false; lastY = y; lastT = performance.now(); v = 0; };
+      const move = (x, y, e, handle) => {
         if (y0 === null) return;
-        dy = Math.max(0, e.clientY - y0);
+        const d = y - y0;
+        if (!on) {
+          if (d > 8 && (handle || d > Math.abs(x - x0) * 1.2)) on = true;
+          else { if (d < -8 || Math.abs(x - x0) > 12) y0 = null; return; }
+        }
+        if (e.cancelable) e.preventDefault();
+        const now = performance.now();
+        if (now > lastT) v = v * 0.4 + ((y - lastY) / (now - lastT)) * 0.6;
+        lastY = y; lastT = now;
+        dy = Math.max(0, d);
+        s.style.transition = "";
         s.style.transform = "translateY(" + dy + "px)";
-      });
+      };
       const end = () => {
         if (y0 === null) return;
         y0 = null;
-        if (dy > 70) { closeSheets(); return; } // slides on down from where the finger let go
+        if (!on) return;
+        on = false;
+        s._drag = Date.now();
+        const stale = performance.now() - lastT > 120; // finger rested before letting go: no flick
+        if (dy > Math.min(140, s.offsetHeight * 0.28) || (!stale && v > 0.45 && dy > 24)) { closeSheets(); return; } // slides on down from where the finger let go
         s.style.transition = "transform .32s cubic-bezier(.2, 1.3, .35, 1)";
         s.style.transform = "";
         setTimeout(() => { s.style.transition = ""; }, 340);
       };
-      g.addEventListener("pointerup", end);
+      s.addEventListener("touchstart", (e) => { const t = e.touches[0]; if (e.touches.length === 1) start(t.clientX, t.clientY, e.target); }, { passive: true });
+      s.addEventListener("touchmove", (e) => { const t = e.touches[0]; move(t.clientX, t.clientY, e, e.target.classList.contains("grabber")); }, { passive: false });
+      s.addEventListener("touchend", end);
+      s.addEventListener("touchcancel", end);
+      // a drag must not also press the row under the finger
+      s.addEventListener("click", (e) => { if (s._drag && Date.now() - s._drag < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+      // mouse: the handle only
+      const g = s.querySelector(".grabber");
+      g.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") return; start(e.clientX, e.clientY, g); try { g.setPointerCapture(e.pointerId); } catch (err) { /* fine */ } });
+      g.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") move(e.clientX, e.clientY, e, true); });
+      g.addEventListener("pointerup", (e) => { if (e.pointerType === "mouse") end(); });
       g.addEventListener("pointercancel", end);
     });
   }

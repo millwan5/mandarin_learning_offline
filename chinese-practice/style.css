@@ -1012,3 +1012,6 @@ html, body { overscroll-behavior: auto; overscroll-behavior-y: contain; }
 .goal-bar > div { background: linear-gradient(90deg, #ffb347, var(--brand)); }
 .wk.today .wk-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand); }
 .pager b, .pat-hero .pat-kick { color: var(--brand-text); }
+
+/* the sheet handle: a wide, tall strip to grab, and the whole sheet can be pulled down too */
+.grabber { width: auto; height: 5px; padding: 16px calc(50% - 22px) 18px; margin: -18px -8px -10px; }
