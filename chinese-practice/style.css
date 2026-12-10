@@ -599,10 +599,10 @@ main { position: relative; }
 .climb-why { font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 @media (prefers-reduced-motion: reduce) { .climb-plus { animation: none; opacity: 0; } }
 
-/* ---------- brand: the wordmark (index.html), "MandaCat" set in Fredoka SemiBold (SIL Open Font License).
+/* ---------- brand: the wordmark (index.html), "MANDACAT" in Lilita One capitals (SIL Open Font License).
    The letters are the font's outlines copied into the SVG as paths by tools/make_wordmark.py, so no font file is loaded. */
 .brand { display: flex; align-items: center; min-width: 0; }
-.wordmark { display: block; height: 26px; width: auto; }
+.wordmark { display: block; height: 24px; width: auto; }
 .wordmark .wm-a { fill: currentColor; }
 .wordmark .wm-b { fill: var(--brand); }
 

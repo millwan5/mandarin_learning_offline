@@ -1,14 +1,14 @@
-"""Prints the top bar wordmark as an inline SVG: "MandaCat" set in a friendly rounded font
-(Fredoka SemiBold, SIL Open Font License 1.1), with the letter outlines copied into the SVG as paths,
+"""Prints the top bar wordmark as an inline SVG: "MANDACAT" in thick friendly capitals
+(Lilita One, SIL Open Font License 1.1), with the letter outlines copied into the SVG as paths,
 so the app ships no font file and needs no network.
 
 Paste the output into the .brand element of index.html. Colours come from the .wordmark rules
 in style.css (first word in the text colour, second in brand orange).
 
   pip install fonttools brotli uharfbuzz
-  python3 tools/make_wordmark.py path/to/fredoka-latin-600-normal.woff2 > wordmark.svg
+  python3 tools/make_wordmark.py path/to/lilita-one-latin-400-normal.woff2 > wordmark.svg
 
-The font file is in the npm package @fontsource/fredoka (files/fredoka-latin-600-normal.woff2).
+The font file is in the npm package @fontsource/lilita-one (files/lilita-one-latin-400-normal.woff2).
 """
 import io
 import sys
@@ -18,7 +18,7 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.boundsPen import BoundsPen
 
-WORDS = ["Manda", "Cat"]   # first word takes the text colour, second the brand orange
+WORDS = ["MANDA", "CAT"]   # first word takes the text colour, second the brand orange
 
 font = TTFont(sys.argv[1])
 raw = io.BytesIO()
