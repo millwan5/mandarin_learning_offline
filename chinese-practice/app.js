@@ -1208,7 +1208,7 @@
     $("card").classList.toggle("revealed", revealed);
     $("cardBack").hidden = !revealed;
     // a phrase you know well comes back with one word missing instead of blank
-    const gap = !revealed && !retry ? gapFor(current) : null;
+    const gap = null; // fill-the-gap cards are switched off: the owner did not want them (gapFor is kept, unused)
     const gapBox = $("cardGap");
     gapBox.hidden = !gap;
     gapBox.innerHTML = "";

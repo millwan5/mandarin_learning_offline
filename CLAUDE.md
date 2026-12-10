@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v29"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v30"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -37,7 +37,7 @@ Consequences for every change:
 - The mascot is an orange cat that is also a mandarin orange, redrawn closely from a picture the owner supplied. Do not restyle it without being asked.
 - The flashcards are the feature the owner values most.
 - The owner rejected a goal ring with text inside it twice (cramped). Keep the goal as number plus bar.
-- Ideas the owner turned down: listen-and-repeat mode, record-and-compare, reminder notifications. Typing was turned down for phrase quizzes but later asked for in the Words tab, so typing exists only there and has an off switch.
+- Ideas the owner turned down: fill-the-gap flashcards, listen-and-repeat mode, record-and-compare, reminder notifications. Typing was turned down for phrase quizzes but later asked for in the Words tab, so typing exists only there and has an off switch.
 
 ## Files
 
@@ -83,7 +83,7 @@ Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
 
 - **Phrases:** Leitner boxes, `BOX_DAYS = [0, 0, 1, 3, 7, 14]`, 10 cards per session. "Learned" means got right at least once. `planCards(list, mode)` builds a session: "new" = unseen only; "review" = due, then learned ones least recently seen (so finished phrases can be practised any time); "mix" (default, also Today) = up to 5 due reviews alternating with new ones. Cards seen in the last 4 hours (`pr.last`, `RECENT_MS`) go to the back. A miss puts the card back in the session after 3 others and sets it due tomorrow (not now, which made the same cards open every session). The card screen header shows one segment per card (`.pseg` inside `.psegs`; green got it, red coming back, outlined current) in place of the plain bar, with "Card N of M" and an "N to retry" pill under it; retried cards are labelled Retry, learned ones Learned.
   - Card backs and detail sheets show a word-by-word line: `breakdown(p)` walks `segment(p)` and `meaningOf()` looks up each piece in the phrase's own words, then the word list, then `GLOSSES`. Tips and pattern notes are formatted by `fillNote()` (one sentence per line, a leading "term:" in bold).
-  - Fill the gap: in review, a phrase in box 3 or higher may show its pinyin with one word left out (`gapFor`). Display only, scheduling is unchanged.
+  - Fill the gap cards (pinyin with one word left out, `gapFor`) are switched off in `renderCard`: the owner asked not to have them. Do not bring them back.
   - Tone taps: on a revealed card, bú, yí and yì are underlined and a tap explains the change (`sandhiNote`).
   - New cards go through `novelFirst()`: among the next candidates it prefers phrases whose words the learner has not met and avoids two in a row from one topic. The owner complained that sessions kept reusing the same few words.
   - Saving from a card back: in the word-by-word line a tap plays the word and picks it; picking neighbours extends the pick, and a "Save as one" button saves the chunk (`toggleChunk`). A chunk is stored like a dictionary word in `state.dict[characters] = [pinyin, meaning, phrase id]`, saved and flagged unsure. Its meaning comes from the dictionary when that has an entry, else the pieces joined with "+"; recall shows "As in: <the phrase's English>" under it.
