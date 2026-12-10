@@ -2319,6 +2319,15 @@
     return patternCache;
   }
   function pid(pt) { return pt.id || pt.t; }
+  // the order patterns are shown and taught in: family by family, the most used pattern of each first
+  function patOrdered() {
+    const groups = patternGroups();
+    if (groups.ordered) return groups.ordered;
+    const fam = typeof PATTERN_FAMILIES !== "undefined" ? PATTERN_FAMILIES.map((f) => f.id) : [];
+    const rank = (g) => { const i = fam.indexOf(g.pt.f); return i < 0 ? fam.length : i; };
+    groups.ordered = groups.slice().sort((a, b) => rank(a) - rank(b) || b.list.length - a.list.length);
+    return groups.ordered;
+  }
   function patRec(key) { return state.pat[key]; }
   function patProg(key) {
     if (!state.pat[key]) state.pat[key] = { box: 0, due: 0, ok: 0, seen: 0, missed: 0, missAt: [], last: 0 };
@@ -2346,8 +2355,8 @@
     const out = [], seen = new Set();
     const add = (g) => { const k = pid(g.pt); if (!seen.has(k)) { seen.add(k); out.push(g); } };
     patDue().forEach(add);
-    patternGroups().filter((g) => state.saved.t[pid(g.pt)] && patStatus(pid(g.pt)) !== "known").forEach(add);
-    patternGroups().filter((g) => patStatus(pid(g.pt)) === "new").forEach(add);
+    patOrdered().filter((g) => state.saved.t[pid(g.pt)] && patStatus(pid(g.pt)) !== "known").forEach(add);
+    patOrdered().filter((g) => patStatus(pid(g.pt)) === "new").forEach(add);
     return out.slice(0, n);
   }
   // 4 questions per pattern (spot, blank, order, say); several patterns are interleaved stage by stage
@@ -2492,7 +2501,7 @@
     return box;
   }
   function renderPatterns() {
-    const groups = patternGroups();
+    const groups = patOrdered();
     const hero = $("patHero");
     hero.innerHTML = "";
     const box = $("patFamilies");
@@ -2539,8 +2548,8 @@
     const d = el("div", "pat-ex-py");
     p.pinyin.split(" ").forEach((w, i) => {
       if (i) d.appendChild(document.createTextNode(" "));
-      const plain = plainPinyin(w).toLowerCase().replace(/[^a-zü]+/g, "");
-      const s = el("span", plain && lab.includes(" " + plain + " ") ? "hit" : null, w);
+      const parts = plainPinyin(w).toLowerCase().split(/[^a-zü]+/).filter(Boolean);
+      const s = el("span", parts.length && parts.every((x) => lab.includes(" " + x + " ")) ? "hit" : null, w);
       d.appendChild(s);
     });
     return d;

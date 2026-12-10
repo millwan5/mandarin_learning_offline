@@ -11,7 +11,7 @@ Offline-first PWA for speaking everyday Mandarin. Plain HTML, CSS and JavaScript
 | `words.js` | The everyday word list for the Words tab: 4,010 words |
 | `glosses.js` | Short meanings for sentence pieces that are not in the word list, used for the word-by-word line on cards |
 | `mascot.js` | The mascot as a list of shapes, shared by the app and the icon script |
-| `patterns.js` | 89 sentence patterns used to group phrases for the Patterns drill |
+| `patterns.js` | 163 sentence patterns in 9 families, each with a slot formula and a memory hook, used to group phrases for Patterns |
 | `dialogues.js` | 40 short dialogues |
 | `manifest.json` | Install metadata (standalone, theme colour, icons) |
 | `sw.js` | Service worker: precaches every file, serves cache-first |
@@ -31,7 +31,7 @@ How the pieces work:
 - **Words.** A tab with about 4,000 everyday words, most useful first. New words get an intro card, then multiple choice both ways, then typed answers (pinyin without tone marks, or English) as they stick. "I already know this" skips a word and checks it once two weeks later. Words tapped on a flashcard are queued as unsure. Word Rush is a 60 second quick-fire game with a saved best score.
 - **Climb.** An arcade round: build each phrase from tiles for a score. Three lives. Every 4 right answers moves you up a stage: longer phrases, then a timer, decoy tiles and complex sentences. Your best score and stage are saved.
 - **Quiz rounds.** Each round mixes fill the blank, word order (one clause at a time for long sentences) and matching words. A missed question comes back once at the end of the round.
-- **Patterns.** Choose a pattern such as "suīrán … dànshì …" and drill every phrase that uses it.
+- **Patterns.** 163 sentence patterns in 9 families, the most useful first. Each pattern has its own page: the formula with its slots, a memory hook, a common mistake to avoid and three examples with audio. Practise runs a short drill (pick the pattern, fill it in, build it, say it out loud). A pattern is Known after three clean rounds and comes back for review. Save a pattern with the bookmark to keep it under My patterns.
 - **Dialogues.** The app speaks one side. You say the other out loud, then check. Roles can be swapped.
 - **Struggles.** The phrases and words you missed lately, ranked by how recent the misses are, with a history of your sessions, practise buttons and plain-text copy.
 - **Saved.** Tap the bookmark on a card, or Save on any phrase or word, then practise only those from the Practice filter or the Words tab.

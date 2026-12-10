@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v18"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v20"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -47,7 +47,7 @@ Consequences for every change:
 | `style.css` | All styles. Light and dark via CSS variables. Later blocks override earlier ones. |
 | `phrases.js` | 3,560 phrases: id, hanzi, pinyin, english, category (12), level (1 to 3), tip, optional pattern and words. |
 | `words.js` | 4,010 everyday words: `[hanzi, pinyin, english, topic, tier]`, most useful first. Tier 1 = basics, 4 = less frequent. |
-| `patterns.js` | 89 grammar patterns `{t, e, k}` matched against each phrase's pattern note. Specific ones first. |
+| `patterns.js` | 163 grammar patterns `{id, t, e, k, f, s, h, x}` matched against each phrase's pattern note (specific ones first), and `PATTERN_FAMILIES` (9, in teaching order). `s` = formula with `[slots]`, `h` = memory hook, `x` = optional common mistake. |
 | `glosses.js` | `GLOSSES`: 525 short meanings `{characters: "meaning"}` for sentence pieces that are in no word list. Used by the word-by-word line. |
 | `dialogues.js` | 40 six-line dialogues, strictly alternating speakers A and B. |
 | `mascot.js` | The mascot as a list of shapes. Used by the app (SVG) and by the icon script. |
@@ -79,6 +79,7 @@ Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
 - **Light day:** a text button under Start runs 5 mixed cards with no quiz and counts the day for the streak. At most 2 per week (`LIGHT_PER_WEEK`), days kept in `state.light`.
 - **Saved:** `state.saved = { p: {id: time}, w: {characters: time} }`. Bookmark on the card, Save in the phrase and word detail sheets.
 - **Struggles:** every miss (cards, quiz, Climb, Words, Rush) increments `missed` and appends a time to `missAt` (last 5). `heat()` ranks by recent misses, halving each week. `state.log` keeps the last 200 finished sessions `{t, m, n, r, x}`; `x` holds missed phrase ids and `"w:" + characters` for words.
+- **Patterns** (views `patterns` and `pattern`): the list shows an "Up next" card (`patNext(2)`), My patterns (saved, `state.saved.t`) and one collapsible box per family, ordered by `patOrdered()` (family order, then most phrases first). A pattern page shows the formula, hook, mistake, 3 examples (`patExamples`) and two buttons: the drill and plain flashcards. `startPatternDrill(keys)` reuses the quiz engine with `o.pat`: per pattern one "spot" (English sentence, pick the pattern), one forced pattern blank, one word order and one "say" (say it, reveal, self-mark; always the shortest phrase). `finishQuiz` then updates `state.pat[key] = {box, due, ok, seen, missed, missAt, last}`: a clean round moves the box up and counts towards Known (`ok >= 3`), any miss sends it to box 1, due tomorrow. Misses are logged as `"t:" + key`. The pattern note on a card back and in phrase details has a "See the pattern" link (`openPatternSheet`). Practice shows the due count; Today's nudge offers due patterns after recent misses. The pattern key is `pt.id`; never change an id once shipped.
 - **Quiz:** fill the blank, word order (one clause for long sentences) and word matching. A missed question is asked once more at the end. Misses feed Struggles.
 - **Words:** state in `state.words`, keyed by the characters. `wordPlan(topic, mode)`: "new" = up to 6 new words only; "review" = unsure and due words, topped up with met words least recently seen; "mix" = the original plan. A new word gets an intro card, then multiple choice in both directions. From box 3 the review is typed (pinyin without tone marks, or English). Each word's box moves at most once per session. A miss sends it to box 1 and repeats it later in the session. At most 5 new words per session, 3 when many are due.
   - "I already know this" sets the word to known and schedules one typed check 14 days later.
@@ -110,9 +111,10 @@ cd chinese-practice && python3 -m http.server 8765
 - Never verified on a real phone: animation smoothness, swipe feel, frosted bars, audio, typing with a phone keyboard.
 - No native speaker has reviewed the helper-written content: the word list, the dialogues, the glosses, the tips rewritten in December 2026 and the 2,229 phrases added that month. A script checked that every character has a valid pinyin reading in order, and nothing else. Wrong tones that are still valid readings, neutral tones, English meanings, tier placement and the Cantonese sound bridges in tips are unchecked. Some glosses for fragments of longer words are loose guesses.
 - 878 of the 4,010 listed words (mostly the 1,205 added last) have no example phrase yet.
-- 817 phrases with a pattern note fall into none of the 89 pattern groups.
+- 105 phrases with a pattern note fall into none of the 163 pattern groups (one-off labels). The slot formulas, hooks and "watch out" lines were written by a helper model and not reviewed by a native speaker.
+- Struggles does not rank missed patterns; they only appear in the session history.
 - The stylesheet has no single spacing scale; later blocks override earlier ones.
-- Ideas offered but not built: listening stages and typing stages in Climb, a daily challenge, swap-one-word drills, situation packs.
+- Ideas offered but not built: listening stages and typing stages in Climb, a daily challenge, swap-one-word drills (would fit the pattern drill), situation packs.
 
 ## Workflow
 
