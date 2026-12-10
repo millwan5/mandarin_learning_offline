@@ -163,6 +163,7 @@
     flame: fi('<path d="M12.8 2.2c.7 3.6 5.7 5.6 5.7 11a6.5 6.5 0 0 1-13 0c0-2.2.9-4 2-5.2.3-.3.8-.2.9.2.3 1.2.9 2 1.6 2.4-.2-3 .5-6.2 2-8.2.3-.3.7-.3.8-.2z"/>'),
     cards: fi('<rect class="d" x="8" y="3" width="13.5" height="14.5" rx="3.5"/><rect x="2.5" y="6.5" width="13.5" height="14.5" rx="3.5"/>'),
     quiz: fi('<rect class="d" x="3" y="3" width="18" height="18" rx="5.5"/><path class="s" d="M9.4 9.7a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3 1-1.3 1.9"/><circle cx="12" cy="17" r="1.3"/>'),
+    choice: fi('<rect class="d" x="2.5" y="3.5" width="19" height="7.5" rx="3.2"/><rect x="2.5" y="13" width="19" height="7.5" rx="3.2"/>'),
     pattern: fi('<rect x="2" y="7.5" width="9" height="9" rx="2.8"/><rect class="d" x="13" y="7.5" width="9" height="9" rx="2.8"/><rect x="10" y="10.8" width="4" height="2.4" rx="1"/>'),
     dialogue: fi('<path class="d" d="M11 9.5h8.5A2.5 2.5 0 0 1 22 12v4.5a2.5 2.5 0 0 1-2.5 2.5H19v2.2c0 .5-.6.8-1 .4L15 19h-4a2.5 2.5 0 0 1-2.5-2.5V12A2.5 2.5 0 0 1 11 9.5z"/><path d="M4.5 3h9A2.5 2.5 0 0 1 16 5.5V10a2.5 2.5 0 0 1-2.5 2.5H9l-3 2.7c-.4.4-1 .1-1-.4v-2.3h-.5A2.5 2.5 0 0 1 2 10V5.5A2.5 2.5 0 0 1 4.5 3z"/>'),
     trouble: fi('<path class="d s" d="M5 21.5V4"/><path d="M5 3.5h12.7c.8 0 1.3.9.8 1.6L16.3 8l2.2 2.9c.5.7 0 1.6-.8 1.6H5z"/>'),
@@ -261,6 +262,7 @@
       words: {},         // word (characters) -> { box, due, seen, got, missed, known, flag, last, missAt }
       pat: {},           // pattern key -> { box, due, ok, seen, missed, missAt, last }
       dict: {},          // words and chunks the learner saved: characters -> [pinyin, short English, id of the phrase it came from]
+      ch: {},            // "Which one?" questions: id -> [times right, times wrong, last asked]
       resume: null,      // an unfinished card or word session, so it can be continued
       saved: { p: {}, w: {}, t: {} }, // saved phrases (id -> time), words (characters -> time) and starred patterns (key -> time)
       light: [],         // days that counted through a "light day" (5 cards)
@@ -297,6 +299,7 @@
       words: isObj(s.words) ? s.words : {},
       pat: isObj(s.pat) ? s.pat : {},
       dict: isObj(s.dict) ? s.dict : {},
+      ch: isObj(s.ch) ? s.ch : {},
       resume: isObj(s.resume) && Array.isArray(s.resume.q || s.resume.items) ? s.resume : null,
       saved: { p: isObj(s.saved) && isObj(s.saved.p) ? s.saved.p : {}, w: isObj(s.saved) && isObj(s.saved.w) ? s.saved.w : {}, t: isObj(s.saved) && isObj(s.saved.t) ? s.saved.t : {} },
       light: Array.isArray(s.light) ? s.light.filter((x) => typeof x === "string") : [],
@@ -1489,10 +1492,12 @@
     else if (item.type === "order") orderQuiz(item, box);
     else if (item.type === "spot") spotQuiz(item, box);
     else if (item.type === "say") sayQuiz(item, box);
+    else if (item.type === "choose") chooseQuiz(item, box);
     else blankQuiz(item, box);
   }
   function answered(item, ok) {
     if (!quiz) return;
+    if (item.type === "choose") return choiceAnswered(item, ok);
     if (!item.retry) {
       if (ok) quiz.right++;
       else if (item.p) quiz.missed.push(item.p);
@@ -1528,6 +1533,7 @@
   function finishQuiz() {
     const q = quiz;
     const score = q.right + "/" + q.asked;
+    if (q.o.choice) return finishChoice(q, score);
     if (q.o.pat) {
       const missKeys = [];
       Object.keys(q.patRes || {}).forEach((key) => {
@@ -1587,7 +1593,7 @@
       buttons: [["Another round", "btn-primary", () => startQuiz(q.pool, q.o)], ["Done", "", exitRun]]
     });
   }
-  function showSheet(ok, p, title) {
+  function showSheet(ok, p, title, why) {
     const s = $("sheet");
     s.className = "sheet " + (ok ? "ok" : "bad");
     $("sheetTitle").innerHTML = '<span class="badge">' + (ok ? ICON.check : ICON.cross) + "</span>";
@@ -1598,7 +1604,8 @@
       const py = el("div", "pinyin"); py.textContent = p.pinyin;
       const hz = el("div", "hanzi hz", p.hanzi); hz.lang = "zh-CN";
       body.append(py, hz, el("div", "en", p.english));
-      if (!ok && p.tip) { const n = el("div", "note tip"); fillNote(n, "Memory tip", p.tip); body.appendChild(n); }
+      if (why) { const n = el("div", "note tip"); fillNote(n, "Why", why); body.appendChild(n); }
+      else if (!ok && p.tip) { const n = el("div", "note tip"); fillNote(n, "Memory tip", p.tip); body.appendChild(n); }
       const listen = el("div", "listen");
       fillListen(listen, () => p.hanzi);
       body.appendChild(listen);
@@ -2469,6 +2476,9 @@
       ["mix", "Mix", "Review + new", () => startWords({ mode: "mix" }), !freshLeft && !toReview]
     ], toReview ? 1 : 0);
 
+    const wback = resumable(), wres = $("wordResume");
+    wres.hidden = !(wback && wback.r.k === "words");
+    if (!wres.hidden) fillNudge(wres, "repeat", "Continue where you stopped", plural(wback.left, "step") + " left in your last session", resumeRun);
     const menu = $("wordModes");
     menu.innerHTML = "";
     const link = v.filter((w) => w.t === "linking"), linkKnown = link.filter(wordKnown).length;
@@ -2481,7 +2491,6 @@
     if (nSaved) rows.push(["bookmark", "Saved words", plural(nSaved, "word") + " you saved", () => startWords({ only: shuffle(savedWords()), recall: true })]);
     if (flagged) rows.push(["trouble", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords(), recall: true })]);
     rows.push(["search", "All words", "Browse and search " + scope.length.toLocaleString() + " words", () => show("wordlist")]);
-    rows.push(["library", "Dictionary", "Look up any word or sentence", () => show("dict")]);
     $("wfilterLabel").textContent = (s.wtopic ? TOPIC_NAMES[s.wtopic] : "All topics") + " · from " + ["", "Basics", "Common", "Wider", "Advanced"][s.wlevel];
     $("wfilterCount").textContent = plural(scope.length, "word");
     rows.forEach(([icon, title, sub, fn]) => {
@@ -3327,7 +3336,7 @@
     const days = Math.round((startOfToday() - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
     return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 14 ? days + " days ago" : Math.round(days / 7) + " weeks ago";
   }
-  const MODE_NAMES = { cards: "Flashcards", learn: "Learn new", review: "Review", quiz: "Quiz", climb: "Climb", words: "Words", rush: "Word Rush", patterns: "Patterns" };
+  const MODE_NAMES = { cards: "Flashcards", learn: "Learn new", review: "Review", quiz: "Quiz", climb: "Climb", words: "Words", rush: "Word Rush", patterns: "Patterns", choice: "Which one?" };
   function dayTitle(t) {
     const a = ago(t);
     if (a === "today" || a === "yesterday") return a[0].toUpperCase() + a.slice(1);
@@ -3599,8 +3608,11 @@
   function openCardSheet() {
     const list = filtered(), c = cardCounts(list);
     $("cardSheetInfo").textContent = $("filterLabel").textContent + " · " + plural(list.length, "phrase");
+    $("cardSheetTitle").textContent = "Flashcards";
     const box = $("cardModes");
     box.innerHTML = "";
+    const back = resumable();
+    if (back && back.r.k === "cards") box.appendChild(modeRow("repeat", "Continue where you stopped", plural(back.left, "card") + " left in your last session", () => { closeSheets(); resumeRun(); }));
     const go = (mode) => () => { closeSheets(); startCards(filtered(), { mode, back: "practice" }); };
     box.append(
       modeRow("sparkle", "Learn new", c.fresh ? c.fresh.toLocaleString() + " new phrases left. Only ones you have not seen" : "No new phrases left in this filter", go("new")),
@@ -3631,9 +3643,127 @@
       b.append(ic, el("b", null, title), el("span", null, sub));
       box.appendChild(b);
     });
+    const wo = modeRow("choice", "Which one?", "Similar words: pick the natural one", openChoiceSheet);
+    wo.classList.add("full");
+    box.appendChild(wo);
     const st = modeRow("trouble", "Struggles", n ? plural(n, "thing") + " you have missed, and your history" : "What you miss collects here, with your history", () => show("trouble"));
     st.classList.add("full");
     box.appendChild(st);
+  }
+
+  /* ---------------- which one? (near-synonyms and natural wording) ---------------- */
+  let CH_ITEMS = null;
+  function choiceItems() {
+    if (CH_ITEMS) return CH_ITEMS;
+    const src = typeof CHOICES === "undefined" ? [] : CHOICES, n = {};
+    const names = {};
+    (typeof CHOICE_SETS === "undefined" ? [] : CHOICE_SETS).forEach((x) => { names[x[0]] = x[1]; });
+    return (CH_ITEMS = src.map((c) => {
+      n[c[0]] = (n[c[0]] || 0) + 1;
+      return { id: c[0] + n[c[0]], set: c[0], title: names[c[0]] || "", en: c[1], py: c[2], hz: c[3], opts: c[4], why: c[5] };
+    }));
+  }
+  // a question counts as learned when its right answer is a word the learner has met, in a learned phrase or in Words
+  function choiceLearned() {
+    const text = ALL.filter(isLearned).map((p) => p.hanzi).join("|") + "|" +
+      Object.keys(state.words).filter((h) => { const r = state.words[h]; return r && (r.seen || r.known); }).join("|");
+    return choiceItems().filter((c) => text.includes(c.opts[0][1].replace(/[。？！，]/g, "")));
+  }
+  function openChoiceSheet() {
+    const all = choiceItems(), mine = choiceLearned();
+    $("cardSheetTitle").textContent = "Which one?";
+    $("cardSheetInfo").textContent = "Words that look the same in English but are not. Pick the one that sounds natural.";
+    const box = $("cardModes");
+    box.innerHTML = "";
+    const go = (every) => () => { closeSheets(); startChoice(every); };
+    const a = modeRow("repeat", "Words I have learned", mine.length >= 4 ? plural(mine.length, "question") + " on words you have met" : "Not enough yet. Learn a few more phrases first", go(false));
+    a.disabled = mine.length < 4;
+    box.append(a, modeRow("sparkle", "Everything", "All " + all.length + " questions, including words you have not met yet", go(true)));
+    openSheet("cardSheet");
+  }
+  function startChoice(every) {
+    const pool = every ? choiceItems() : choiceLearned();
+    if (pool.length < 4) { toast("Not enough questions here yet."); return; }
+    // missed more often than right comes first, then never asked, then least recently asked
+    const rank = (c) => { const r = state.ch[c.id] || [0, 0, 0]; return (r[1] > r[0] ? 0 : !r[2] ? 1 : 2) * 1e14 + r[2] + Math.random() * 6e7; };
+    const sorted = pool.map((c) => [rank(c), c]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+    const perSet = {}, picked = [];
+    sorted.forEach((c) => { if (picked.length < 8 && (perSet[c.set] || 0) < 2) { perSet[c.set] = (perSet[c.set] || 0) + 1; picked.push(c); } });
+    sorted.forEach((c) => { if (picked.length < 8 && !picked.includes(c)) picked.push(c); });
+    const items = shuffle(picked).map((c) => ({ type: "choose", c }));
+    quiz = { items, i: -1, asked: items.length, right: 0, missed: [], chMiss: [], o: { choice: true, every, back: "practice" } };
+    enterRun("practice");
+    nextQuestion();
+  }
+  function chooseQuiz(item, box) {
+    const c = item.c, right = c.opts[0];
+    box.append(el("div", "quiz-kicker", "Which one sounds natural?"), el("div", "prompt-en", c.en));
+    let blankEl = null;
+    if (c.py.trim() !== "___") {
+      const sent = el("div", "choose-sent"), parts = c.py.split("___");
+      blankEl = el("span", "blank");
+      if (parts[0].trim()) sent.appendChild(el("span", null, parts[0].trim()));
+      sent.appendChild(blankEl);
+      if (parts[1] && parts[1].trim()) sent.appendChild(el("span", null, parts[1].trim()));
+      box.appendChild(sent);
+    }
+    const grid = el("div", "options" + (c.opts.some((o) => o[0].length > 14) ? " pats" : ""));
+    shuffle(c.opts.slice()).forEach((o) => {
+      const b = btn("opt");
+      b.appendChild(stack(o[0], o[1]));
+      b.dataset.t = o[1];
+      b.onclick = () => {
+        if (grid.dataset.done) return;
+        grid.dataset.done = "1";
+        const ok = o === right;
+        b.classList.add(ok ? "right" : "wrong");
+        [...grid.children].forEach((x) => { if (!ok && x.dataset.t === right[1]) x.classList.add("right"); x.disabled = true; });
+        if (blankEl) { blankEl.classList.add("filled"); blankEl.textContent = right[0]; }
+        answered(item, ok);
+      };
+      grid.appendChild(b);
+    });
+    box.appendChild(grid);
+  }
+  function choiceAnswered(item, ok) {
+    const c = item.c;
+    if (!item.retry) {
+      if (ok) quiz.right++;
+      else { quiz.chMiss.push(c); quiz.items.push({ type: "choose", c, retry: true }); } // asked once more at the end
+      const r = state.ch[c.id] || (state.ch[c.id] = [0, 0, 0]);
+      r[ok ? 0 : 1]++;
+      r[2] = Date.now();
+      save();
+    }
+    setRunProgress(quiz.i + 1, quiz.items.length);
+    sfx(ok ? "ok" : "bad");
+    buzz(ok ? 8 : 30);
+    combo(ok);
+    // a short note leans on the fuller explanation that opens its set
+    const lead = choiceItems().find((x) => x.set === c.set);
+    const why = !ok && c.why.length < 70 && lead && lead !== c ? c.why + " " + lead.why : c.why;
+    const whole = { pinyin: c.py.replace("___", c.opts[0][0]), hanzi: c.hz.replace("___", c.opts[0][1]), english: c.en };
+    showSheet(ok, whole, ok ? pick(["Nice!", "Correct!", "That's the natural one"]) : "The natural one:", why);
+  }
+  function finishChoice(q, score) {
+    logSession("choice", q.asked, q.right, []);
+    const sections = [];
+    if (q.chMiss.length) {
+      const list = el("div", "mini-list");
+      q.chMiss.forEach((c) => {
+        const row = el("div", "pat-result"), m = el("div", "li-main");
+        m.append(el("div", "mini-py", c.py.replace("___", c.opts[0][0])), el("div", "mini-en", c.title || c.en));
+        row.appendChild(m);
+        list.appendChild(row);
+      });
+      sections.push(["Worth another look", list]);
+    }
+    panel({
+      title: q.right === q.asked ? "Perfect round" : "Round complete",
+      tiles: [["Score", score, "gold"], ["Missed", String(q.chMiss.length), "blue"], ["Today", Math.floor(todaySeconds() / 60) + " min", "green"]],
+      sections, cheer: true,
+      buttons: [["Another round", "btn-primary", () => startChoice(q.o.every)], ["Done", "", exitRun]]
+    });
   }
 
   /* ---------------- settings ---------------- */
@@ -3697,7 +3827,7 @@
   }
 
   /* ---------------- navigation ---------------- */
-  const PARENT = { patterns: "practice", pattern: "patterns", dialogues: "practice", trouble: "practice", wordlist: "words", dict: "words" };
+  const PARENT = { patterns: "practice", pattern: "patterns", dialogues: "practice", trouble: "practice", wordlist: "words", dict: "library" };
   const RENDER = {
     today: renderToday, practice: renderPractice, words: renderWords, library: renderLibrary, patterns: renderPatterns, pattern: renderPattern,
     dialogues: renderDialogues, trouble: renderTrouble, settings: renderSwitches, wordlist: renderWords, dict: renderDict
@@ -3710,6 +3840,7 @@
     let enter = "fade";
     if (view === "run") enter = "up";
     else if (prev === "run") enter = "fade";
+    else if ((view === "dict" && prev === "library") || (view === "library" && prev === "dict")) enter = "fade"; // two halves of one tab
     else if (view !== prev && (PARENT[view] === prev || view === "settings")) enter = "right";
     else if (view !== prev && (PARENT[prev] === view || prev === "settings")) enter = "left";
     else {
@@ -3840,7 +3971,8 @@
     CATEGORIES.forEach((c) => { const o = el("option", null, c); o.value = c; $("addCategory").appendChild(o); });
     fillListen($("cardListen"), () => (current ? current.hanzi : ""));
 
-    document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { buzz(6); show(t.dataset.view); }));
+    document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { buzz(6); show(t.dataset.view === "library" && state.settings.libTop === "dict" ? "dict" : t.dataset.view); }));
+    document.querySelectorAll(".lib-top .seg-btn").forEach((b) => (b.onclick = () => { state.settings.libTop = b.dataset.top; save(); show(b.dataset.top); }));
     document.addEventListener("click", (e) => { const m = e.target.closest && e.target.closest(".mascot"); if (m) pet(m); });
     ["pointermove", "pointerdown"].forEach((ev) => document.addEventListener(ev, lookAt, { passive: true }));
     initSwipe();

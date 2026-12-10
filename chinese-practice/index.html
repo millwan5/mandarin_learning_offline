@@ -84,6 +84,7 @@
         <div class="progress"><div id="wordsFill"></div></div>
         <p class="muted small" id="wordsNote"></p>
       </div>
+      <button class="nudge" id="wordResume" hidden></button>
       <div class="start-tiles" id="wordStart"></div>
       <button class="filter-btn" id="wfilterBtn" aria-haspopup="dialog">
         <span data-icon="filter"></span>
@@ -111,8 +112,9 @@
 
     <!-- Dictionary -->
     <section id="view-dict" class="view" aria-label="Dictionary">
-      <div class="subhead"><button class="icon-btn ghost" data-back="words" aria-label="Back"></button><h1>Dictionary</h1></div>
-      <div class="seg" id="dictSeg">
+      <h1 class="page-title">Library</h1>
+      <div class="seg lib-top"><button class="seg-btn" data-top="library">My library</button><button class="seg-btn active" data-top="dict">Dictionary</button></div>
+      <div class="seg sub" id="dictSeg">
         <button class="seg-btn" data-dict="w">Words</button>
         <button class="seg-btn" data-dict="s">Sentences</button>
       </div>
@@ -130,7 +132,8 @@
     <!-- Library -->
     <section id="view-library" class="view" aria-label="Library">
       <h1 class="page-title">Library</h1>
-      <div class="seg" id="libSeg">
+      <div class="seg lib-top"><button class="seg-btn active" data-top="library">My library</button><button class="seg-btn" data-top="dict">Dictionary</button></div>
+      <div class="seg sub" id="libSeg">
         <button class="seg-btn" data-lib="mine">Phrases</button>
         <button class="seg-btn" data-lib="words">Words</button>
         <button class="seg-btn" data-lib="saved">Saved</button>
@@ -328,7 +331,7 @@
   <div class="sheet plain" id="cardSheet" role="dialog" aria-label="Flashcards" hidden>
     <div class="sheet-inner">
       <div class="grabber"></div>
-      <h1 class="sheet-h">Flashcards</h1>
+      <h1 class="sheet-h" id="cardSheetTitle">Flashcards</h1>
       <p class="muted small" id="cardSheetInfo"></p>
       <div class="menu" id="cardModes"></div>
       <button class="btn wide" data-close>Cancel</button>
@@ -373,6 +376,7 @@
   <script src="patterns.js"></script>
   <script src="dialogues.js"></script>
   <script src="glosses.js"></script>
+  <script src="choices.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

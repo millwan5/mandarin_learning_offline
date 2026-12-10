@@ -20,7 +20,7 @@ Offline-first PWA for speaking everyday Mandarin. Plain HTML, CSS and JavaScript
 Four tabs, plus Settings behind the gear icon:
 
 - **Today.** One card with the cat, your minutes today against your goal, what is up next and one Start button. Start runs a mix of reviews and new cards, then a short quiz on those phrases. Below it: this week at a glance, your phrase and word totals, and a shortcut to what you missed lately or saved.
-- **Practice.** Flashcards (Learn new, Review or Mix), Quiz, Climb, Patterns, Dialogues and Struggles. The filter (everything, saved, learned or struggles, plus topic and level) applies to Flashcards, Quiz and Climb.
+- **Practice.** Flashcards (Learn new, Review or Mix), Quiz, Climb, Patterns, Dialogues, Which one? and Struggles. Which one? trains near-synonyms (bù or méi, when to add dōu) and explains every answer. The filter (everything, saved, learned or struggles, plus topic and level) applies to Flashcards, Quiz and Climb.
 - **Library.** My phrases (every card you have got right, newest first), My words (the vocabulary inside them) and All. Tap anything to see it again with its tip, pattern, words and audio. The + button adds your own phrase.
 
 How the pieces work:
@@ -86,7 +86,7 @@ Edit any file, then bump `CACHE_VERSION` in `sw.js` (for example `"v4"` to `"v5"
 
 ## Dictionary
 
-The Words tab has a Dictionary with about 119,000 entries. Search in English, pinyin (no tone marks needed) or characters, and filter by Common, One character, Idioms, or Names and places. Save any word to practise it. The dictionary file (about 4 MB to download) is fetched once in the background and then works offline.
+The Library tab has a Dictionary with about 119,000 entries. Search in English, pinyin (no tone marks needed) or characters, and filter by Common, One character, Idioms, or Names and places. Save any word to practise it. The dictionary file (about 4 MB to download) is fetched once in the background and then works offline.
 
 The data is [CC-CEDICT](https://cc-cedict.org), published by MDBG under the Creative Commons Attribution-ShareAlike 4.0 licence, converted by `tools/make_dict.py`. `dict.txt` is shared under the same licence.
 
