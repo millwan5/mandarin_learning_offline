@@ -3802,7 +3802,6 @@
 
   /* ---------------- wire up ---------------- */
   function init() {
-    $("brandMascot").innerHTML = mascot("happy", 38);
     $("streakIcon").innerHTML = ICON.flame;
     $("btnSettings").innerHTML = ICON.gear;
     $("btnQuit").innerHTML = ICON.cross;

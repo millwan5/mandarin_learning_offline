@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v27"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v28"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -32,6 +32,7 @@ Consequences for every change:
 - For big features: plan first, then build.
 - Do not waste usage. Work directly. Use helper agents only when asked (the word list was written by cheaper helper agents at the owner's request).
 - Icons: one filled two-tone style, and every icon tile is the same green (`.mode-icon`), as are the speaker buttons and the Listen and Slow pills. The owner asked for one colour, so do not bring back per-mode colours.
+- Brand orange (`--brand`, `--brand-soft`, `--brand-text`) marks where you are and today's goal: the active tab (a soft orange box around icon and label, asked for by the owner), selected chips, the goal bar, today's ring in the week strip. Green stays for actions, right answers and icon tiles. The top bar shows only the wordmark; the owner had the app icon removed from it.
 - UI taste: Duolingo-like but not "vibe coded". Simple, not overloaded, feels like a phone app, polished animation.
 - The mascot is an orange cat that is also a mandarin orange, redrawn closely from a picture the owner supplied. Do not restyle it without being asked.
 - The flashcards are the feature the owner values most.

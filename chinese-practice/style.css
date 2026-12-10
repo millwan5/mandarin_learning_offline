@@ -995,3 +995,20 @@ html, body { overscroll-behavior: auto; overscroll-behavior-y: contain; }
 .chip, .seg-btn, .pg-btn, .gl { transition: transform .12s ease, background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease; }
 .seg-btn:active, .gl:active { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) { .fam-fold, .fam-fold > .fam-list { transition: none; } }
+
+/* ---------- brand orange: where you are and today's goal. Green stays for actions and right answers ---------- */
+:root { --brand: #f0700f; --brand-soft: #fff0df; --brand-text: #b84f00; }
+@media (prefers-color-scheme: dark) { :root { --brand: #ff9240; --brand-soft: #3d2613; --brand-text: #ffb880; } }
+.brand-name { font-size: 1.4rem; }
+.brand-name b { color: var(--brand); }
+.tab, .tab.active { height: 56px; border: 1.5px solid transparent; border-radius: 16px; margin: 0 3px; transition: background .25s, border-color .25s, color .2s, transform .3s cubic-bezier(.3, 1.7, .5, 1); }
+.tab.active { color: var(--brand-text); background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 55%, transparent); }
+.tab [data-icon], .tab.active [data-icon] { background: none; width: auto; height: 26px; transform: none; }
+.tab:active { transform: scale(.94); }
+.tab:active [data-icon] { transform: none; }
+.chip.active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-text); }
+.seg-btn.active { color: var(--brand-text); }
+.hero-card .kicker { color: var(--brand-text); }
+.goal-bar > div { background: linear-gradient(90deg, #ffb347, var(--brand)); }
+.wk.today .wk-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand); }
+.pager b, .pat-hero .pat-kick { color: var(--brand-text); }
