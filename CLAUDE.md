@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v33"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v34"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -34,7 +34,7 @@ Consequences for every change:
 - Icons: one filled two-tone style, and every icon tile is the same green (`.mode-icon`), as are the speaker buttons and the Listen and Slow pills. The owner asked for one colour, so do not bring back per-mode colours.
 - Brand orange (`--brand`, `--brand-soft`, `--brand-text`) marks where you are and today's goal: the active tab (a soft orange box around icon and label, asked for by the owner), selected chips, the goal bar, today's ring in the week strip. Green stays for actions, right answers and icon tiles. The top bar shows only the wordmark; the owner had the app icon removed from it.
 - Toasts (the small pop-up message): only when the screen does not already show what happened (errors, "Saved. Continue it from Today."). No toast for save or remove buttons, which change their own look. It sits at the top, never over buttons, and takes no taps.
-- Sounds: the owner asked for real sound files instead of generated beeps, and for more events. `sfx(kind)` plays: ok, bad, done, goal, pair, flip (card reveal), tap (tabs), open and close (sheets), on and off (save buttons, switches), start (a session opens), stage (Climb), next and prev (page turns). The old generated beeps remain only as a fallback while a file has not loaded.
+- Sounds: the owner asked for real sound files instead of generated beeps, and for more events. `sfx(kind)` plays: ok, bad, done, goal, pair, flip (card reveal), tap (tabs), open and close (sheets), on and off (save buttons, switches), start (a session opens), stage (Climb), next and prev (page turns). Any other button press plays tap through one document click listener (`tapSound`), which stays silent when the press already made a sound and for audio buttons. The old generated beeps remain only as a fallback while a file has not loaded.
 - UI taste: Duolingo-like but not "vibe coded". Simple, not overloaded, feels like a phone app, polished animation.
 - The mascot is an orange cat that is also a mandarin orange, redrawn closely from a picture the owner supplied. Do not restyle it without being asked.
 - The flashcards are the feature the owner values most.
@@ -99,6 +99,7 @@ Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
 - **Quiz:** fill the blank, word order (one clause for long sentences) and word matching. A missed question is asked once more at the end. Misses feed Struggles.
 - **Words:** state in `state.words`, keyed by the characters. `wordPlan(topic, mode)`: "new" = up to 6 new words only; "review" = unsure and due words, topped up with met words least recently seen; "mix" = the original plan. A new word gets an intro card, then multiple choice in both directions. From box 3 the review is typed (pinyin without tone marks, or English). Each word's box moves at most once per session. A miss sends it to box 1 and repeats it later in the session. At most 5 new words per session, 3 when many are due.
   - Recall (`type: "recall"`, option `recall`): only the English is shown. The learner types the pinyin, or says it and taps Show choices or Show answer (self-marked). Used by "Say it from English" (review plan), Saved words and Unsure words, because the owner saves words to be able to say them, not to recognise them.
+  - Example phrase: `wordExample(w)` shows the word in a phrase with "Hear the phrase" and Slow buttons, on the intro card and in the answer sheet after every word question. The owner asked to be able to hear the example.
   - "Linking words" on the Words tab starts a session on topic `linking` at any level (`startWords({ topic })`).
   - "I already know this" sets the word to known and schedules one typed check 14 days later.
   - "New words start from" (`settings.wlevel`, 1 to 4) skips easier tiers without marking them known.

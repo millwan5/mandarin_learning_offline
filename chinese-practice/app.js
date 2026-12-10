@@ -654,8 +654,16 @@
         .catch(() => { /* the fallback covers it */ });
     });
   }
+  let lastSfx = 0;
+  // every button press makes a soft tap, unless the press already made a sound of its own
+  function tapSound(e) {
+    const b = e.target.closest && e.target.closest("button, .btn, [role='button']");
+    if (!b || b.disabled || b.closest(".listen") || b.getAttribute("aria-label") === "Play audio") return; // audio buttons speak instead
+    setTimeout(() => { if (performance.now() - lastSfx > 120) sfx("tap"); }, 0);
+  }
   function sfx(kind) {
     if (!state.settings.sound) return;
+    lastSfx = performance.now();
     try {
       const ctx = audioCtx();
       if (!ctx) return;
@@ -814,7 +822,7 @@
   let closeSnd = 0;
   function closeSheets() {
     // the closing sound waits a moment, so a sheet that closes because a session starts stays quiet
-    if (SHEETS.some((id) => !$(id).hidden && !$(id)._leaving)) { clearTimeout(closeSnd); closeSnd = setTimeout(() => sfx("close"), 40); }
+    if (SHEETS.some((id) => !$(id).hidden && !$(id)._leaving)) { clearTimeout(closeSnd); lastSfx = performance.now(); closeSnd = setTimeout(() => sfx("close"), 40); }
     SHEETS.forEach((id) => leave($(id), 240));
     leave($("backdrop"), 240);
   }
@@ -2212,18 +2220,26 @@
     d.append(py, hz);
     return d;
   }
+  // the word inside a phrase, with buttons to hear the whole phrase said (normal and slow)
+  function wordExample(w) {
+    const ex = w.c && byId(w.c) || wordUses(w)[0];
+    if (!ex) return null;
+    const n = el("div", "note wex");
+    const py = el("div", "wex-py"); py.appendChild(toned(ex.pinyin));
+    const listen = el("div", "listen");
+    fillListen(listen, () => ex.hanzi);
+    listen.firstChild.lastChild.textContent = "Hear the phrase";
+    n.append(el("b", null, "In a phrase"), py, el("div", "wex-en", ex.english), listen);
+    return n;
+  }
   function wordIntro(it, box) {
     const w = it.w, s = wsess, r = wrec(w.h);
     box.append(el("div", "quiz-kicker", r && r.flag ? "Unsure word" : "New word"), wordFace(w, true), el("div", "wmean", w.e));
     const listen = el("div", "listen");
     fillListen(listen, () => w.h);
     box.appendChild(listen);
-    const ex = wordUses(w)[0];
-    if (ex) {
-      const n = el("div", "note");
-      n.append(el("b", null, "In a phrase"), el("div", "wex-py", ex.pinyin), el("div", "wex-en", ex.english));
-      box.appendChild(n);
-    }
+    const exNote = wordExample(w);
+    if (exNote) box.appendChild(exNote);
     const row = el("div", "actions stackable");
     row.append(
       btn("btn btn-primary wide", "Got it", wordNext),
@@ -2246,6 +2262,8 @@
     combo(ok);
     const w = it.w;
     showSheet(ok, { pinyin: w.p, hanzi: w.h, english: w.e }, ok ? pick(["Nice!", "Correct!", "You got it!"]) : "Correct answer:");
+    const exNote = wordExample(w);
+    if (exNote) $("sheetBody").appendChild(exNote);
     if (!ok && typed) {
       $("sheetBody").appendChild(btn("btn wide", "I was right", () => {
         s.pending.ok = true;
@@ -4027,6 +4045,7 @@
     document.querySelectorAll("#themeSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.theme = b.dataset.theme; save(); sfx("tap"); applyTheme(); renderSwitches(); }));
     if (darkQuery) { const f = () => applyTheme(); if (darkQuery.addEventListener) darkQuery.addEventListener("change", f); else if (darkQuery.addListener) darkQuery.addListener(f); }
     document.addEventListener("pointerdown", loadSounds, { once: true, passive: true });
+    document.addEventListener("click", tapSound);
     document.addEventListener("click", (e) => { const m = e.target.closest && e.target.closest(".mascot"); if (m) pet(m); });
     ["pointermove", "pointerdown"].forEach((ev) => document.addEventListener(ev, lookAt, { passive: true }));
     initSwipe();
