@@ -2563,26 +2563,21 @@
     const menu = $("wordModes");
     menu.innerHTML = "";
     const link = v.filter((w) => w.t === "linking"), linkKnown = link.filter(wordKnown).length;
-    const rows = [
-      ["repeat", "Say it from English", "No hints: you produce the Chinese", () => startWords({ mode: "review", recall: true })],
-      ["dialogue", "Linking words", "actually, although, anyway · " + linkKnown + " of " + link.length + " known", () => startWords({ topic: "linking" })],
-      ["rush", "Word Rush", state.game.rush ? "Best score " + state.game.rush : "60 seconds, as many words as you can", startRush]
-    ];
+    // speaking drills as a pair of tiles, the game as one wide card, the word lists as compact rows
+    navGroup(menu, "Say them").append(
+      navTile("say", "Say it from English", "No hints", null, () => startWords({ mode: "review", recall: true })),
+      navTile("link", "Linking words", "actually, although, anyway", linkKnown + " / " + link.length, () => startWords({ topic: "linking" }))
+    );
+    navGroup(menu, "Play", "nv-one").appendChild(
+      navWide("rush", "Word Rush", "A 60 second sprint", state.game.rush ? "Best " + state.game.rush : null, startRush)
+    );
+    const lists = navGroup(menu, "Your words", "nv-rows");
     const nSaved = Object.keys(state.saved.w).length;
-    if (nSaved) rows.push(["bookmark", "Saved words", plural(nSaved, "word") + " you saved", () => startWords({ only: shuffle(savedWords()), recall: true })]);
-    if (flagged) rows.push(["trouble", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords(), recall: true })]);
-    rows.push(["search", "All words", "Browse and search " + scope.length.toLocaleString() + " words", () => show("wordlist")]);
+    if (nSaved) lists.appendChild(navRow("bookmark", "Saved words", "Practise saying them", String(nSaved), () => startWords({ only: shuffle(savedWords()), recall: true })));
+    if (flagged) lists.appendChild(navRow("quiz", "Unsure words", "Ones you marked to practise", String(flagged), () => startWords({ only: flaggedWords(), recall: true })));
+    lists.appendChild(navRow("search", "All words", "Browse and search", scope.length.toLocaleString(), () => show("wordlist")));
     $("wfilterLabel").textContent = (s.wtopic ? TOPIC_NAMES[s.wtopic] : "All topics") + " · from " + ["", "Basics", "Common", "Wider", "Advanced"][s.wlevel];
     $("wfilterCount").textContent = plural(scope.length, "word");
-    rows.forEach(([icon, title, sub, fn]) => {
-      const b = btn("mode", null, fn);
-      const ic = el("span", "mode-icon"); ic.innerHTML = ICON[icon];
-      const t = el("span", "mode-text");
-      t.append(el("b", null, title), el("span", null, sub));
-      const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
-      b.append(ic, t, ch);
-      menu.appendChild(b);
-    });
 
     const chips = $("wordTopics");
     chips.innerHTML = "";
@@ -3653,7 +3648,85 @@
     }
   }
 
+  // small scenes for the Practice and Words menus, one per activity, in the same filled two-tone family as ICON.
+  // Classes: k = green, t = green tint, m = soft green, p = paper, e = dark green line, w = paper line, x = dashed slot.
+  const ART = {
+    cards: '<g transform="rotate(-20 30 60)"><rect class="t" x="16" y="7" width="28" height="40" rx="6"/></g>' +
+      '<g transform="rotate(17 34 60)"><rect class="k" x="20" y="7" width="28" height="40" rx="6"/></g>' +
+      '<rect class="p" x="18" y="12" width="28" height="40" rx="6"/><rect class="k" x="24" y="21" width="16" height="5.5" rx="2.75"/>' +
+      '<rect class="m" x="24" y="31" width="11" height="4" rx="2"/><rect class="m" x="24" y="39" width="14" height="4" rx="2"/>',
+    quiz: '<rect class="p" x="10" y="6" width="44" height="52" rx="9"/>' +
+      '<circle class="t" cx="20.5" cy="19" r="4.5"/><rect class="t" x="29" y="16.5" width="17" height="5" rx="2.5"/>' +
+      '<circle class="k" cx="20.5" cy="32" r="6"/><path class="w" d="M17.6 32.2l2 2 3.8-4"/><rect class="k" x="29" y="29.5" width="17" height="5" rx="2.5"/>' +
+      '<circle class="t" cx="20.5" cy="45" r="4.5"/><rect class="t" x="29" y="42.5" width="12" height="5" rx="2.5"/>',
+    choice: '<path class="e" d="M32 58V42c0-7-4-10-11-14M32 42c0-7 4-10 11-14"/>' +
+      '<circle class="t" cx="15" cy="18" r="10"/><rect class="m" x="10" y="16" width="10" height="4" rx="2"/>' +
+      '<circle class="k" cx="49" cy="18" r="10"/><path class="w" d="M44.5 18.3l3 3 6-6.2"/>',
+    dialogue: '<path class="t" d="M15 7h20a9 9 0 0 1 9 9v6a9 9 0 0 1-9 9H21l-7.5 6.2c-.7.6-1.5.1-1.5-.7v-5.9A9 9 0 0 1 6 22v-6a9 9 0 0 1 9-9z"/>' +
+      '<rect class="m" x="14" y="15" width="19" height="4" rx="2"/><rect class="m" x="14" y="22" width="11" height="4" rx="2"/>' +
+      '<path class="k" d="M29 28h20a9 9 0 0 1 9 9v6a9 9 0 0 1-6 8.5v5.8c0 .8-.9 1.3-1.5.7L43 52H29a9 9 0 0 1-9-9v-6a9 9 0 0 1 9-9z"/>' +
+      '<circle class="p" cx="31" cy="40" r="2.8"/><circle class="p" cx="39" cy="40" r="2.8"/><circle class="p" cx="47" cy="40" r="2.8"/>',
+    pattern: '<rect class="t" x="1" y="34" width="19" height="20" rx="5.5"/><rect class="x" x="23" y="35" width="18" height="18" rx="5"/>' +
+      '<rect class="t" x="44" y="34" width="19" height="20" rx="5.5"/><rect class="m" x="5.5" y="42" width="10" height="4" rx="2"/><rect class="m" x="48.5" y="42" width="10" height="4" rx="2"/>' +
+      '<rect class="k" x="22.5" y="4" width="19" height="20" rx="5.5"/><rect class="p" x="27" y="12" width="10" height="4" rx="2"/><path class="e" d="M32 27.5v3"/>',
+    game: '<rect class="t" x="4" y="44" width="15" height="14" rx="4.5"/><rect class="t" x="21" y="32" width="15" height="26" rx="4.5"/>' +
+      '<rect class="k" x="38" y="20" width="15" height="38" rx="4.5"/><rect class="m" x="8" y="49.5" width="7" height="3.5" rx="1.75"/><rect class="m" x="25" y="37.5" width="7" height="3.5" rx="1.75"/>' +
+      '<path class="e" d="M45.5 20V5"/><path class="k" d="M46 4.5h11.2c.8 0 1.2.9.7 1.5L55 9.5l2.9 3.5c.5.6.1 1.5-.7 1.5H46z"/>',
+    target: '<circle class="t" cx="32" cy="32" r="26"/><circle class="p" cx="32" cy="32" r="17"/><circle class="k" cx="32" cy="32" r="8"/>',
+    say: '<path class="t" d="M12 8h17a8 8 0 0 1 8 8v4a8 8 0 0 1-8 8h-9.5L13 33.4c-.7.6-1.5.1-1.5-.7V28A8 8 0 0 1 4 20v-4a8 8 0 0 1 8-8z"/>' +
+      '<rect class="m" x="11" y="14.5" width="17" height="4" rx="2"/><rect class="m" x="11" y="21" width="10" height="4" rx="2"/>' +
+      '<path class="k" d="M30 27h22a8 8 0 0 1 8 8v8a8 8 0 0 1-6 7.7v5.6c0 .8-.9 1.3-1.5.7L45 51H30a8 8 0 0 1-8-8v-8a8 8 0 0 1 8-8z"/>' +
+      '<rect class="p" x="30" y="36" width="3.6" height="6" rx="1.8"/><rect class="p" x="36" y="32" width="3.6" height="14" rx="1.8"/>' +
+      '<rect class="p" x="42" y="34" width="3.6" height="10" rx="1.8"/><rect class="p" x="48" y="36.5" width="3.6" height="5" rx="1.8"/>',
+    link: '<rect class="t" x="2" y="18" width="22" height="28" rx="7"/><rect class="t" x="40" y="18" width="22" height="28" rx="7"/>' +
+      '<rect class="m" x="7" y="30" width="10" height="4" rx="2"/><rect class="m" x="47" y="30" width="10" height="4" rx="2"/>' +
+      '<rect class="ek" x="15" y="25.5" width="19" height="13" rx="6.5"/><rect class="ek" x="30" y="25.5" width="19" height="13" rx="6.5"/>',
+    rush: '<rect class="k" x="26" y="3" width="12" height="7" rx="3"/><path class="e" d="M32 10v4M49 17l3-3"/>' +
+      '<circle class="t" cx="32" cy="37" r="23"/><circle class="p" cx="32" cy="37" r="17.5"/>' +
+      '<path class="k" d="M34.6 23.5c.4-.8 1.6-.4 1.4.5l-1.6 9.5h6.2c.8 0 1.3.9.8 1.6L30.3 51c-.5.8-1.7.3-1.5-.6l1.6-8.9h-6c-.8 0-1.3-.9-.8-1.6z"/>'
+  };
+  function art(k) { return '<svg class="nv-art" viewBox="0 0 64 64" aria-hidden="true">' + ART[k] + "</svg>"; }
+
   /* ---------------- practice menu ---------------- */
+  // menus are built from four shapes, by importance: hero (the one main thing), tile (activities, in pairs),
+  // wide (a game) and row (lists and look-backs, compact, inside one card). Groups carry a small quiet label.
+  function navGroup(box, label, cls) {
+    const g = el("div", "nv-group");
+    if (label) g.appendChild(el("h2", "nv-label", label));
+    const inner = el("div", cls || "nv-pair");
+    g.appendChild(inner);
+    box.appendChild(g);
+    return inner;
+  }
+  function navBadge(text, cls) { return el("span", "nv-badge" + (cls ? " " + cls : ""), text); }
+  function navTile(pic, title, sub, badge, fn) {
+    const b = btn("nv-tile", null, fn);
+    const p = el("span", "nv-pic"); p.innerHTML = art(pic);
+    b.append(p, el("b", "nv-title", title), el("span", "nv-sub", sub));
+    if (badge) b.appendChild(navBadge(badge, "corner"));
+    return b;
+  }
+  function navWide(pic, title, sub, badge, fn) {
+    const b = btn("nv-wide", null, fn);
+    const p = el("span", "nv-pic"); p.innerHTML = art(pic);
+    const t = el("span", "nv-text");
+    t.append(el("b", "nv-title", title), el("span", "nv-sub", sub));
+    b.append(p, t);
+    if (badge) b.appendChild(navBadge(badge));
+    return b;
+  }
+  function navRow(icon, title, sub, badge, fn) {
+    const b = btn("nv-row", null, fn);
+    const ic = el("span", "nv-ic"); ic.innerHTML = ICON[icon];
+    const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
+    const t = el("span", "nv-text");
+    t.appendChild(el("b", "nv-title", title));
+    if (sub) t.appendChild(el("span", "nv-sub", sub));
+    b.append(ic, t);
+    if (badge) b.appendChild(navBadge(badge, "plain"));
+    b.appendChild(ch);
+    return b;
+  }
   function modeRow(icon, title, sub, fn) {
     const b = btn("mode", null, fn);
     const ic = el("span", "mode-icon"); ic.innerHTML = ICON[icon];
@@ -3709,27 +3782,30 @@
     const c = cardCounts(filtered());
     const box = $("modeList");
     box.innerHTML = "";
-    // flashcards lead; the other modes sit in a grid below
-    const feature = modeRow("cards", "Flashcards", [c.due ? c.due + " due" : "", c.fresh ? c.fresh.toLocaleString() + " new" : ""].filter(Boolean).join(" · ") || "Practise what you have learned", openCardSheet);
-    feature.classList.add("feature");
-    box.appendChild(feature);
-    [
-      ["quiz", "Quiz", "A short test", () => startQuiz(filtered(), { back: "practice" })],
-      ["game", "Climb", state.game.best ? "Best " + state.game.best : "Build phrases", startGame],
-      ["pattern", "Patterns", patDue().length ? patDue().length + " due" : "Build sentences", () => show("patterns")],
-      ["dialogue", "Dialogues", "Play one side", () => show("dialogues")]
-    ].forEach(([icon, title, sub, fn]) => {
-      const b = btn("mode-tile", null, fn);
-      const ic = el("span", "mode-icon"); ic.innerHTML = ICON[icon];
-      b.append(ic, el("b", null, title), el("span", null, sub));
-      box.appendChild(b);
-    });
-    const wo = modeRow("choice", "Which one?", "Similar words: pick the natural one", openChoiceSheet);
-    wo.classList.add("full");
-    box.appendChild(wo);
-    const st = modeRow("trouble", "Struggles", n ? plural(n, "thing") + " you have missed, and your history" : "What you miss collects here, with your history", () => show("trouble"));
-    st.classList.add("full");
-    box.appendChild(st);
+    // flashcards lead as the one big card, then activities grouped by what they are for
+    const hero = btn("nv-hero", null, openCardSheet);
+    const ht = el("span", "nv-text"), pills = el("span", "nv-pills");
+    ht.append(el("span", "nv-kick", "Learn"), el("b", "nv-title", "Flashcards"), el("span", "nv-sub", "Say phrases out loud"));
+    [c.due ? c.due + " due" : "", c.fresh ? c.fresh.toLocaleString() + " new" : ""].filter(Boolean).forEach((x) => pills.appendChild(navBadge(x, "on-go")));
+    if (pills.children.length) ht.appendChild(pills);
+    const hp = el("span", "nv-pic"); hp.innerHTML = art("cards");
+    hero.append(ht, hp);
+    navGroup(box, null, "nv-one").appendChild(hero);
+    const pd = patDue().length;
+    navGroup(box, "Test yourself").append(
+      navTile("quiz", "Quiz", "A short test", null, () => startQuiz(filtered(), { back: "practice" })),
+      navTile("choice", "Which one?", "Similar words", null, openChoiceSheet)
+    );
+    navGroup(box, "Speak and build").append(
+      navTile("dialogue", "Dialogues", "Play one side", null, () => show("dialogues")),
+      navTile("pattern", "Patterns", "Build sentences", pd ? pd + " due" : null, () => show("patterns"))
+    );
+    navGroup(box, "Play", "nv-one").appendChild(
+      navWide("game", "Climb", "Build phrases from tiles", state.game.best ? "Best " + state.game.best : null, startGame)
+    );
+    navGroup(box, "Look back", "nv-rows").appendChild(
+      navRow("trouble", "Struggles", "What you missed", n ? String(n) : null, () => show("trouble"))
+    );
   }
 
   /* ---------------- which one? (near-synonyms and natural wording) ---------------- */
