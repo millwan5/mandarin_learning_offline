@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v26"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v27"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -74,6 +74,8 @@ Anything interactive (cards, quiz, dialogue, games, word sessions) runs inside o
 
 Long lists (Dictionary, All words, Library) are paged, 20 rows a page: `pager(node, ul, page, total, set)` draws "Page N of M" with previous and next, and `pageSwipe` lets the list be dragged sideways to turn the page (it follows the finger, springs back if released early, and only gives a little at the first and last page). The owner asked for pages instead of an endless list, and for native-feeling touches like edge bounce, so `html, body` use `overscroll-behavior-y: contain` (it was `none`, which removed the rubber band). Keep that level of care in new screens: pressed states, springs, nothing that snaps.
 
+Nothing should snap. To hide something use `leave(node, ms)` (adds the class `leaving`, plays the exit animation, then sets `hidden`) and to show it `showNow(node)`; `swapIn(node)` replays a soft entrance when content is replaced in place. Sheets, the backdrop, the answer sheet and the toast all close this way, and pattern families fold open and shut (`.fam-fold`). All of it is skipped under reduced motion.
+
 Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
 
 ## Learning rules
@@ -123,6 +125,7 @@ cd chinese-practice && python3 -m http.server 8765
 
 - Never verified on a real phone: animation smoothness, swipe feel, frosted bars, audio, typing with a phone keyboard.
 - No native speaker has reviewed the helper-written content: the word list, the dialogues, the glosses, the tips rewritten in December 2026 and the 2,229 phrases added that month. A script checked that every character has a valid pinyin reading in order, and nothing else. Wrong tones that are still valid readings, neutral tones, English meanings, tier placement and the Cantonese sound bridges in tips are unchecked. Some glosses for fragments of longer words are loose guesses.
+- English meanings: in December 2026 a helper model read all 3,560 phrases for English that leaves out something the Chinese says (clothes, eating, which relative). It flagged 50 and 44 were changed. It was cautious, so more loose translations may remain.
 - 878 of the 4,010 listed words (mostly the 1,205 added last) have no example phrase yet.
 - 105 phrases with a pattern note fall into none of the 163 pattern groups (one-off labels). The slot formulas, hooks and "watch out" lines were written by a helper model and not reviewed by a native speaker.
 - Struggles does not rank missed patterns; they only appear in the session history.

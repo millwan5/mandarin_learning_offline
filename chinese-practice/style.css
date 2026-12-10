@@ -966,3 +966,32 @@ html, body { overscroll-behavior: auto; overscroll-behavior-y: contain; }
 .save-wide.just { animation: pop .32s ease; }
 .save-btn.on { color: var(--gold); }
 .save-btn.just svg { animation: pop .32s ease; }
+
+/* ---------------- nothing snaps: ways out, folds, soft swaps ---------------- */
+@keyframes sheetDown { to { transform: translateY(105%); } }
+@keyframes fadeOut { to { opacity: 0; } }
+@keyframes toastOut { to { opacity: 0; transform: translate(-50%, 10px); } }
+@keyframes dropIn { from { transform: translateY(-100%); } }
+@keyframes swapIn { from { opacity: 0; transform: translateY(8px); } }
+.sheet.leaving { animation: sheetDown .24s cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
+#sheet.leaving { animation-duration: .17s; }
+.backdrop.leaving { animation: fadeOut .24s ease forwards; pointer-events: none; }
+.toast.leaving { animation: toastOut .22s ease forwards; }
+.update:not([hidden]) { animation: dropIn .36s cubic-bezier(.2, 1.2, .4, 1) backwards; }
+.swap-in { animation: swapIn .26s ease backwards; }
+/* pattern families fold instead of popping open */
+.fam-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s cubic-bezier(.3, 1, .4, 1); }
+.fam.open .fam-fold { grid-template-rows: 1fr; }
+.fam-fold > .fam-list { display: block; overflow: hidden; min-height: 0; padding: 0 8px; opacity: 0; transition: opacity .22s ease; }
+.fam.open .fam-fold > .fam-list { opacity: 1; }
+.fam-fold > .fam-list > :first-child { margin-top: 8px; }
+.fam-fold > .fam-list > :last-child { margin-bottom: 6px; }
+/* things that appear inside a screen ease in */
+#toneNote:not([hidden]), .gl-save, .recall-area > *, .say-answer, .pager:not([hidden]), #cardGap:not([hidden]) { animation: swapIn .24s ease backwards; }
+.gl-bar .words-hint { animation: fade .2s ease backwards; }
+.note, .pat-card { animation: swapIn .3s ease backwards; }
+.sheet .note:nth-of-type(2) { animation-delay: .04s; }
+.sheet .note:nth-of-type(3) { animation-delay: .08s; }
+.chip, .seg-btn, .pg-btn, .gl { transition: transform .12s ease, background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease; }
+.seg-btn:active, .gl:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) { .fam-fold, .fam-fold > .fam-list { transition: none; } }

@@ -727,20 +727,42 @@
     const t = $("toast");
     t.hidden = true; void t.offsetWidth; // restart the animation
     t.textContent = msg;
-    t.hidden = false;
+    showNow(t);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+    toastTimer = setTimeout(() => leave(t), 3200);
+  }
+  // Nothing should vanish in one frame: leave() plays the element's way out (CSS class "leaving"),
+  // then hides it. showNow() brings it back and cancels a way out that is still playing.
+  function leave(n, ms) {
+    if (n.hidden || n._leaving) return;
+    if (reduceMotion) { n.hidden = true; return; }
+    n._leaving = true;
+    n.classList.add("leaving");
+    n._t = setTimeout(() => { n.hidden = true; n.classList.remove("leaving"); n.style.transform = ""; n._leaving = false; }, ms || 230);
+  }
+  // replay the soft entrance on content that was just replaced
+  function swapIn(n) {
+    if (reduceMotion || !n) return;
+    n.classList.remove("swap-in"); void n.offsetWidth; n.classList.add("swap-in");
+  }
+  function showNow(n) {
+    clearTimeout(n._t);
+    n._leaving = false;
+    n.classList.remove("leaving");
+    n.style.transform = "";
+    n.hidden = false;
   }
 
   /* ---------------- bottom sheets ---------------- */
+  const SHEETS = ["filterSheet", "detailSheet", "addSheet", "cardSheet", "calSheet", "wfilterSheet"];
   function openSheet(id) {
-    closeSheets();
-    $(id).hidden = false;
-    $("backdrop").hidden = false;
+    SHEETS.forEach((x) => { if (x !== id) { clearTimeout($(x)._t); $(x)._leaving = false; $(x).classList.remove("leaving"); $(x).hidden = true; } });
+    showNow($(id));
+    showNow($("backdrop"));
   }
   function closeSheets() {
-    ["filterSheet", "detailSheet", "addSheet", "cardSheet", "calSheet", "wfilterSheet"].forEach((id) => { $(id).hidden = true; });
-    $("backdrop").hidden = true;
+    SHEETS.forEach((id) => leave($(id), 240));
+    leave($("backdrop"), 240);
   }
 
   /* ---------------- filter (Practice only) ---------------- */
@@ -1582,10 +1604,10 @@
       body.appendChild(listen);
       speak(p.hanzi, true);
     }
-    s.hidden = false;
+    showNow(s);
     $("sheetNext").focus({ preventScroll: true });
   }
-  function hideSheet() { $("sheet").hidden = true; }
+  function hideSheet() { leave($("sheet"), 170); }
 
   function blankQuiz(item, box) {
     const p = item.p;
@@ -2773,9 +2795,10 @@
     const bar = el("div", "fam-bar"), fill = el("i");
     fill.style.width = (known / list.length * 100) + "%";
     bar.appendChild(fill);
-    const rows = el("div", "fam-list");
+    const rows = el("div", "fam-list"), fold = el("div", "fam-fold");
     list.forEach((g) => rows.appendChild(patRow(g)));
-    box.append(head, bar, rows);
+    fold.appendChild(rows);
+    box.append(head, bar, fold);
     return box;
   }
   function renderPatterns() {
@@ -3189,7 +3212,7 @@
       ? "Sentences: Tatoeba (tatoeba.org), licence CC BY 2.0 FR. The pinyin is made by computer, so a tone can be wrong now and then."
       : "Dictionary data: CC-CEDICT, published by MDBG, licence CC BY-SA 4.0.";
     (sent ? SENT_FILTERS : DICT_FILTERS).forEach(([id, label]) => chips.appendChild(btn("chip" + (dictFilter === id ? " active" : ""), label, () => {
-      dictFilter = id; dictPage = 0; renderDict();
+      dictFilter = id; dictPage = 0; renderDict(); swapIn($("dictList"));
     })));
     const ul = $("dictList"), info = $("dictInfo");
     ul.innerHTML = "";
@@ -3767,8 +3790,10 @@
       const end = () => {
         if (y0 === null) return;
         y0 = null;
+        if (dy > 70) { closeSheets(); return; } // slides on down from where the finger let go
+        s.style.transition = "transform .32s cubic-bezier(.2, 1.3, .35, 1)";
         s.style.transform = "";
-        if (dy > 70) closeSheets();
+        setTimeout(() => { s.style.transition = ""; }, 340);
       };
       g.addEventListener("pointerup", end);
       g.addEventListener("pointercancel", end);
@@ -3814,7 +3839,7 @@
     document.querySelectorAll("#wordLevel .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlevel = +b.dataset.wlevel; wordPage = 0; save(); renderWords(); }));
     $("wordSearch").oninput = () => { wordPage = 0; renderWords(); };
     $("dictSearch").oninput = () => { clearTimeout(dictTimer); dictTimer = setTimeout(() => { dictPage = 0; renderDict(); }, 140); };
-    document.querySelectorAll("#dictSeg .seg-btn").forEach((b) => (b.onclick = () => { dictMode = b.dataset.dict; dictFilter = "all"; dictPage = 0; renderDict(); }));
+    document.querySelectorAll("#dictSeg .seg-btn").forEach((b) => (b.onclick = () => { dictMode = b.dataset.dict; dictFilter = "all"; dictPage = 0; renderDict(); swapIn($("dictList")); }));
     document.querySelectorAll("#wordSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlist = b.dataset.wlist; wordPage = 0; save(); renderWords(); }));
 
     document.querySelectorAll("#libSeg .seg-btn").forEach((b) => (b.onclick = () => {
