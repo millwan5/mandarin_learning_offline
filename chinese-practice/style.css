@@ -1023,16 +1023,28 @@ html, body { overscroll-behavior: auto; overscroll-behavior-y: contain; }
 .note.wex .listen { justify-content: flex-start; margin-top: 10px; }
 .sheet-body .note.wex { margin-top: 10px; }
 
-/* ---------------- Practice and Words menus: every activity has its own picture and place ----------------
-   Four shapes by importance: hero (one main thing), tile (activities, in pairs), wide (a game),
-   row (lists and look-backs, compact, inside one card). Groups get a small quiet label.
-   One colour only: the pictures are drawn in shades of the action green on a soft green panel. */
-#modeList, #wordModes { display: block; margin: 0 0 8px; }
-.nv-group { margin-top: 18px; }
-.nv-group:first-child { margin-top: 0; }
-.nv-label { font-size: .74rem; letter-spacing: .08em; margin: 0 4px 8px; }
-.nv-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.nv-one, .nv-pair, .nv-rows { padding-bottom: var(--edge); }
+/* ---------------- Practice and Words menus: one shape for both tabs ----------------
+   A progress card with the filter inside, one hero card for the main activity, a strip of picture tiles
+   for the rest, and one compact footer. One colour only: pictures are drawn in shades of the action green. */
+#modeList, #wordModes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 14px 0 8px; }
+#modeList > *, #wordModes > * { margin-bottom: var(--edge); }
+
+/* progress card: number, bar, and the filter as a small chip under them */
+.wprog.nv-prog { padding: 14px 16px 12px; margin-bottom: 0; }
+.nv-prog .wprog-top { margin-bottom: 10px; }
+.nv-filter {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 44px; margin: 4px 0 -6px -6px; padding: 0 12px 0 8px;
+  border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer;
+  transition: transform .12s ease, background .15s;
+}
+.nv-filter svg { width: 18px; height: 18px; display: block; flex: none; }
+.nv-filter:active { transform: scale(.96); background: color-mix(in srgb, var(--line) 50%, transparent); }
+.nv-filter #filterLabel { text-transform: capitalize; }
+#filterSheet .levels { margin: 14px 2px 18px; }
+/* sheet headings in sentence case at a readable size, as the owner asked: no small capitals */
+#filterSheet h2, #wfilterSheet h2 { font-size: 1rem; letter-spacing: 0; text-transform: none; color: var(--text); margin: 18px 0 8px; }
+#filterSheet h2:first-of-type, #wfilterSheet h2:first-of-type { margin-top: 6px; }
+.mode-text span:empty { display: none; }
 
 /* the pictures: classes inside are set from these colours, so light and dark both work */
 .nv-art { display: block; width: 100%; height: 100%; overflow: visible;
@@ -1050,75 +1062,82 @@ html, body { overscroll-behavior: auto; overscroll-behavior-y: contain; }
 :root[data-theme="dark"] .nv-art .p { fill: color-mix(in srgb, var(--go) 8%, var(--surface)); }
 
 /* shared card language: the app's 2 px line, 18 px corners and a solid edge that the press takes away */
-.nv-hero, .nv-tile, .nv-wide, .nv-rows {
+.nv-hero, .nv-tile, .nv-row, .nv-cells {
   border: 2px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--text);
   box-shadow: 0 var(--edge) 0 var(--line);
 }
-.nv-hero, .nv-tile, .nv-wide, .nv-row { font: inherit; text-align: left; cursor: pointer; transition: transform .12s ease, box-shadow .06s, background .15s; }
-.nv-hero:active, .nv-tile:active, .nv-wide:active { transform: translateY(var(--edge)); box-shadow: none; }
-.nv-title { font-size: 1.04rem; font-weight: 800; line-height: 1.25; text-wrap: balance; }
-.nv-sub { color: var(--muted); font-size: .84rem; line-height: 1.3; text-wrap: pretty; }
+.nv-hero, .nv-tile, .nv-row, .nv-cell { font: inherit; text-align: left; cursor: pointer; transition: transform .12s ease, box-shadow .06s, background .15s, opacity .2s; }
+.nv-hero:active, .nv-tile:active, .nv-row:active { transform: translateY(var(--edge)); box-shadow: none; }
+.nv-title { font-size: 1.02rem; font-weight: 800; line-height: 1.25; white-space: nowrap; }
+.nv-sub { color: var(--muted); font-size: .82rem; line-height: 1.3; white-space: nowrap; }
 .nv-pic { display: block; flex: none; }
 .nv-pic .nv-art { transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
-.nv-hero:active .nv-art, .nv-tile:active .nv-art, .nv-wide:active .nv-art { transform: scale(.94) rotate(-2deg); }
+.nv-hero:active .nv-art, .nv-tile:active .nv-art { transform: scale(.94) rotate(-2deg); }
 
 /* live status: a small pill that is easy to scan */
 .nv-badge {
-  flex: none; align-self: center; font-size: .76rem; font-weight: 800; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums;
-  padding: 6px 10px; border-radius: 999px; background: var(--go-soft); color: var(--go-text);
+  flex: none; align-self: flex-start; font-size: .76rem; font-weight: 800; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums;
+  padding: 5px 9px; border-radius: 999px; background: var(--go-soft); color: var(--go-text);
 }
-.nv-badge.corner { position: absolute; top: 10px; right: 10px; }
-.nv-badge.plain { background: none; padding: 6px 2px; color: var(--muted); }
-.nv-badge.on-go { background: color-mix(in srgb, var(--on-go) 22%, transparent); color: var(--on-go); }
+.nv-badge.plain { align-self: center; background: none; padding: 6px 2px; color: var(--muted); font-size: .86rem; }
+.nv-badge.on-go { background: color-mix(in srgb, var(--on-go) 22%, transparent); color: var(--on-go); font-size: .82rem; padding: 6px 11px; }
 
-/* hero: Flashcards, the feature the owner values most */
+/* hero: the one obvious thing to do on the tab */
 .nv-hero {
-  width: 100%; display: flex; align-items: center; gap: 10px; min-height: 132px; padding: 16px 12px 16px 18px;
+  width: 100%; display: flex; align-items: center; gap: 10px; min-height: 124px; padding: 14px 12px 14px 20px;
   background: var(--go); border-color: var(--go); color: var(--on-go); box-shadow: 0 var(--edge) 0 var(--go-edge);
 }
-.nv-hero .nv-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.nv-kick { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
-.nv-hero .nv-title { font-size: 1.45rem; }
-.nv-hero .nv-sub { color: var(--on-go); opacity: .9; }
+.nv-hero .nv-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nv-hero .nv-title { font-size: 1.5rem; }
 .nv-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.nv-hero .nv-pic { width: 96px; height: 96px; border-radius: 50%; padding: 8px; background: color-mix(in srgb, var(--on-go) 18%, transparent); }
+.nv-hero .nv-pic { width: 92px; height: 92px; border-radius: 50%; padding: 8px; background: color-mix(in srgb, var(--on-go) 18%, transparent); }
 .nv-hero .nv-art { --a-k: var(--go-edge); --a-t: color-mix(in srgb, var(--on-go) 55%, var(--go)); --a-m: color-mix(in srgb, var(--go) 70%, #fff); --a-p: #fff; }
 .nv-hero .nv-art .p { stroke: none; }
-:root[data-theme="dark"] .nv-hero .nv-art { --a-k: var(--on-go); --a-t: color-mix(in srgb, var(--on-go) 40%, var(--go)); --a-m: color-mix(in srgb, var(--go) 60%, #fff); }
+:root[data-theme="dark"] .nv-hero .nv-art { --a-k: var(--on-go); --a-e: var(--on-go); --a-t: color-mix(in srgb, var(--on-go) 40%, var(--go)); --a-m: color-mix(in srgb, var(--go) 60%, #fff); }
 :root[data-theme="dark"] .nv-hero .nv-art .p { fill: #fff; }
 
-/* tile: picture on a soft panel, then a title and one short line */
-.nv-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-height: 100%; padding: 8px 8px 14px; }
-.nv-tile .nv-pic { height: 96px; border-radius: 12px; padding: 9px 0; margin-bottom: 8px; background: color-mix(in srgb, var(--go-soft) 70%, var(--surface)); }
-.nv-tile .nv-title, .nv-tile .nv-sub { padding: 0 6px; }
-
-/* wide: a game gets a landscape card with its picture on the left */
-.nv-wide { width: 100%; display: flex; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; min-height: 88px; }
-.nv-wide .nv-pic { width: 68px; height: 68px; padding: 7px; border-radius: 14px; background: color-mix(in srgb, var(--go-soft) 70%, var(--surface)); }
-.nv-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-
-/* rows: compact utilities sharing one card, split by hairlines */
-.nv-rows { overflow: hidden; padding-bottom: 0; margin-bottom: var(--edge); }
-.nv-row {
-  width: 100%; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px 8px 12px;
-  border: 0; background: none; color: inherit;
+/* strip: the other activities side by side; it scrolls sideways, the next tile peeks in at the edge */
+.nv-strip {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 128px; gap: 10px;
+  margin: -10px -16px 0; padding: 10px 16px 2px; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scroll-padding: 0 16px; scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
-.nv-row + .nv-row { border-top: 1.5px solid var(--line); }
-.nv-row:active { background: color-mix(in srgb, var(--line) 45%, transparent); }
-.nv-row:active .nv-ic { transform: scale(.92); }
-.nv-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--go-soft); color: var(--go-text); transition: transform .15s ease; }
-.nv-ic svg { width: 22px; height: 22px; }
-.nv-row .nv-title { font-size: 1rem; }
+#modeList > .nv-strip, #wordModes > .nv-strip { margin-bottom: 0; }
+.nv-strip::-webkit-scrollbar { display: none; }
+.nv-strip > * { scroll-snap-align: start; }
+.nv-strip.fill { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); grid-auto-columns: auto; overflow: visible; margin: 0; padding: 0 0 2px; }
+#modeList > .nv-strip { margin-top: -10px; }
+.nv-tile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0; padding: 7px 7px 11px; margin-bottom: var(--edge); }
+.nv-tile .nv-pic { align-self: stretch; height: 74px; border-radius: 12px; padding: 8px 0; margin-bottom: 7px; background: color-mix(in srgb, var(--go-soft) 70%, var(--surface)); }
+.nv-tile .nv-title { padding: 0 5px; white-space: normal; text-wrap: balance; }
+.nv-tile { position: relative; }
+.nv-tile .nv-badge { position: absolute; top: -10px; right: 6px; font-size: .72rem; padding: 4px 8px; background: var(--go); color: var(--on-go); border: 2px solid var(--bg); animation: pill-in .3s ease backwards .2s; }
+.nv-strip.fill .nv-title { font-size: .95rem; }
+
+/* footer: a single row (Struggles) or one card split into cells (the word lists) */
+.nv-row { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px; }
+.nv-row .nv-title { flex: 1; font-size: 1rem; }
 .nv-row .chev { color: var(--muted); display: grid; }
 .nv-row .chev svg { width: 18px; height: 18px; }
+.nv-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--go-soft); color: var(--go-text); transition: transform .15s ease; }
+.nv-ic svg { width: 22px; height: 22px; }
+.nv-cells { display: grid; grid-template-columns: repeat(3, 1fr); overflow: hidden; }
+.nv-cell { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 9px; align-items: center; min-height: 64px; padding: 10px 8px 10px 10px; border: 0; background: none; color: inherit; }
+.nv-cell + .nv-cell { border-left: 1.5px solid var(--line); }
+.nv-cell .nv-ic { grid-row: 1 / 3; width: 34px; height: 34px; border-radius: 10px; }
+.nv-cell .nv-ic svg { width: 19px; height: 19px; }
+.nv-n { font-size: 1.05rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.nv-cell .nv-sub { font-size: .78rem; }
+.nv-cell:active:not(:disabled), .nv-row:active { background: color-mix(in srgb, var(--line) 45%, transparent); }
+.nv-cell:active:not(:disabled) .nv-ic { transform: scale(.9); }
+.nv-cell:disabled { opacity: .45; cursor: default; }
+.mode:disabled { opacity: .5; cursor: default; box-shadow: 0 var(--edge) 0 var(--line); transform: none; }
 
-/* Words: the filter belongs to the three starts above it, so it sits close under them */
-#view-words .filter-btn { margin-bottom: 4px; }
-#wordModes { margin-top: 18px; }
-#modeList { margin-top: 16px; }
 @media (max-width: 370px) {
-  .nv-hero .nv-pic { width: 84px; height: 84px; }
-  .nv-tile .nv-pic { height: 88px; }
-  .nv-title { font-size: 1rem; }
-  #wordResume .mode-text b { font-size: .96rem; }
+  .nv-hero .nv-pic { width: 80px; height: 80px; }
+  .nv-strip { grid-auto-columns: 120px; }
+  .nv-tile .nv-pic { height: 66px; }
+  .nv-title { font-size: .96rem; }
+  .nv-cell { padding-left: 8px; column-gap: 7px; }
+  .nv-cell .nv-ic { width: 30px; height: 30px; }
 }

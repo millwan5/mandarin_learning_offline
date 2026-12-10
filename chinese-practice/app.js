@@ -2541,41 +2541,31 @@
     const s = state.settings, v = vocab();
     const scope = v.filter((w) => !s.wtopic || w.t === s.wtopic);
     const known = scope.filter(wordKnown).length;
-    const learning = scope.filter((w) => wordStatus(w) === "learning").length;
     const plan = wordPlan(s.wtopic);
     const flagged = flaggedWords().length;
     countUp($("wordsKnown"), known);
     $("wordsTotal").textContent = "of " + scope.length.toLocaleString() + " words known";
     $("wordsFill").style.width = (scope.length ? known / scope.length * 100 : 0) + "%";
-    $("wordsNote").textContent = [learning + " learning", plan.due.length + " due", flagged ? flagged + " unsure" : ""].filter(Boolean).join(" · ");
     const freshLeft = scope.filter((w) => w.n >= s.wlevel && wordStatus(w) === "new").length;
     const met = scope.filter((w) => { const r = wrec(w.h); return r && r.seen; }).length;
     const toReview = plan.due.length + plan.flagged.length;
-    startTiles($("wordStart"), [
-      ["sparkle", "Learn new", freshLeft ? freshLeft.toLocaleString() + " to learn" : "All learned", () => startWords({ mode: "new" }), !freshLeft],
-      ["repeat", "Review", toReview ? toReview + " due" : met ? "Practise known" : "Nothing yet", () => startWords({ mode: "review" }), !met && !flagged],
-      ["mix", "Mix", "Review + new", () => startWords({ mode: "mix" }), !freshLeft && !toReview]
-    ], toReview ? 1 : 0);
-
-    const wback = resumable(), wres = $("wordResume");
-    wres.hidden = !(wback && wback.r.k === "words");
-    if (!wres.hidden) fillNudge(wres, "repeat", "Continue where you stopped", plural(wback.left, "step") + " left in your last session", resumeRun);
     const menu = $("wordModes");
     menu.innerHTML = "";
+    // same shape as Practice: one hero (its sheet holds Continue, Learn new, Review, Mix), a strip, a footer
+    const wback = resumable(), goOn = wback && wback.r.k === "words";
+    menu.appendChild(navHero("Word practice", "words", [toReview ? toReview + " due" : "", freshLeft ? freshLeft.toLocaleString() + " new" : ""], () => openWordSheet({ freshLeft, met, flagged, toReview, wback: goOn ? wback : null })));
     const link = v.filter((w) => w.t === "linking"), linkKnown = link.filter(wordKnown).length;
-    // speaking drills as a pair of tiles, the game as one wide card, the word lists as compact rows
-    navGroup(menu, "Say them").append(
-      navTile("say", "Say it from English", "No hints", null, () => startWords({ mode: "review", recall: true })),
-      navTile("link", "Linking words", "actually, although, anyway", linkKnown + " / " + link.length, () => startWords({ topic: "linking" }))
-    );
-    navGroup(menu, "Play", "nv-one").appendChild(
-      navWide("rush", "Word Rush", "A 60 second sprint", state.game.rush ? "Best " + state.game.rush : null, startRush)
-    );
-    const lists = navGroup(menu, "Your words", "nv-rows");
+    menu.appendChild(navStrip([
+      navTile("say", "Say it", null, () => startWords({ mode: "review", recall: true })),
+      navTile("link", "Linking words", linkKnown ? linkKnown + " / " + link.length : null, () => startWords({ topic: "linking" })),
+      navTile("rush", "Word Rush", state.game.rush ? "Best " + state.game.rush : null, startRush)
+    ], true));
     const nSaved = Object.keys(state.saved.w).length;
-    if (nSaved) lists.appendChild(navRow("bookmark", "Saved words", "Practise saying them", String(nSaved), () => startWords({ only: shuffle(savedWords()), recall: true })));
-    if (flagged) lists.appendChild(navRow("quiz", "Unsure words", "Ones you marked to practise", String(flagged), () => startWords({ only: flaggedWords(), recall: true })));
-    lists.appendChild(navRow("search", "All words", "Browse and search", scope.length.toLocaleString(), () => show("wordlist")));
+    menu.appendChild(navCells([
+      ["bookmark", "Saved", nSaved, () => startWords({ only: shuffle(savedWords()), recall: true })],
+      ["quiz", "Unsure", flagged, () => startWords({ only: flaggedWords(), recall: true })],
+      ["search", "All words", scope.length, () => show("wordlist")]
+    ]));
     $("wfilterLabel").textContent = (s.wtopic ? TOPIC_NAMES[s.wtopic] : "All topics") + " · from " + ["", "Basics", "Common", "Wider", "Advanced"][s.wlevel];
     $("wfilterCount").textContent = plural(scope.length, "word");
 
@@ -3681,6 +3671,9 @@
     link: '<rect class="t" x="2" y="18" width="22" height="28" rx="7"/><rect class="t" x="40" y="18" width="22" height="28" rx="7"/>' +
       '<rect class="m" x="7" y="30" width="10" height="4" rx="2"/><rect class="m" x="47" y="30" width="10" height="4" rx="2"/>' +
       '<rect class="ek" x="15" y="25.5" width="19" height="13" rx="6.5"/><rect class="ek" x="30" y="25.5" width="19" height="13" rx="6.5"/>',
+    words: '<g transform="rotate(12 36 40)"><rect class="t" x="16" y="12" width="40" height="32" rx="8"/></g>' +
+      '<g transform="rotate(-8 30 40)"><rect class="p" x="8" y="18" width="42" height="32" rx="8"/><path class="e" d="M25 27.5l6-4.5"/>' +
+      '<rect class="k" x="16" y="31" width="26" height="7" rx="3.5"/><rect class="m" x="16" y="41.5" width="16" height="4" rx="2"/></g>',
     rush: '<rect class="k" x="26" y="3" width="12" height="7" rx="3"/><path class="e" d="M32 10v4M49 17l3-3"/>' +
       '<circle class="t" cx="32" cy="37" r="23"/><circle class="p" cx="32" cy="37" r="17.5"/>' +
       '<path class="k" d="M34.6 23.5c.4-.8 1.6-.4 1.4.5l-1.6 9.5h6.2c.8 0 1.3.9.8 1.6L30.3 51c-.5.8-1.7.3-1.5-.6l1.6-8.9h-6c-.8 0-1.3-.9-.8-1.6z"/>'
@@ -3688,41 +3681,50 @@
   function art(k) { return '<svg class="nv-art" viewBox="0 0 64 64" aria-hidden="true">' + ART[k] + "</svg>"; }
 
   /* ---------------- practice menu ---------------- */
-  // menus are built from four shapes, by importance: hero (the one main thing), tile (activities, in pairs),
-  // wide (a game) and row (lists and look-backs, compact, inside one card). Groups carry a small quiet label.
-  function navGroup(box, label, cls) {
-    const g = el("div", "nv-group");
-    if (label) g.appendChild(el("h2", "nv-label", label));
-    const inner = el("div", cls || "nv-pair");
-    g.appendChild(inner);
-    box.appendChild(g);
-    return inner;
-  }
+  // Practice and Words share one shape, learned once: a progress card (with the filter inside), one hero card
+  // for the main activity, a strip of picture tiles for the rest, and one compact footer for the look-back lists.
   function navBadge(text, cls) { return el("span", "nv-badge" + (cls ? " " + cls : ""), text); }
-  function navTile(pic, title, sub, badge, fn) {
-    const b = btn("nv-tile", null, fn);
+  function navHero(title, pic, pills, fn) {
+    const b = btn("nv-hero", null, fn);
+    const t = el("span", "nv-text"), row = el("span", "nv-pills");
+    t.appendChild(el("b", "nv-title", title));
+    pills.filter(Boolean).forEach((x) => row.appendChild(navBadge(x, "on-go")));
+    if (row.children.length) t.appendChild(row);
     const p = el("span", "nv-pic"); p.innerHTML = art(pic);
-    b.append(p, el("b", "nv-title", title), el("span", "nv-sub", sub));
-    if (badge) b.appendChild(navBadge(badge, "corner"));
+    b.append(t, p);
     return b;
   }
-  function navWide(pic, title, sub, badge, fn) {
-    const b = btn("nv-wide", null, fn);
+  // tiles: a picture, a title and, only when there is news, one small count
+  function navTile(pic, title, badge, fn) {
+    const b = btn("nv-tile", null, fn);
     const p = el("span", "nv-pic"); p.innerHTML = art(pic);
-    const t = el("span", "nv-text");
-    t.append(el("b", "nv-title", title), el("span", "nv-sub", sub));
-    b.append(p, t);
+    b.append(p, el("b", "nv-title", title));
     if (badge) b.appendChild(navBadge(badge));
     return b;
   }
-  function navRow(icon, title, sub, badge, fn) {
+  // a sideways strip; "fill" spreads a few tiles across the width instead of scrolling
+  function navStrip(tiles, fill) {
+    const s = el("div", "nv-strip" + (fill ? " fill" : ""));
+    s.append(...tiles);
+    return s;
+  }
+  // one card split into cells side by side: [icon, label, count, fn]; an empty cell is dimmed and off
+  function navCells(cells) {
+    const box = el("div", "nv-cells");
+    cells.forEach(([icon, label, n, fn]) => {
+      const b = btn("nv-cell", null, fn);
+      const ic = el("span", "nv-ic"); ic.innerHTML = ICON[icon];
+      b.append(ic, el("b", "nv-n", n.toLocaleString()), el("span", "nv-sub", label));
+      b.disabled = !n;
+      box.appendChild(b);
+    });
+    return box;
+  }
+  function navRow(icon, title, badge, fn) {
     const b = btn("nv-row", null, fn);
     const ic = el("span", "nv-ic"); ic.innerHTML = ICON[icon];
     const ch = el("span", "chev"); ch.innerHTML = ICON.chevron;
-    const t = el("span", "nv-text");
-    t.appendChild(el("b", "nv-title", title));
-    if (sub) t.appendChild(el("span", "nv-sub", sub));
-    b.append(ic, t);
+    b.append(ic, el("b", "nv-title", title));
     if (badge) b.appendChild(navBadge(badge, "plain"));
     b.appendChild(ch);
     return b;
@@ -3736,27 +3738,14 @@
     b.append(ic, t, ch);
     return b;
   }
-  // three start buttons side by side: [icon, title, sub, fn, disabled]; "main" is the highlighted one
-  function startTiles(box, items, main) {
-    box.innerHTML = "";
-    items.forEach(([icon, title, sub, fn, off], i) => {
-      const b = btn("start-tile" + (i === main && !off ? " primary" : ""), null, fn);
-      b.disabled = !!off;
-      const ic = el("span", "st-ic"); ic.innerHTML = ICON[icon];
-      b.append(ic, el("b", null, title), el("span", null, sub));
-      box.appendChild(b);
-    });
-  }
   function cardCounts(list) {
     return { fresh: list.filter(isNew).length, due: dueList(list).length, met: list.filter((p) => !isNew(p)).length };
   }
   function renderPracticeProgress() {
-    const list = filtered(), done = list.filter(isLearned).length, c = cardCounts(list);
+    const list = filtered(), done = list.filter(isLearned).length;
     countUp($("pLearned"), done);
     $("pTotal").textContent = "of " + plural(list.length, "phrase") + " learned";
     $("pFill").style.width = (list.length ? done / list.length * 100 : 0) + "%";
-    const saved = Object.keys(state.saved.p).length;
-    $("pNote").textContent = [c.due + " due", c.fresh.toLocaleString() + " new", saved ? saved + " saved" : ""].filter(Boolean).join(" · ");
     levelBars($("levelBars"), list);
   }
   function openCardSheet() {
@@ -3766,12 +3755,12 @@
     const box = $("cardModes");
     box.innerHTML = "";
     const back = resumable();
-    if (back && back.r.k === "cards") box.appendChild(modeRow("repeat", "Continue where you stopped", plural(back.left, "card") + " left in your last session", () => { closeSheets(); resumeRun(); }));
+    if (back && back.r.k === "cards") box.appendChild(modeRow("repeat", "Continue", plural(back.left, "card") + " left", () => { closeSheets(); resumeRun(); }));
     const go = (mode) => () => { closeSheets(); startCards(filtered(), { mode, back: "practice" }); };
     box.append(
-      modeRow("sparkle", "Learn new", c.fresh ? c.fresh.toLocaleString() + " new phrases left. Only ones you have not seen" : "No new phrases left in this filter", go("new")),
-      modeRow("repeat", "Review", c.due ? c.due + " due now, then learned ones you have not seen for a while" : c.met ? "Practise phrases you have already done" : "Nothing learned here yet", go("review")),
-      modeRow("mix", "Mix", "Some reviews and some new phrases, taking turns", go("mix"))
+      modeRow("sparkle", "Learn new", c.fresh ? c.fresh.toLocaleString() + " new" : "None left", go("new")),
+      modeRow("repeat", "Review", c.due ? c.due + " due" : c.met ? "" : "Nothing yet", go("review")),
+      modeRow("mix", "Mix", "", go("mix"))
     );
     openSheet("cardSheet");
   }
@@ -3782,30 +3771,32 @@
     const c = cardCounts(filtered());
     const box = $("modeList");
     box.innerHTML = "";
-    // flashcards lead as the one big card, then activities grouped by what they are for
-    const hero = btn("nv-hero", null, openCardSheet);
-    const ht = el("span", "nv-text"), pills = el("span", "nv-pills");
-    ht.append(el("span", "nv-kick", "Learn"), el("b", "nv-title", "Flashcards"), el("span", "nv-sub", "Say phrases out loud"));
-    [c.due ? c.due + " due" : "", c.fresh ? c.fresh.toLocaleString() + " new" : ""].filter(Boolean).forEach((x) => pills.appendChild(navBadge(x, "on-go")));
-    if (pills.children.length) ht.appendChild(pills);
-    const hp = el("span", "nv-pic"); hp.innerHTML = art("cards");
-    hero.append(ht, hp);
-    navGroup(box, null, "nv-one").appendChild(hero);
+    box.appendChild(navHero("Flashcards", "cards", [c.due ? c.due + " due" : "", c.fresh ? c.fresh.toLocaleString() + " new" : ""], openCardSheet));
     const pd = patDue().length;
-    navGroup(box, "Test yourself").append(
-      navTile("quiz", "Quiz", "A short test", null, () => startQuiz(filtered(), { back: "practice" })),
-      navTile("choice", "Which one?", "Similar words", null, openChoiceSheet)
-    );
-    navGroup(box, "Speak and build").append(
-      navTile("dialogue", "Dialogues", "Play one side", null, () => show("dialogues")),
-      navTile("pattern", "Patterns", "Build sentences", pd ? pd + " due" : null, () => show("patterns"))
-    );
-    navGroup(box, "Play", "nv-one").appendChild(
-      navWide("game", "Climb", "Build phrases from tiles", state.game.best ? "Best " + state.game.best : null, startGame)
-    );
-    navGroup(box, "Look back", "nv-rows").appendChild(
-      navRow("trouble", "Struggles", "What you missed", n ? String(n) : null, () => show("trouble"))
-    );
+    box.appendChild(navStrip([
+      navTile("quiz", "Quiz", null, () => startQuiz(filtered(), { back: "practice" })),
+      navTile("choice", "Which one?", null, openChoiceSheet),
+      navTile("dialogue", "Dialogues", null, () => show("dialogues")),
+      navTile("pattern", "Patterns", pd ? pd + " due" : null, () => show("patterns")),
+      navTile("game", "Climb", state.game.best ? "Best " + state.game.best : null, startGame)
+    ]));
+    box.appendChild(navRow("trouble", "Struggles", n ? n + " missed" : null, () => show("trouble")));
+  }
+  // word practice: the same sheet as Flashcards, with the three word plans and the unfinished session
+  function openWordSheet(o) {
+    $("cardSheetTitle").textContent = "Word practice";
+    $("cardSheetInfo").textContent = $("wfilterLabel").textContent + " · " + $("wfilterCount").textContent;
+    const box = $("cardModes");
+    box.innerHTML = "";
+    const go = (mode) => () => { closeSheets(); startWords({ mode }); };
+    if (o.wback) box.appendChild(modeRow("repeat", "Continue", plural(o.wback.left, "step") + " left", () => { closeSheets(); resumeRun(); }));
+    const rows = [
+      [modeRow("sparkle", "Learn new", o.freshLeft ? o.freshLeft.toLocaleString() + " new" : "None left", go("new")), !o.freshLeft],
+      [modeRow("repeat", "Review", o.toReview ? o.toReview + " due" : o.met || o.flagged ? "" : "Nothing yet", go("review")), !o.met && !o.flagged],
+      [modeRow("mix", "Mix", "", go("mix")), !o.freshLeft && !o.toReview]
+    ];
+    rows.forEach(([b, off]) => { b.disabled = off; box.appendChild(b); });
+    openSheet("cardSheet");
   }
 
   /* ---------------- which one? (near-synonyms and natural wording) ---------------- */
@@ -3829,13 +3820,13 @@
   function openChoiceSheet() {
     const all = choiceItems(), mine = choiceLearned();
     $("cardSheetTitle").textContent = "Which one?";
-    $("cardSheetInfo").textContent = "Words that look the same in English but are not. Pick the one that sounds natural.";
+    $("cardSheetInfo").textContent = "Pick the word that sounds natural.";
     const box = $("cardModes");
     box.innerHTML = "";
     const go = (every) => () => { closeSheets(); startChoice(every); };
-    const a = modeRow("repeat", "Words I have learned", mine.length >= 4 ? plural(mine.length, "question") + " on words you have met" : "Not enough yet. Learn a few more phrases first", go(false));
+    const a = modeRow("repeat", "Words I have learned", mine.length >= 4 ? plural(mine.length, "question") : "Not enough yet", go(false));
     a.disabled = mine.length < 4;
-    box.append(a, modeRow("sparkle", "Everything", "All " + all.length + " questions, including words you have not met yet", go(true)));
+    box.append(a, modeRow("sparkle", "Everything", plural(all.length, "question"), go(true)));
     openSheet("cardSheet");
   }
   function startChoice(every) {

@@ -71,35 +71,30 @@
     <!-- Practice -->
     <section id="view-practice" class="view" aria-label="Practice">
       <h1 class="page-title">Practice</h1>
-      <div class="wprog">
+      <div class="wprog nv-prog">
         <div class="wprog-top"><b id="pLearned">0</b><span id="pTotal"></span></div>
         <div class="progress"><div id="pFill"></div></div>
-        <p class="muted small" id="pNote"></p>
-        <div class="levels" id="levelBars"></div>
+        <button class="nv-filter" id="filterBtn" aria-haspopup="dialog">
+          <span id="filterIcon"></span>
+          <span id="filterLabel"></span>
+          <span class="filter-count" id="filterCount" hidden></span>
+        </button>
       </div>
-      <button class="filter-btn" id="filterBtn" aria-haspopup="dialog">
-        <span id="filterIcon"></span>
-        <span id="filterLabel"></span>
-        <span class="filter-count" id="filterCount"></span>
-      </button>
       <div class="menu" id="modeList" data-stagger></div>
     </section>
 
     <!-- Words -->
     <section id="view-words" class="view" aria-label="Words">
       <h1 class="page-title">Words</h1>
-      <div class="wprog">
+      <div class="wprog nv-prog">
         <div class="wprog-top"><b id="wordsKnown">0</b><span id="wordsTotal"></span></div>
         <div class="progress"><div id="wordsFill"></div></div>
-        <p class="muted small" id="wordsNote"></p>
+        <button class="nv-filter" id="wfilterBtn" aria-haspopup="dialog">
+          <span data-icon="filter"></span>
+          <span id="wfilterLabel"></span>
+          <span class="filter-count" id="wfilterCount" hidden></span>
+        </button>
       </div>
-      <button class="nudge" id="wordResume" hidden></button>
-      <div class="start-tiles" id="wordStart"></div>
-      <button class="filter-btn" id="wfilterBtn" aria-haspopup="dialog">
-        <span data-icon="filter"></span>
-        <span id="wfilterLabel"></span>
-        <span class="filter-count" id="wfilterCount"></span>
-      </button>
       <div class="menu" id="wordModes" data-stagger></div>
     </section>
 
@@ -313,6 +308,7 @@
       <div class="chips topics" id="topicChips"></div>
       <h2>Level</h2>
       <div class="chips" id="levelChips"></div>
+      <div class="levels" id="levelBars"></div>
       <button class="btn btn-primary wide" data-close>Done</button>
     </div>
   </div>
