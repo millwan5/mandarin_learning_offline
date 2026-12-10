@@ -124,6 +124,6 @@ cd chinese-practice && python3 -m http.server 8765
 ## Workflow
 
 - Commit and push after each finished change. Open a pull request only when asked.
-- Hosting: GitHub Pages for this repository. On 10 December 2026 its deployment records showed it publishing from the branch `claude/festive-wozniak-iqs865`, not `main`, so a push to `main` or to a session branch did not reach the installed app. Check the `github-pages` entries in `gh api repos/<owner>/<repo>/deployments` to see which branch is live before telling the owner to tap Update. The owner asked for finished work to go to `main`; ask before pushing to any other branch.
+- Hosting: GitHub Pages for this repository. On 10 December 2026 its deployment records showed it publishing from the branch `claude/festive-wozniak-iqs865`, not `main`, so a push to `main` or to a session branch did not reach the installed app. Check the `github-pages` entries in `gh api repos/<owner>/<repo>/deployments` to see which branch is live before telling the owner to tap Update. The owner then said to push finished work to `claude/festive-wozniak-iqs865` from now on (standing permission), so push there after each finished change, keep `main` in step, and tell the owner once the deploy has succeeded.
 - No model names in commits, code or files.
 - Tell the owner how to get the change: redeploy the `chinese-practice` folder, open the app, tap Update. On iPhone the home screen icon only changes when the app is removed and added again (export a backup in Settings first).
