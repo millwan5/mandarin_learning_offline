@@ -22,7 +22,7 @@ Consequences for every change:
 - Plain HTML, CSS and JavaScript. No frameworks, no build step, no external libraries, fonts or network calls. It must work fully offline once loaded.
 - Everything lives in `chinese-practice/`, which is the folder the owner deploys to their own static host. Use relative paths only.
 - Progress is stored in `localStorage` under the key `shuoba.v1`. The key keeps its old name on purpose so existing progress survives. Never rename it, and keep `normalize()` able to read older saved shapes.
-- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v24"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
+- After any change to a shipped file, bump `CACHE_VERSION` in `sw.js` (currently `"v25"`). Without that, installed copies never see the update. A new file must also be added to the `PRECACHE` list in `sw.js` and as a `<script>` in `index.html`.
 
 ## Owner preferences (stated in past sessions)
 
@@ -71,6 +71,8 @@ Four tabs plus Settings (gear icon):
 - **Struggles** (view id `trouble`): phrases and words ranked by recent misses, plus a history of the last 30 finished sessions with what was missed in each.
 
 Anything interactive (cards, quiz, dialogue, games, word sessions) runs inside one full-screen view, `view-run`. `enterRun(back)` opens it and `exitRun()` closes it and clears every session variable (`session`, `quiz`, `dlg`, `game`, `wsess`, `rush`). `showRunPart(id)` picks which box is visible. `panel({...})` draws the result screen.
+
+Long lists (Dictionary, All words, Library) are paged, 20 rows a page: `pager(node, ul, page, total, set)` draws "Page N of M" with previous and next, and `pageSwipe` lets the list be dragged sideways to turn the page (it follows the finger, springs back if released early, and only gives a little at the first and last page). The owner asked for pages instead of an endless list, and for native-feeling touches like edge bounce, so `html, body` use `overscroll-behavior-y: contain` (it was `none`, which removed the rubber band). Keep that level of care in new screens: pressed states, springs, nothing that snaps.
 
 Navigation is `show(view)`. Each view has a render function in the `RENDER` map.
 

@@ -71,6 +71,68 @@
     });
   }
 
+  /* ---------------- paged lists ---------------- */
+  // Long lists come in pages of 20 with a pager underneath. A page can also be turned by swiping the
+  // list sideways: it follows the finger, springs back if let go early, and resists at the first and last page.
+  const PAGE = 20;
+  function pager(node, ul, page, total, set) {
+    const pages = Math.max(1, Math.ceil(total / PAGE));
+    const go = (to) => {
+      if (to < 0 || to >= pages || to === page) return;
+      const dir = to > page ? 1 : -1;
+      set(to);
+      buzz(6);
+      if (!reduceMotion) { ul.classList.remove("page-next", "page-prev"); void ul.offsetWidth; ul.classList.add(dir > 0 ? "page-next" : "page-prev"); }
+      const top = ul.getBoundingClientRect().top;
+      if (top < 90) window.scrollTo({ top: Math.max(0, window.scrollY + top - 150), behavior: reduceMotion ? "auto" : "smooth" });
+    };
+    ul._pg = { page, pages, go };
+    if (!ul._swipe) { ul._swipe = true; ul.classList.add("paged"); pageSwipe(ul); }
+    node.innerHTML = "";
+    node.hidden = pages <= 1;
+    if (pages <= 1) return;
+    const prev = btn("icon-btn pg-btn", null, () => go(page - 1)), next = btn("icon-btn pg-btn", null, () => go(page + 1));
+    prev.innerHTML = ICON.back; prev.disabled = page === 0; prev.setAttribute("aria-label", "Previous page");
+    next.innerHTML = ICON.chevron; next.disabled = page >= pages - 1; next.setAttribute("aria-label", "Next page");
+    const lab = el("span", "pg-label");
+    lab.append("Page ", el("b", null, (page + 1).toLocaleString()), " of " + pages.toLocaleString());
+    node.append(prev, lab, next);
+  }
+  function pageSwipe(ul) {
+    let id = null, sx = 0, sy = 0, dx = 0, drag = false;
+    const can = (dir) => { const g = ul._pg; return !!g && g.page + dir >= 0 && g.page + dir < g.pages; };
+    ul.addEventListener("pointerdown", (e) => { id = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; drag = false; });
+    ul.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== id) return;
+      dx = e.clientX - sx;
+      if (!drag) {
+        if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(e.clientY - sy) * 1.6) return;
+        drag = true;
+        try { ul.setPointerCapture(id); } catch (err) { /* fine without */ }
+        ul.classList.remove("page-next", "page-prev");
+        ul.classList.add("dragging");
+      }
+      // past the first or last page the list only gives a little, like a stretched band
+      ul.style.transform = "translateX(" + (can(dx < 0 ? 1 : -1) ? dx : dx * 0.22) + "px)";
+    });
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      if (!drag) return;
+      drag = false;
+      ul.classList.remove("dragging");
+      ul.style.transform = "";
+      // the tap that ends a drag must not open a row
+      const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      ul.addEventListener("click", eat, true);
+      setTimeout(() => ul.removeEventListener("click", eat, true), 60);
+      const dir = dx < 0 ? 1 : -1;
+      if (Math.abs(dx) > 70 && can(dir)) ul._pg.go(ul._pg.page + dir);
+    };
+    ul.addEventListener("pointerup", end);
+    ul.addEventListener("pointercancel", end);
+  }
+
   /* ---------------- icons: one custom set on a 24px grid ---------------- */
   // Filled, two-tone: solid shapes in the current colour, class "d" = the lighter second tone,
   // class "s" = a thick round line for the few details that cannot be a shape.
@@ -2351,7 +2413,7 @@
   }
 
   /* ---------------- words tab ---------------- */
-  let wordLimit = 40;
+  let wordPage = 0;
   function wordRow(w) {
     const li = el("li", "tappable");
     const m = el("div", "li-main");
@@ -2415,7 +2477,7 @@
     const topics = [""].concat(Object.keys(TOPIC_NAMES).filter((t) => v.some((w) => w.t === t)));
     topics.forEach((t) => {
       const c = btn("chip" + ((s.wtopic || "") === t ? " active" : ""), t ? TOPIC_NAMES[t] : "All topics", () => {
-        s.wtopic = t; wordLimit = 40; save(); renderWords();
+        s.wtopic = t; wordPage = 0; save(); renderWords();
       });
       chips.appendChild(c);
     });
@@ -2429,8 +2491,9 @@
     const ul = $("wordList");
     ul.innerHTML = "";
     if (!list.length) ul.appendChild(emptyRow(q ? "No words match." : mode === "known" ? "Words you know will collect here." : mode === "learning" ? "Words you are learning will show here." : "Nothing left to learn here."));
-    list.slice(0, wordLimit).forEach((w) => ul.appendChild(wordRow(w)));
-    $("wordMore").hidden = list.length <= wordLimit;
+    wordPage = Math.min(wordPage, Math.max(0, Math.ceil(list.length / PAGE) - 1));
+    list.slice(wordPage * PAGE, wordPage * PAGE + PAGE).forEach((w) => ul.appendChild(wordRow(w)));
+    pager($("wordPager"), ul, wordPage, list.length, (to) => { wordPage = to; renderWords(); });
   }
 
   /* ---------------- dialogues: the app speaks one side, you say the other ---------------- */
@@ -2924,8 +2987,8 @@
   function bank() { return dictMode === "s" ? SENT : DICT; }
   const DICT_SEEN = new Map(); // characters -> entry opened from the dictionary, so Save knows its pinyin and meaning
   const DICT_FILTERS = [["all", "All"], ["common", "Common"], ["one", "One character"], ["idiom", "Idioms"], ["name", "Names and places"]];
-  const DICT_BROWSE = 400;
-  let dictFilter = "all", dictLimit = 50, dictTimer = 0, dictLast = null;
+  const DICT_BROWSE = 1000;
+  let dictFilter = "all", dictPage = 0, dictTimer = 0, dictLast = null;
   // lower case, no tone marks, no apostrophes: what a search is compared against
   function fold(s) { return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]/g, ""); }
   function loadDict(B) {
@@ -3122,7 +3185,7 @@
       ? "Sentences: Tatoeba (tatoeba.org), licence CC BY 2.0 FR. The pinyin is made by computer, so a tone can be wrong now and then."
       : "Dictionary data: CC-CEDICT, published by MDBG, licence CC BY-SA 4.0.";
     (sent ? SENT_FILTERS : DICT_FILTERS).forEach(([id, label]) => chips.appendChild(btn("chip" + (dictFilter === id ? " active" : ""), label, () => {
-      dictFilter = id; dictLimit = 50; renderDict();
+      dictFilter = id; dictPage = 0; renderDict();
     })));
     const ul = $("dictList"), info = $("dictInfo");
     ul.innerHTML = "";
@@ -3131,7 +3194,7 @@
       info.textContent = B.failed
         ? "This has not been downloaded yet. It downloads once, about " + (sent ? 3 : 4) + " MB, then works offline. Connect to the internet and open this screen again."
         : sent ? "Loading sentences…" : "Loading the dictionary…";
-      $("dictMore").hidden = true;
+      $("dictPager").hidden = true;
       return;
     }
     const q = $("dictSearch").value.trim();
@@ -3142,12 +3205,13 @@
     info.textContent = q ? matches(hits.length) + ". Best match first."
       : B.rows.length.toLocaleString() + (sent ? " sentences. Easiest first." : " entries. Most common first.");
     if (!hits.length) ul.appendChild(emptyRow(dictFilter === "all" ? "Nothing found. Try another spelling." : "Nothing found. Try the All filter."));
-    hits.slice(0, dictLimit).forEach((i) => ul.appendChild(sent ? sentRow(sentEntry(i)) : dictRow(dictEntry(i))));
-    $("dictMore").hidden = hits.length <= dictLimit;
+    dictPage = Math.min(dictPage, Math.max(0, Math.ceil(hits.length / PAGE) - 1));
+    hits.slice(dictPage * PAGE, dictPage * PAGE + PAGE).forEach((i) => ul.appendChild(sent ? sentRow(sentEntry(i)) : dictRow(dictEntry(i))));
+    pager($("dictPager"), ul, dictPage, hits.length, (to) => { dictPage = to; renderDict(); });
   }
 
   /* ---------------- library: what you have learned, and everything else ---------------- */
-  let libLimit = 60;
+  let libPage = 0;
   function speakBtn(text) {
     const s = btn("icon-btn", null, (e) => { e.stopPropagation(); speak(text); });
     s.innerHTML = ICON.speaker;
@@ -3198,26 +3262,25 @@
     const ul = $("libList");
     ul.innerHTML = "";
     const hit = (p) => !q || p.english.toLowerCase().includes(q) || plainPinyin(p.pinyin).includes(q) || p.hanzi.includes(q);
-    let total = 0, info = "";
+    let total = 0, info = "", rows = [];
     if (mode === "words") {
       const words = learnedWords().filter((w) => !q || w.e.toLowerCase().includes(q) || plainPinyin(w.p).includes(q) || w.h.includes(q));
       total = words.length;
-      words.slice(0, libLimit).forEach((w) => ul.appendChild(libWordRow(w)));
+      rows = words.map((w) => () => libWordRow(w));
       info = q ? matches(total) : total ? plural(total, "word") + " from the phrases you have learned." : "";
       if (!total) ul.appendChild(emptyRow(q ? "Nothing found." : "Words from the cards you get right will collect here."));
     } else if (mode === "saved") {
       const ps = savedPhrases().filter(hit);
       const ws = savedWords().filter((w) => !q || w.e.toLowerCase().includes(q) || plainPinyin(w.p).includes(q) || w.h.includes(q));
       total = ps.length + ws.length;
-      ps.slice(0, libLimit).forEach((p) => ul.appendChild(phraseRow(p, { mark: true })));
-      ws.slice(0, Math.max(0, libLimit - ps.length)).forEach((w) => ul.appendChild(libWordRow(w)));
+      rows = ps.map((p) => () => phraseRow(p, { mark: true })).concat(ws.map((w) => () => libWordRow(w)));
       info = q ? matches(total) : total ? [ps.length ? plural(ps.length, "phrase") : "", ws.length ? plural(ws.length, "word") : ""].filter(Boolean).join(" and ") +
         " saved. Practise phrases with Practice, filter Saved, and words with Words, Saved words." : "";
       if (!total) ul.appendChild(emptyRow(q ? "Nothing found." : "Tap the bookmark on a card, or Save in a phrase or word, to keep it here."));
     } else {
       const list = (mode === "mine" ? learned() : ALL).filter(hit);
       total = list.length;
-      list.slice(0, libLimit).forEach((p) => ul.appendChild(phraseRow(p, { mark: mode === "all" })));
+      rows = list.map((p) => () => phraseRow(p, { mark: mode === "all" }));
       if (q) info = matches(total);
       else if (mode === "mine") info = total ? plural(total, "phrase") + " learned. Newest first." : "";
       else info = plural(total, "phrase") + " in the library.";
@@ -3225,7 +3288,10 @@
     }
     $("libInfo").textContent = info;
     $("libInfo").hidden = !info;
-    $("libMore").hidden = total <= libLimit;
+    libPage = Math.min(libPage, Math.max(0, Math.ceil(rows.length / PAGE) - 1));
+    const first = ul.firstChild; // an empty-state row, when there is one, stays last
+    rows.slice(libPage * PAGE, libPage * PAGE + PAGE).forEach((make) => ul.insertBefore(make(), first));
+    pager($("libPager"), ul, libPage, rows.length, (to) => { libPage = to; renderLibrary(); });
   }
 
   /* ---------------- trouble phrases ---------------- */
@@ -3741,19 +3807,16 @@
     $("btnGot").onclick = () => grade(true);
     $("btnMiss").onclick = () => grade(false);
     $("sheetNext").onclick = () => (wsess ? wordNext() : nextQuestion());
-    document.querySelectorAll("#wordLevel .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlevel = +b.dataset.wlevel; wordLimit = 40; save(); renderWords(); }));
-    $("wordSearch").oninput = () => { wordLimit = 40; renderWords(); };
-    $("wordMore").onclick = () => { wordLimit += 60; renderWords(); };
-    $("dictSearch").oninput = () => { clearTimeout(dictTimer); dictTimer = setTimeout(() => { dictLimit = 50; renderDict(); }, 140); };
-    $("dictMore").onclick = () => { dictLimit += 50; renderDict(); };
-    document.querySelectorAll("#dictSeg .seg-btn").forEach((b) => (b.onclick = () => { dictMode = b.dataset.dict; dictFilter = "all"; dictLimit = 50; renderDict(); }));
-    document.querySelectorAll("#wordSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlist = b.dataset.wlist; wordLimit = 40; save(); renderWords(); }));
+    document.querySelectorAll("#wordLevel .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlevel = +b.dataset.wlevel; wordPage = 0; save(); renderWords(); }));
+    $("wordSearch").oninput = () => { wordPage = 0; renderWords(); };
+    $("dictSearch").oninput = () => { clearTimeout(dictTimer); dictTimer = setTimeout(() => { dictPage = 0; renderDict(); }, 140); };
+    document.querySelectorAll("#dictSeg .seg-btn").forEach((b) => (b.onclick = () => { dictMode = b.dataset.dict; dictFilter = "all"; dictPage = 0; renderDict(); }));
+    document.querySelectorAll("#wordSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlist = b.dataset.wlist; wordPage = 0; save(); renderWords(); }));
 
     document.querySelectorAll("#libSeg .seg-btn").forEach((b) => (b.onclick = () => {
-      state.settings.lib = b.dataset.lib; libLimit = 60; save(); renderLibrary();
+      state.settings.lib = b.dataset.lib; libPage = 0; save(); renderLibrary();
     }));
-    $("libSearch").addEventListener("input", () => { libLimit = 60; renderLibrary(); });
-    $("libMore").onclick = () => { libLimit += 120; renderLibrary(); };
+    $("libSearch").addEventListener("input", () => { libPage = 0; renderLibrary(); });
     $("btnAdd").onclick = () => openSheet("addSheet");
 
     $("btnCopy").onclick = () => {

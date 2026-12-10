@@ -944,3 +944,18 @@ details[open] > summary.hist-row::after { transform: rotate(-135deg); margin-top
 .gl-save-t { font-weight: 800; white-space: nowrap; }
 .gl-save-py { color: var(--go-text); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gl-save.on svg, .gl-save.on .gl-save-py { color: var(--gold-text); }
+
+/* ---------------- paged lists, native-feeling scroll ---------------- */
+/* let the page rubber-band at its top and bottom (it was switched off), without pull-to-refresh */
+html, body { overscroll-behavior: auto; overscroll-behavior-y: contain; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 8px; }
+.pager[hidden] { display: none; }
+.pg-btn { width: var(--tap); height: var(--tap); border-radius: 14px; color: var(--go-text); }
+.pg-btn:disabled { opacity: .3; }
+.pg-btn:not(:disabled):active { transform: scale(.9); }
+.pg-label { color: var(--muted); font-weight: 700; font-size: .95rem; }
+.pg-label b { color: var(--text); }
+.list.paged { touch-action: pan-y; transition: transform .42s cubic-bezier(.2, 1.35, .35, 1); }
+.list.paged.dragging { transition: none; }
+.list.page-next { animation: inRight .32s cubic-bezier(.2, .9, .3, 1) backwards; }
+.list.page-prev { animation: inLeft .32s cubic-bezier(.2, .9, .3, 1) backwards; }
