@@ -929,3 +929,18 @@ details[open] > summary.hist-row::after { transform: rotate(-135deg); margin-top
 .dict-senses li::marker { color: var(--muted); font-weight: 700; }
 .dict-one { height: 6px; }
 .dict-credit { margin-top: 18px; text-align: center; }
+
+/* ---------------- recall practice, saving a chunk from a card ---------------- */
+.recall-en { font-size: 1.5rem; text-align: center; margin: 18px 0 6px; }
+.recall-ctx { text-align: center; color: var(--muted); font-size: .92rem; margin-bottom: 6px; }
+.recall-area { margin-top: 14px; display: grid; gap: 12px; }
+.recall-say { text-align: center; margin: 0; }
+.recall-help .btn { font-size: .85rem; }
+.gl.sel { background: var(--go-soft); box-shadow: inset 0 0 0 2px var(--go); }
+.gl-bar { margin-top: 10px; min-height: 48px; display: flex; align-items: center; }
+.gl-bar .words-hint { text-align: left; }
+.gl-save { width: 100%; display: flex; align-items: center; gap: 8px; justify-content: flex-start; padding: 0 14px; min-height: 48px; text-transform: none; letter-spacing: 0; }
+.gl-save svg { width: 20px; height: 20px; flex: none; color: var(--go-text); }
+.gl-save-t { font-weight: 800; white-space: nowrap; }
+.gl-save-py { color: var(--go-text); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-save.on svg, .gl-save.on .gl-save-py { color: var(--gold-text); }

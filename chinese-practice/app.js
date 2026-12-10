@@ -198,7 +198,8 @@
       game: { best: 0, stage: 0, plays: 0, rush: 0 }, // Climb and Word Rush records
       words: {},         // word (characters) -> { box, due, seen, got, missed, known, flag, last, missAt }
       pat: {},           // pattern key -> { box, due, ok, seen, missed, missAt, last }
-      dict: {},          // dictionary words the learner saved: characters -> [pinyin, short English]
+      dict: {},          // words and chunks the learner saved: characters -> [pinyin, short English, id of the phrase it came from]
+      resume: null,      // an unfinished card or word session, so it can be continued
       saved: { p: {}, w: {}, t: {} }, // saved phrases (id -> time), words (characters -> time) and starred patterns (key -> time)
       light: [],         // days that counted through a "light day" (5 cards)
       log: []            // finished sessions, newest last: { t, m (mode), n, r (right), x (missed keys) }
@@ -234,6 +235,7 @@
       words: isObj(s.words) ? s.words : {},
       pat: isObj(s.pat) ? s.pat : {},
       dict: isObj(s.dict) ? s.dict : {},
+      resume: isObj(s.resume) && Array.isArray(s.resume.q || s.resume.items) ? s.resume : null,
       saved: { p: isObj(s.saved) && isObj(s.saved.p) ? s.saved.p : {}, w: isObj(s.saved) && isObj(s.saved.w) ? s.saved.w : {}, t: isObj(s.saved) && isObj(s.saved.t) ? s.saved.t : {} },
       light: Array.isArray(s.light) ? s.light.filter((x) => typeof x === "string") : [],
       log: Array.isArray(s.log) ? s.log.filter((x) => isObj(x) && Number.isFinite(x.t) && typeof x.m === "string").slice(-LOG_MAX) : []
@@ -721,9 +723,11 @@
   function exitRun() {
     hush();
     hideSheet();
+    const paused = (session && current || wsess) && resumable();
     session = null; quiz = null; dlg = null; current = null; game = null; wsess = null; rush = null;
     combo(false);
     show(runBack);
+    if (paused) toast("Saved. Continue it from Today.");
   }
   function showRunPart(id) {
     ["cardArea", "quizBox", "dialogBox", "runPanel"].forEach((x) => { $(x).hidden = x !== id; });
@@ -777,27 +781,94 @@
     const key = new Set((p.words || []).map((w) => w.h));
     return ch.map((c, i) => ({ h: c.text, p: i === 0 && !/^[A-Z]/.test(c.raw.slice(1, 2)) ? c.pinyin.toLowerCase() : c.pinyin, e: meaningOf(p, c.text), key: key.has(c.text) }));
   }
-  // the sentence word by word: pinyin on top, meaning underneath. Tap a word to hear it (and, on a card, mark it unsure).
+  // the meaning of a run of characters from the dictionary, when it has been loaded
+  function dictMeaning(h) {
+    if (!DICT.rows) return "";
+    const row = DICT.rows.find((r) => r.startsWith(h + "\t"));
+    return row ? row.split("\t")[2].split("; ").slice(0, 2).join("; ") : "";
+  }
+  // Save one word, or several words next to each other as one chunk, to practise in Words.
+  function toggleChunk(p, sel) {
+    const h = sel.map((x) => x.h).join("");
+    const w = vocab() && VMAP.get(h);
+    if (w && sel.length === 1 && w.t !== "dict") {
+      const on = !(wrec(h) && wrec(h).flag);
+      setFlag(w, on);
+      toast(on ? "Added to Words practice" : "Removed from Words practice");
+      return on;
+    }
+    if (isSaved("w", h)) {
+      delete state.saved.w[h];
+      if (wrec(h)) delete wrec(h).flag;
+      save();
+      toast("Removed from Words practice");
+      return false;
+    }
+    if (!w) {
+      state.dict[h] = [sel.map((x) => x.p).join(" "), dictMeaning(h) || sel.map((x) => (x.e || "…").split(/[;,(]/)[0].trim() || "…").join(" + "), p.id];
+      // the dictionary may know this chunk as a word: fetch it in the background and use its meaning
+      if (!DICT.rows) { DICT.wait = (DICT.wait || []).concat(h); loadDict(DICT); }
+      vocabFor = -1;
+      vocab();
+    }
+    state.saved.w[h] = Date.now();
+    wprog(h).flag = true;
+    save();
+    buzz(8);
+    toast(sel.length > 1 ? "Saved as one. It leads your next Words session." : "Added to Words practice");
+    return true;
+  }
+  // the sentence word by word: pinyin on top, meaning underneath. Tap a word to hear it. On a card, tapping also
+  // picks it: pick one word, or several next to each other, then save them as one thing to practise.
   function glossRow(p, flaggable) {
-    const row = el("div", "gloss");
-    breakdown(p).forEach((x) => {
+    const row = el("div", "gloss"), items = breakdown(p), nodes = [];
+    if (!flaggable) {
+      items.forEach((x) => {
+        const b = btn("gl" + (x.key ? " key" : ""), null, (e) => { e.stopPropagation(); speak(x.h); });
+        const py = el("span", "gl-py"); py.appendChild(toned(x.p));
+        b.append(py, el("span", "gl-en", x.e || "·"));
+        row.appendChild(b);
+      });
+      return row;
+    }
+    const wrap = el("div", "gloss-wrap"), bar = el("div", "gl-bar");
+    let a = -1, z = -1;
+    const kept = (i, j) => { const h = items.slice(i, j + 1).map((x) => x.h).join(""); return isSaved("w", h) || !!(wrec(h) && wrec(h).flag); };
+    const paint = () => {
+      nodes.forEach((n, i) => {
+        n.classList.toggle("sel", a >= 0 && i >= a && i <= z);
+        n.classList.toggle("unsure", kept(i, i));
+      });
+      bar.innerHTML = "";
+      if (a < 0) {
+        bar.appendChild(el("div", "words-hint", "Tap a word to hear it. Pick one, or several next to each other, to save for practice."));
+        return;
+      }
+      const sel = items.slice(a, z + 1), on = kept(a, z);
+      const b = btn("btn gl-save" + (on ? " on" : ""), null, (e) => { e.stopPropagation(); toggleChunk(p, sel); a = z = -1; paint(); });
+      b.innerHTML = ICON.bookmark;
+      b.append(el("span", "gl-save-t", on ? "Saved. Tap to remove" : sel.length > 1 ? "Save as one" : "Save this word"), el("span", "gl-save-py", sel.map((x) => x.p).join(" ")));
+      bar.appendChild(b);
+    };
+    items.forEach((x, i) => {
       const b = btn("gl" + (x.key ? " key" : ""), null, (e) => {
         e.stopPropagation();
         speak(x.h);
-        if (!flaggable) return;
-        const w = vocab() && VMAP.get(x.h);
-        if (!w) return;
-        const on = !(wrec(w.h) && wrec(w.h).flag);
-        setFlag(w, on);
-        b.classList.toggle("unsure", on);
-        toast(on ? "Added to Words practice" : "Removed from Words practice");
+        if (a < 0) a = z = i;
+        else if (i === a && i === z) a = z = -1;
+        else if (i === a - 1) a = i;
+        else if (i === z + 1) z = i;
+        else a = z = i;
+        paint();
       });
-      if (flaggable && wrec(x.h) && wrec(x.h).flag) b.classList.add("unsure");
       const py = el("span", "gl-py"); py.appendChild(toned(x.p));
       b.append(py, el("span", "gl-en", x.e || "·"));
+      nodes.push(b);
       row.appendChild(b);
     });
-    return row;
+    wrap.append(row, bar);
+    paint();
+    return wrap;
   }
   // the screen between and after rounds
   function panel(o) {
@@ -878,6 +949,25 @@
     }
     return out;
   }
+  // Among the next new cards, take first the ones that bring words you have not met, and avoid two
+  // cards in a row from one topic. Without this a run of cards keeps reusing the same few words.
+  function novelFirst(order) {
+    const pool = order.slice(0, 90), known = new Set(learnedWords().map((w) => w.h)), out = [];
+    let lastCat = "";
+    while (pool.length && out.length < 24) {
+      let best = 0, top = -Infinity;
+      for (let i = 0; i < pool.length && i < 30; i++) {
+        const p = pool[i];
+        const sc = Math.min(2, (p.words || []).filter((w) => !known.has(w.h)).length) * 2 - (p.category === lastCat ? 3 : 0) - i * 0.15;
+        if (sc > top) { top = sc; best = i; }
+      }
+      const p = pool.splice(best, 1)[0];
+      (p.words || []).forEach((w) => known.add(w.h));
+      lastCat = p.category;
+      out.push(p);
+    }
+    return out.concat(pool, order.slice(90));
+  }
   // which cards a session gets. mode "new": only unseen phrases. "review": due first, then learned ones
   // you have not seen for longest, so finished phrases can be practised any time. "mix" (default):
   // up to 5 due reviews and the rest new, taking turns. Cards seen in the last few hours go last.
@@ -887,7 +977,7 @@
     const backOfLine = (arr) => arr.filter((p) => !seenRecently(state.progress[p.id])).concat(arr.filter((p) => seenRecently(state.progress[p.id])));
     const due = backOfLine(dueList(list).sort((a, b) => pr(a).due - pr(b).due || pr(a).box - pr(b).box));
     const dueSet = new Set(due);
-    const fresh = orderFresh(list.filter(isNew));
+    const fresh = novelFirst(orderFresh(list.filter(isNew)));
     const older = backOfLine(list.filter((p) => !isNew(p) && !dueSet.has(p)).sort((a, b) => (pr(a).last || pr(a).at || 0) - (pr(b).last || pr(b).at || 0)));
     let out;
     if (mode === "new") out = fresh;
@@ -919,9 +1009,61 @@
     showRunPart("cardArea");
     nextCard();
   }
+  // an unfinished session is kept so it can be continued after leaving (one at a time, cards or words)
+  function snapCards() {
+    const s = session;
+    if (!s || !current) return;
+    const o = Object.assign({}, s.o); delete o.ids;
+    state.resume = { k: "cards", t: Date.now(), q: [current.id].concat(queue), s: { ids: s.ids, total: s.total, done: s.done, first: s.first, got: s.got, newIds: s.newIds, o } };
+    save();
+  }
+  function snapWords() {
+    const s = wsess;
+    if (!s) return;
+    const o = Object.assign({}, s.o); delete o.only;
+    state.resume = {
+      k: "words", t: Date.now(), i: s.i - 1, o, left: s.left, miss: s.miss, reviewed: s.reviewed, right: s.right, asked: s.asked,
+      items: s.items.map((x) => ({ h: x.w.h, d: x.dir, y: x.type, r: x.retry ? 1 : 0 })), fresh: s.fresh.map((w) => w.h), newDone: s.newDone.map((w) => w.h)
+    };
+    save();
+  }
+  const RESUME_MS = 3 * 86400000;
+  function resumable() {
+    const r = state.resume;
+    if (!r || Date.now() - r.t > RESUME_MS) return null;
+    const left = r.k === "cards" ? r.q.filter(byId).length : r.items.length - 1 - r.i;
+    return left > 0 ? { r, left } : null;
+  }
+  function resumeRun() {
+    const x = resumable();
+    if (!x) return;
+    const r = x.r;
+    quiz = null; dlg = null; game = null; rush = null;
+    if (r.k === "cards") {
+      wsess = null;
+      queue = r.q.filter(byId);
+      session = Object.assign({}, r.s, { gap: {}, list: ALL, wordsBefore: new Set(learnedWords().map((w) => w.h)) });
+      busy = false;
+      enterRun(r.s.o.back);
+      showRunPart("cardArea");
+      nextCard();
+      return;
+    }
+    vocab();
+    const W = (h) => VMAP.get(h);
+    session = null;
+    wsess = {
+      items: r.items.filter((it) => W(it.h)).map((it) => ({ w: W(it.h), dir: it.d, type: it.y, retry: !!it.r })),
+      i: r.i, o: r.o || {}, left: r.left || {}, miss: r.miss || {}, fresh: r.fresh.map(W).filter(Boolean), newDone: r.newDone.map(W).filter(Boolean),
+      reviewed: r.reviewed || 0, right: r.right || 0, asked: r.asked || 0, pending: null
+    };
+    enterRun((r.o && r.o.back) || "words");
+    wordNext();
+  }
   function nextCard() {
     current = byId(queue.shift());
     revealed = false;
+    snapCards();
     renderCard();
     if (!reduceMotion) {
       const c = $("card");
@@ -1024,7 +1166,7 @@
     const w = $("cardWords");
     w.innerHTML = "";
     w.hidden = false;
-    w.append(el("b", "note-h", "Word by word"), glossRow(current, true), el("div", "words-hint", "Tap a word to hear it. Tapping also marks it to practise in Words."));
+    w.append(el("b", "note-h", "Word by word"), glossRow(current, true));
   }
   // why bù or yī changed tone in this word, or "" when nothing changed
   function sandhiNote(c) {
@@ -1142,6 +1284,7 @@
   }
   function finishCards() {
     current = null;
+    state.resume = null;
     hush();
     const s = session;
     if (s.o.light && !goalMet()) {
@@ -1747,7 +1890,7 @@
     people: "People", numbers: "Numbers", time: "Time", grammar: "Little words", verbs: "Actions",
     describing: "Describing", feelings: "Feelings", body: "Body and health", food: "Food", places: "Places",
     home: "Home", clothes: "Clothes", shopping: "Shopping", travel: "Travel", work: "Work and school",
-    tech: "Tech", fun: "Fun", nature: "Nature", phrases: "From your phrases", dict: "From the dictionary"
+    tech: "Tech", fun: "Fun", nature: "Nature", linking: "Linking words", phrases: "From your phrases", dict: "Saved by you"
   };
   const WORD_NEW = 5;       // new words per session
   const WORD_TYPE_BOX = 3;  // from this box on, a review is typed instead of picked
@@ -1765,7 +1908,7 @@
     }));
     Object.keys(state.dict).forEach((h) => {
       if (VMAP.has(h)) return;
-      const x = { h, p: state.dict[h][0], e: state.dict[h][1], t: "dict", n: 5 };
+      const x = { h, p: state.dict[h][0], e: state.dict[h][1], t: "dict", n: 5, c: state.dict[h][2] };
       VMAP.set(h, x);
       VOCAB.push(x);
     });
@@ -1827,11 +1970,11 @@
   let wsess = null;
   // mode "new": only new words. "review": unsure and due words, topped up with words you have met but
   // not seen for longest, so known words can be practised too. "mix" (default): both.
-  function wordPlan(topic, mode) {
+  function wordPlan(topic, mode, anyLevel) {
     const now = Date.now();
     const v = vocab().filter((w) => !topic || w.t === topic);
     // new words start at the chosen difficulty; easier ones are left alone, not marked
-    const lvl = state.settings.wlevel;
+    const lvl = anyLevel ? 0 : state.settings.wlevel;
     const freshAll = v.filter((w) => { const r = wrec(w.h); return w.n >= lvl && (!r || (!r.seen && !r.flag)); });
     if (mode === "new") return { flagged: [], due: [], fresh: freshAll.slice(0, WORD_NEW + 1) };
     const flagged = flaggedWords().slice(0, 6);
@@ -1855,18 +1998,20 @@
     if (o.only) { // a chosen list: words you have met are reviewed, the rest are taught
       const list = o.only.slice(0, 10), met = (w) => { const r = wrec(w.h); return r && r.seen && !r.flag; };
       plan = { flagged: list.filter((w) => !met(w)), due: list.filter(met), fresh: [] };
-    } else plan = wordPlan(state.settings.wtopic, o.mode);
+    } else plan = wordPlan(o.topic || state.settings.wtopic, o.mode, !!o.topic);
+    const rc = o.recall ? "recall" : "choice"; // recall: English only, the learner produces the Chinese
     const items = [];
     const count = {};
     const ask = (w, dir, type) => { items.push({ w, dir, type: type || "choice" }); count[w.h] = (count[w.h] || 0) + 1; };
     const teach = (list) => list.forEach((w, i) => {
       items.push({ w, type: "intro" });
       ask(w, "zh2en");
-      if (i > 0) ask(list[i - 1], "en2zh");
-      if (i === list.length - 1) ask(w, "en2zh");
+      if (i > 0) ask(list[i - 1], "en2zh", rc);
+      if (i === list.length - 1) ask(w, "en2zh", rc);
     });
     teach(plan.flagged);
     shuffle(plan.due.slice()).forEach((w) => {
+      if (o.recall) { ask(w, "en2zh", "recall"); return; }
       const r = wrec(w.h), dir = Math.random() < 0.5 ? "en2zh" : "zh2en";
       const typed = state.settings.typing && r.box >= WORD_TYPE_BOX && (dir === "en2zh" || enTypable(w));
       ask(w, dir, typed ? "type" : "choice");
@@ -1913,7 +2058,9 @@
     box.innerHTML = "";
     box.classList.remove("quiz"); void box.offsetWidth; box.classList.add("quiz");
     const it = s.items[s.i];
+    snapWords();
     if (it.type === "intro") wordIntro(it, box);
+    else if (it.type === "recall") wordRecall(it, box);
     else if (it.type === "type") wordType(it, box);
     else wordChoice(it, box);
   }
@@ -2031,9 +2178,57 @@
     box.appendChild(form);
     setTimeout(() => { try { input.focus({ preventScroll: true }); } catch (e) { /* optional */ } }, 350);
   }
+  // Recall: only the English is shown. Type the pinyin, or say it and then look at choices or the answer.
+  function wordRecall(it, box) {
+    const w = it.w, s = wsess, from = w.c && byId(w.c);
+    box.append(el("div", "quiz-kicker", "Say it in Chinese"), el("div", "prompt-en recall-en", w.e));
+    if (from) box.appendChild(el("div", "recall-ctx", "As in: " + from.english));
+    const area = el("div", "recall-area");
+    box.appendChild(area);
+    let done = false;
+    const choices = () => {
+      area.innerHTML = "";
+      area.appendChild(optionGrid(w, "en2zh", (ok) => wordAnswered(it, ok, false)));
+    };
+    const answer = () => {
+      area.innerHTML = "";
+      const listen = el("div", "listen");
+      fillListen(listen, () => w.h);
+      const row = el("div", "row pair");
+      const mark = (ok) => () => { s.pending = { item: it, ok }; sfx(ok ? "ok" : "bad"); buzz(ok ? 8 : 30); combo(ok); wordNext(); };
+      row.append(btn("btn btn-miss", "Not yet", mark(false)), btn("btn btn-primary", "I said it", mark(true)));
+      area.append(wordFace(w, true), listen, row);
+      speak(w.h, true);
+    };
+    if (state.settings.typing) {
+      const form = el("form", "wtype");
+      const input = el("input");
+      input.type = "text";
+      input.autocomplete = "off"; input.spellcheck = false;
+      input.setAttribute("autocapitalize", "off"); input.setAttribute("autocorrect", "off");
+      input.placeholder = "pinyin, no tone marks needed";
+      input.setAttribute("aria-label", input.placeholder);
+      const check = btn("btn btn-primary wide", "Check");
+      check.type = "submit";
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        if (done || !input.value.trim()) return;
+        done = true;
+        input.disabled = true; check.disabled = true;
+        input.blur();
+        wordAnswered(it, cleanPinyin(input.value) === cleanPinyin(w.p), true);
+      };
+      form.append(input, check);
+      area.appendChild(form);
+    } else area.appendChild(el("p", "muted recall-say", "Say it out loud, then check yourself."));
+    const row = el("div", "row pair recall-help");
+    row.append(btn("btn", "Show choices", choices), btn("btn", "Show answer", answer));
+    area.appendChild(row);
+  }
   function wordsDone() {
     const s = wsess;
     wsess = null;
+    state.resume = null;
     logSession("words", s.asked, s.right, Object.keys(s.miss).map((h) => "w:" + h));
     const sections = [];
     const missed = Object.keys(s.miss).map((h) => VMAP.get(h)).filter(Boolean);
@@ -2192,10 +2387,15 @@
 
     const menu = $("wordModes");
     menu.innerHTML = "";
-    const rows = [["rush", "Word Rush", state.game.rush ? "Best score " + state.game.rush : "60 seconds, as many words as you can", startRush]];
+    const link = v.filter((w) => w.t === "linking"), linkKnown = link.filter(wordKnown).length;
+    const rows = [
+      ["repeat", "Say it from English", "No hints: you produce the Chinese", () => startWords({ mode: "review", recall: true })],
+      ["dialogue", "Linking words", "actually, although, anyway · " + linkKnown + " of " + link.length + " known", () => startWords({ topic: "linking" })],
+      ["rush", "Word Rush", state.game.rush ? "Best score " + state.game.rush : "60 seconds, as many words as you can", startRush]
+    ];
     const nSaved = Object.keys(state.saved.w).length;
-    if (nSaved) rows.push(["bookmark", "Saved words", plural(nSaved, "word") + " you saved", () => startWords({ only: shuffle(savedWords()) })]);
-    if (flagged) rows.push(["trouble", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords() })]);
+    if (nSaved) rows.push(["bookmark", "Saved words", plural(nSaved, "word") + " you saved", () => startWords({ only: shuffle(savedWords()), recall: true })]);
+    if (flagged) rows.push(["trouble", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords(), recall: true })]);
     rows.push(["search", "All words", "Browse and search " + scope.length.toLocaleString() + " words", () => show("wordlist")]);
     rows.push(["library", "Dictionary", "Look up any word or sentence", () => show("dict")]);
     $("wfilterLabel").textContent = (s.wtopic ? TOPIC_NAMES[s.wtopic] : "All topics") + " · from " + ["", "Basics", "Common", "Wider", "Advanced"][s.wlevel];
@@ -2736,6 +2936,8 @@
       B.rows = t.split("\n");
       B.keys = fold(t).split("\n"); // same line numbers as rows
       B.loading = false;
+      (B.wait || []).forEach((h) => { const m = dictMeaning(h); if (m && state.dict[h]) { state.dict[h][1] = m; vocabFor = -1; } });
+      if (B.wait) { B.wait = null; save(); }
       if (currentView === "dict") renderDict();
     }).catch(() => {
       B.loading = false;
@@ -3216,8 +3418,10 @@
     // one nudge at most: recent misses first, then saved phrases
     const nudge = $("nudge"), missed = recentMisses(), saved = savedPhrases();
     const pdue = patDue();
-    nudge.hidden = !missed && !saved.length && !pdue.length;
-    if (missed) fillNudge(nudge, "trouble", plural(missed, "thing") + " you missed lately", "Practise them again", () => show("trouble"));
+    const back = resumable();
+    nudge.hidden = !missed && !saved.length && !pdue.length && !back;
+    if (back) fillNudge(nudge, "repeat", "Continue where you stopped", (back.r.k === "cards" ? "Flashcards, " + plural(back.left, "card") : "Words, " + plural(back.left, "step")) + " left", resumeRun);
+    else if (missed) fillNudge(nudge, "trouble", plural(missed, "thing") + " you missed lately", "Practise them again", () => show("trouble"));
     else if (pdue.length) fillNudge(nudge, "pattern", plural(pdue.length, "pattern") + " due for review", "A short pattern drill", () => startPatternDrill(pdue.slice(0, 2).map((g) => pid(g.pt)), { back: "today" }));
     else if (saved.length) fillNudge(nudge, "bookmark", plural(saved.length, "saved phrase"), "Practise only these", () => startCards(savedPhrases(), { back: "today" }));
   }
@@ -3657,7 +3861,7 @@
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate,
     vocab, wordPlan, enMatches, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get quiz() { return quiz; }, get state() { return state; }, get all() { return ALL; },
-    dictSearch, dictEntry, DICT, sentSearch, sentEntry, SENT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
+    resumable, resumeRun, novelFirst, dictSearch, dictEntry, DICT, sentSearch, sentEntry, SENT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
   };
 
   init();
