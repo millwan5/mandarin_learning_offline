@@ -188,33 +188,513 @@
     leaf: fi('<path d="M20.5 3.5c.3 8.5-3 14.5-10 14.5-1.2 0-2.3-.2-3.3-.7L5 20.5a1.1 1.1 0 0 1-1.6-1.6l2.2-2.2A6.5 6.5 0 0 1 5 13.5c0-6 6-9.7 15.5-10z"/>')
   };
   /* ---------------- mascot: an orange cat that is also a mandarin orange ---------------- */
-  // drawn from the shape list in mascot.js. Both faces are in the drawing; CSS shows the one for the mood.
-  function mascot(mood, size) {
-    const one = (s, cls) => {
-      const c = cls ? ' class="' + cls + '"' : "";
-      if (s.t === "ellipse") {
-        return "<ellipse" + c + ' cx="' + s.x + '" cy="' + s.y + '" rx="' + s.rx + '" ry="' + s.ry + '"' +
-          (s.r ? ' transform="rotate(' + s.r + " " + s.x + " " + s.y + ')"' : "") + ' fill="' + s.f + '"/>';
-      }
-      if (s.t === "stroke") return "<path" + c + ' d="' + s.d + '" fill="none" stroke="' + s.f + '" stroke-width="' + s.w + '" stroke-linecap="round" stroke-linejoin="round"/>';
-      return "<path" + c + ' d="' + s.d + '" fill="' + s.f + '"/>';
-    };
-    let out = "", group = "";
-    MASCOT.forEach((s) => {
-      const g = s.g || "", face = s.m ? "m-" + s.m : "";
-      if (g !== group) {
-        if (group) out += "</g>";
-        if (g) out += '<g class="' + (g.indexOf("eye") === 0 ? "eye" : g) + (face ? " " + face : "") + '">';
-        group = g;
-      }
-      out += one(s, [s.k || "", g ? "" : face].join(" ").trim());
-    });
-    if (group) out += "</g>";
-    return '<svg class="mascot ' + mood + '" viewBox="0 0 120 120" width="' + size + '" height="' + size + '" aria-hidden="true">' +
-      '<ellipse class="shadow" cx="62" cy="112" rx="30" ry="3.6" fill="rgba(0,0,0,.1)"/>' +
-      '<g class="body"><g transform="translate(1.5 4) scale(.0892)">' + out + "</g></g></svg>";
+  // The cat is a rig of small layers, one per moving part, each holding its own little <svg> cut from the shape
+  // list in mascot.js (all in the drawing's coordinates). Animations only change transform and opacity of whole
+  // layers through the Web Animations API, so the compositor plays them at the screen's refresh rate and nothing
+  // is repainted. Joints (.mk-j) are empty full-size boxes that carry their children:
+  // shadowI > shadow, hop > feet + breath > body > tail, ears, arm, leaf, face > eyes > look > pupils.
+  // mkMount(node, first) starts the idle loops and the choreographer for one cat; MK_ACTS holds the acts.
+  const MK_S = 0.0892, MK_OX = 1.5, MK_OY = 4;            // drawing units -> the 120 x 120 box
+  const MK_PIV = {                                        // pivots, in drawing units
+    hop: [700, 700], breath: [700, 1100], body: [700, 1100], face: [715, 540], tailI: [350, 850], tail: [350, 850],
+    leafI: [645, 172], leaf: [645, 172], earL: [415, 430], earR: [930, 300], arm: [1068, 728], feet: [725, 1095],
+    eyeL: [515, 525], eyeR: [893, 455], lookL: [548, 528], lookR: [860, 458], pupilL: [548, 528], pupilR: [860, 458],
+    cheerL: [515, 515], cheerR: [893, 445], sleepL: [515, 550], sleepR: [893, 480], mouth: [716, 585], mouthO: [716, 596], nose: [714, 522]
+  };
+  const MK_STILL = { art: 1, eyeL: 1, eyeR: 1 };          // drawn inside a moving joint, never moved on their own
+  const MK_SHOW = { cheerL: 1, cheerR: 1, sleepL: 1, sleepR: 1, mouthO: 1 }; // hidden at rest, shown by acts
+  function mkShape(s) {
+    if (s.t === "ellipse") {
+      return '<ellipse cx="' + s.x + '" cy="' + s.y + '" rx="' + s.rx + '" ry="' + s.ry + '"' +
+        (s.r ? ' transform="rotate(' + s.r + " " + s.x + " " + s.y + ')"' : "") + ' fill="' + s.f + '"/>';
+    }
+    if (s.t === "stroke") return '<path d="' + s.d + '" fill="none" stroke="' + s.f + '" stroke-width="' + s.w + '" stroke-linecap="round" stroke-linejoin="round"/>';
+    return '<path d="' + s.d + '" fill="' + s.f + '"/>';
   }
-  // tap the cat: it hops, smiles and (on the Today screen) says something in Mandarin
+  // a box around some shapes (control points contain the curves), with room for strokes and edge smoothing
+  function mkBox(list) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    list.forEach((s) => {
+      const pad = (s.w || 0) / 2 + 14, pts = [];
+      if (s.t === "ellipse") { const r = Math.max(s.rx, s.ry); pts.push([s.x - r, s.y - r], [s.x + r, s.y + r]); }
+      else { const n = s.d.match(/-?\d+\.?\d*/g).map(Number); for (let i = 0; i + 1 < n.length; i += 2) pts.push([n[i], n[i + 1]]); }
+      pts.forEach(([x, y]) => { x0 = Math.min(x0, x - pad); y0 = Math.min(y0, y - pad); x1 = Math.max(x1, x + pad); y1 = Math.max(y1, y + pad); });
+    });
+    return [Math.floor(x0), Math.floor(y0), Math.ceil(x1 - x0), Math.ceil(y1 - y0)];
+  }
+  function mascot(mood, size) {
+    const pc = (v, o) => ((o + v * MK_S) / 1.2).toFixed(3) + "%";
+    const runs = [];
+    MASCOT.forEach((s) => {
+      const name = s.k ? "pupil" + s.g.slice(-1) : s.g || "art", last = runs[runs.length - 1];
+      if (last && last.name === name) last.list.push(s); else runs.push({ name, m: s.m || "", list: [s] });
+    });
+    // each part's box is rounded out to whole pixels so its edges land where the single drawing had them
+    const u = size / 120, px = (v) => +v.toFixed(4);
+    const art = (r) => {
+      const b = mkBox(r.list), p = MK_PIV[r.name];
+      const l = Math.floor((MK_OX + b[0] * MK_S) * u), t = Math.floor((MK_OY + b[1] * MK_S) * u);
+      const w = Math.ceil((MK_OX + (b[0] + b[2]) * MK_S) * u) - l, h = Math.ceil((MK_OY + (b[1] + b[3]) * MK_S) * u) - t;
+      const x = (l / u - MK_OX) / MK_S, y = (t / u - MK_OY) / MK_S, vw = w / u / MK_S, vh = h / u / MK_S;
+      const org = p ? "transform-origin:" + px((p[0] - x) / vw * 100) + "% " + px((p[1] - y) / vh * 100) + "%;" : "";
+      return '<div class="mk-p mk-' + r.name + (MK_STILL[r.name] ? " mk-still" : "") + (r.m ? " mk-m-" + r.m : "") + '" style="left:' + l + "px;top:" + t + "px;width:" + w + "px;height:" + h + "px;" + org +
+        '"><svg viewBox="' + [x, y, vw, vh].map(px).join(" ") + '">' + r.list.map(mkShape).join("") + "</svg></div>";
+    };
+    const joint = (name, inner) => '<div class="mk-j mk-' + name + '" style="transform-origin:' + pc(MK_PIV[name][0], MK_OX) + " " + pc(MK_PIV[name][1], MK_OY) + '">' + inner + "</div>";
+    let feet = "", body = "", face = "";
+    const eye = { L: "", R: "" };
+    runs.forEach((r) => {
+      const n = r.name;
+      if (n === "feet") feet += art(r);
+      else if (n === "tail") body += joint("tailI", art(r));
+      else if (n === "leaf") body += joint("leafI", art(r));
+      else if (n === "eyeL" || n === "eyeR") eye[n[3]] += art(r);
+      else if (n === "pupilL" || n === "pupilR") eye[n[5]] += joint("look" + n[5], art(r));
+      else if (/^(cheer|sleep|mouth|nose)/.test(n)) face += art(r);
+      else body += art(r);
+    });
+    face = joint("eyeL", eye.L) + joint("eyeR", eye.R) + face;
+    const sl = Math.floor(30 * u), st = Math.floor(106.8 * u), sw = Math.ceil(94 * u) - sl, sh = Math.ceil(116.8 * u) - st;
+    const shadow = '<div class="mk-j mk-shadowI" style="transform-origin:51.667% 93.333%"><div class="mk-p mk-shadow" style="left:' + sl + "px;top:" + st + "px;width:" + sw + "px;height:" + sh + 'px">' +
+      '<svg viewBox="' + [sl / u, st / u, sw / u, sh / u].map(px).join(" ") + '"><ellipse cx="62" cy="112" rx="30" ry="3.6" fill="rgba(0,0,0,.1)"/></svg></div></div>';
+    return '<div class="mascot ' + mood + '" style="width:' + size + "px;height:" + size + 'px" aria-hidden="true">' +
+      shadow + joint("hop", feet + joint("breath", joint("body", body + joint("face", face)))) + "</div>";
+  }
+
+  /* ---- mascot motion: curves ---- */
+  const MK_E = {
+    l: (x) => x, i: (x) => x * x * x, o: (x) => 1 - Math.pow(1 - x, 3), io: (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
+    s: (x) => x * x * (3 - 2 * x), b: (x) => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2) // ease out with a little overshoot
+  };
+  // piecewise curve: [[ms, value, ease into this key], ...]
+  function kf(keys) {
+    return (t) => {
+      if (t <= keys[0][0]) return keys[0][1];
+      for (let i = 1; i < keys.length; i++) {
+        const [t1, v1, e] = keys[i];
+        if (t <= t1) { const [t0, v0] = keys[i - 1]; return v0 + (v1 - v0) * MK_E[e || "io"]((t - t0) / ((t1 - t0) || 1)); }
+      }
+      return keys[keys.length - 1][1];
+    };
+  }
+  // a damped spring let go at t0 from value a (settling), or kicked at t0 (wob, starts at 0)
+  const settle = (t, t0, a, hz, dec) => (t < t0 ? a : a * Math.exp(-dec * (t - t0) / 1000) * Math.cos(2 * Math.PI * hz * (t - t0) / 1000));
+  const wob = (t, t0, a, hz, dec) => (t < t0 ? 0 : a * Math.exp(-dec * (t - t0) / 1000) * Math.sin(2 * Math.PI * hz * (t - t0) / 1000));
+  const bump = (t, t0, w) => (t <= t0 || t >= t0 + w ? 0 : Math.pow(Math.sin(Math.PI * (t - t0) / w), 2));
+  const win = (t, a, b, c, d) => (t <= a || t >= d ? 0 : t < b ? MK_E.s((t - a) / (b - a)) : t <= c ? 1 : MK_E.s((d - t) / (d - c)));
+  const blinkAt = (t, t0) => (t < t0 || t > t0 + 240 ? 1 : kf([[t0, 1], [t0 + 70, 0.08, "i"], [t0 + 110, 0.08, "l"], [t0 + 240, 1, "o"]])(t));
+  // one jump: crouch for 140 ms before T, in the air for A ms on a parabola of height H, land at T + A and settle.
+  // Squash and stretch keep the body's area (sx = 1 / sy).
+  function jump(t, T, A, H, q) {
+    q = q || 1;
+    const air = (u) => 1 + 0.12 * q * Math.pow(1 - u, 2);
+    let y = 0, sy = 1;
+    if (t >= T - 140 && t < T) sy = 1 - 0.14 * q * MK_E.o((t - T + 140) / 140);
+    else if (t >= T && t < T + A) {
+      const u = (t - T) / A;
+      y = -H * 4 * u * (1 - u);
+      sy = t < T + 70 ? 1 - 0.14 * q + (air(70 / A) - 1 + 0.14 * q) * MK_E.o((t - T) / 70) : air(u);
+    } else if (t >= T + A) sy = 1 - 0.24 * q * Math.exp(-7 * (t - T - A) / 1000) * Math.sin(2 * Math.PI * 4 * (t - T - A) / 1000);
+    return { y, sy };
+  }
+  const sq = (sy) => ({ sy, sx: 1 / sy });
+  // eyes closed in a happy smile between a and d (fading over a..b and c..d)
+  function smile(tr, a, b, c, d) {
+    const w = (t) => win(t, a, b, c, d), mix = (own, f) => (t) => Object.assign({}, own ? own(t) : {}, f(t));
+    tr.eyeL = mix(tr.eyeL, (t) => ({ o: 1 - w(t) })); tr.eyeR = mix(tr.eyeR, (t) => ({ o: 1 - w(t) }));
+    tr.cheerL = tr.cheerR = (t) => ({ o: w(t) });
+    return tr;
+  }
+  function waveArm(t, a, n, amp) { // raise, n swings, lower
+    const len = n * 380;
+    if (t < a || t > a + len + 500) return 0;
+    const up = kf([[a, 0], [a + 220, -10, "o"]])(t), down = t > a + len ? MK_E.io(Math.min(1, (t - a - len) / 280)) : 0;
+    return (up + amp * Math.sin(2 * Math.PI * (t - a - 120) / 380) * win(t, a + 100, a + 260, a + len - 60, a + len + 120)) * (1 - down);
+  }
+
+  const mkTwitch = (t) => (t < 60 ? 17 * MK_E.o(t / 60) : settle(t, 60, 17, 6.5, 7)) + wob(t, 420, 9, 6, 8); // flick out, settle, a smaller second flick
+  /* ---- mascot motion: the acts. Each returns { d: ms, t: { part: (ms) => pose } }. Units are drawing units and degrees. ---- */
+  const MK_ACTS = {
+    blink: () => ({ d: 260, t: { eyeL: (t) => ({ sy: blinkAt(t, 0) }), eyeR: (t) => ({ sy: blinkAt(t, 0) }) } }),
+    blink2: () => ({ d: 600, t: { eyeL: (t) => ({ sy: blinkAt(t, 0) * blinkAt(t, 320) }), eyeR: (t) => ({ sy: blinkAt(t, 0) * blinkAt(t, 320) }) } }),
+    earTwitchL: () => ({ d: 1100, t: { earL: (t) => ({ r: -mkTwitch(t) }) } }),
+    earTwitchR: () => ({ d: 1100, t: { earR: (t) => ({ r: mkTwitch(t) }) } }),
+    earsFlick: () => {
+      const e = (t, t0) => (t < t0 + 70 ? 15 * MK_E.o(Math.max(0, t - t0) / 70) : settle(t, t0 + 70, 15, 5.5, 6.5));
+      return { d: 1100, t: { earL: (t) => ({ r: -e(t, 0) }), earR: (t) => ({ r: e(t, 60) }), face: (t) => ({ y: -4 * bump(t, 0, 300) }) } };
+    },
+    tailSwish: () => {
+      const r = kf([[0, 0], [280, -24], [640, 18], [1000, -8], [1350, 3], [1600, 0]]);
+      return { d: 1600, t: { tail: (t) => ({ r: r(t) }), body: (t) => ({ r: -0.06 * r(t - 120) }) } };
+    },
+    tailCurl: () => {
+      const up = kf([[0, 0], [450, 34], [950, 30, "l"], [1060, -12, "o"]]);
+      return { d: 2300, t: { tail: (t) => ({ r: t < 1060 ? up(t) : settle(t, 1060, -12, 2.4, 4.6), s: 1 - 0.08 * win(t, 0, 450, 950, 1100) }) } };
+    },
+    leafFlutter: () => ({ d: 1700, t: {
+      leaf: (t) => ({ r: wob(t, 80, 15, 4.2, 2.6) }),
+      lookL: (t) => ({ x: -12 * win(t, 0, 260, 1150, 1500), y: -20 * win(t, 0, 260, 1150, 1500) }),
+      lookR: (t) => ({ x: -12 * win(t, 0, 260, 1150, 1500), y: -20 * win(t, 0, 260, 1150, 1500) }),
+      face: (t) => ({ y: -5 * win(t, 0, 300, 1100, 1500) })
+    } }),
+    look: () => {
+      const x = kf([[0, 0], [240, -14], [950, -14, "l"], [1250, 22], [1900, 22, "l"], [2200, 0]]);
+      const p = (t) => ({ x: x(t), y: 4 * Math.abs(x(t)) / 22 });
+      return { d: 2300, t: { lookL: p, lookR: p, face: (t) => ({ x: x(t - 60) * 0.4 }), body: (t) => ({ r: x(t - 100) * 0.08 }) } };
+    },
+    tilt: () => {
+      const r = kf([[0, 0], [420, 7, "io"], [1350, 7, "l"], [1700, 0, "io"]]);
+      return { d: 2200, t: {
+        body: (t) => ({ r: r(t) + wob(t, 1700, -1.6, 2.5, 5) }), face: (t) => ({ r: r(t - 60) * 0.5, y: -3 * win(t, 0, 400, 1300, 1700) }),
+        earL: (t) => ({ r: (r(t - 120) - r(t)) * 1.6 }), earR: (t) => ({ r: (r(t - 120) - r(t)) * 1.6 + 6 * win(t, 300, 500, 1200, 1500) }),
+        lookL: (t) => ({ y: -8 * win(t, 200, 500, 1200, 1600) }), lookR: (t) => ({ y: -8 * win(t, 200, 500, 1200, 1600) })
+      } };
+    },
+    hop: () => ({ d: 1300, t: { hop: (t) => ({ y: jump(t, 160, 440, 150).y }), body: (t) => sq(jump(t, 160, 440, 150).sy) } }),
+    yawn: () => {
+      const st = kf([[0, 1], [700, 1.07], [1500, 1.07, "l"], [1900, 0.97], [2250, 1.01], [2600, 1]]);
+      const open = (t) => win(t, 420, 560, 1650, 1820);
+      return { d: 2700, t: smile({
+        body: (t) => sq(st(t)), face: (t) => ({ y: -8 * win(t, 300, 700, 1500, 1900) }),
+        mouth: (t) => ({ o: 1 - open(t) }), mouthO: (t) => ({ o: open(t), s: 0.35 + 0.8 * MK_E.o(win(t, 420, 900, 1500, 1820)) }),
+        arm: (t) => ({ r: kf([[0, 0], [700, -26], [1500, -28, "l"], [1900, 5], [2350, 0]])(t) }),
+        earL: (t) => ({ r: -7 * win(t, 400, 800, 1500, 1900) }), earR: (t) => ({ r: 7 * win(t, 400, 800, 1500, 1900) })
+      }, 350, 560, 1700, 1950) };
+    },
+    wave: () => ({ d: 2100, t: { arm: (t) => ({ r: waveArm(t, 0, 4, 13) }), body: (t) => ({ r: -1.2 * win(t, 0, 300, 1500, 1900) }), face: (t) => ({ r: -2 * win(t, 0, 300, 1500, 1900) }) } }),
+    shimmy: () => {
+      const e = (t) => win(t, 0, 250, 1000, 1350), s = (t) => Math.sin(2 * Math.PI * 3.4 * t / 1000);
+      return { d: 1450, t: { body: (t) => ({ r: 5 * s(t) * e(t) }), hop: (t) => ({ x: -9 * s(t - 40) * e(t) }), tail: (t) => ({ r: -12 * s(t - 90) * e(t) }), arm: (t) => ({ r: 6 * s(t - 70) * e(t) }) } };
+    },
+    sniff: () => {
+      const p = (t) => bump(t, 150, 130) + bump(t, 330, 130) + bump(t, 510, 130) + 0.6 * bump(t, 900, 140);
+      return { d: 1300, t: {
+        nose: (t) => ({ s: 1 + 0.18 * p(t) }), mouth: (t) => ({ y: -3 * p(t) }), face: (t) => ({ y: -5 * win(t, 0, 200, 800, 1150) - 2 * p(t) }),
+        body: (t) => ({ r: 1.6 * win(t, 0, 250, 800, 1150) }), eyeL: (t) => ({ sy: 1 - 0.1 * win(t, 100, 250, 700, 1000) }), eyeR: (t) => ({ sy: 1 - 0.1 * win(t, 100, 250, 700, 1000) })
+      } };
+    },
+    nod: () => {
+      const shut = (t) => win(t, 300, 700, 2350, 2470);
+      const fy = kf([[0, 0], [700, 6], [1300, 4], [1900, 18], [2350, 20, "l"], [2470, -7, "o"], [2800, 0]]);
+      return { d: 3200, t: {
+        eyeL: (t) => ({ o: 1 - shut(t) }), eyeR: (t) => ({ o: 1 - shut(t) }), sleepL: (t) => ({ o: shut(t) }), sleepR: (t) => ({ o: shut(t) }),
+        face: (t) => ({ y: fy(t) }), body: (t) => ({ sy: 1 - 0.03 * win(t, 300, 1000, 2300, 2500), sx: 1 + 0.03 * win(t, 300, 1000, 2300, 2500), r: 1.5 * win(t, 300, 1200, 2300, 2500) }),
+        earL: (t) => ({ r: -8 * win(t, 400, 1500, 2300, 2420) + wob(t, 2420, -10, 5, 6) }), earR: (t) => ({ r: 8 * win(t, 400, 1500, 2300, 2420) + wob(t, 2420, 10, 5, 6) })
+      } };
+    },
+    squint: () => ({ d: 1900, t: smile({
+      body: (t) => sq(1 + 0.03 * win(t, 150, 450, 1300, 1700)), face: (t) => ({ y: -4 * win(t, 150, 450, 1300, 1700) }),
+      earL: (t) => ({ r: -5 * win(t, 150, 450, 1300, 1700) }), earR: (t) => ({ r: 5 * win(t, 150, 450, 1300, 1700) })
+    }, 180, 360, 1350, 1560) }),
+    wink: () => {
+      const w = (t) => win(t, 140, 250, 680, 820);
+      return { d: 1150, t: { eyeR: (t) => ({ o: 1 - w(t) }), cheerR: (t) => ({ o: w(t) }), body: (t) => ({ r: 3 * win(t, 0, 260, 650, 1000) }), face: (t) => ({ r: 2 * win(t, 0, 260, 650, 1000) }), earR: (t) => ({ r: wob(t, 160, 8, 6, 7) }) } };
+    },
+
+    // tap reactions (cycled)
+    boing: () => ({ d: 1350, t: smile({
+      hop: (t) => ({ y: jump(t, 140, 420, 180, 1.1).y, r: kf([[0, 0], [300, -6], [560, 3], [800, 0]])(t) }), body: (t) => sq(jump(t, 140, 420, 180, 1.1).sy)
+    }, 90, 200, 820, 1000) }),
+    roll: () => {
+      const r = kf([[0, 0], [230, -12, "o"], [870, 360, "io"]]);
+      return { d: 1600, t: smile({
+        hop: (t) => ({ y: jump(t, 250, 620, 170).y, r: r(t) }), body: (t) => sq(jump(t, 250, 620, 170, 1.1).sy)
+      }, 220, 330, 950, 1150) };
+    },
+    spin: () => ({ d: 1500, t: smile({
+      hop: (t) => ({ y: jump(t, 200, 560, 200).y, ry: kf([[0, 0], [230, 0], [760, 360, "io"]])(t) }), body: (t) => sq(jump(t, 200, 560, 200, 1.1).sy)
+    }, 150, 260, 900, 1100) }),
+    purr: () => {
+      const e = (t) => win(t, 0, 220, 1250, 1600);
+      return { d: 1700, t: smile({
+        body: (t) => ({ r: 2.2 * Math.sin(2 * Math.PI * 9 * t / 1000) * e(t), sy: 1 - 0.03 * e(t), sx: 1 + 0.03 * e(t) }),
+        face: (t) => ({ y: 3 * e(t) }), earL: (t) => ({ r: -7 * e(t) }), earR: (t) => ({ r: 7 * e(t) }),
+        tail: (t) => ({ r: 16 * Math.sin(2 * Math.PI * 1.1 * t / 1000) * e(t) })
+      }, 80, 220, 1300, 1550) };
+    },
+    startle: () => {
+      const wide = kf([[0, 1], [80, 1.18, "o"], [620, 1.14, "l"], [800, 1, "io"]]);
+      const oh = (t) => win(t, 40, 100, 600, 760);
+      return { d: 1900, t: smile({
+        hop: (t) => ({ y: kf([[0, 0], [100, -75, "o"], [330, 0, "i"]])(t) }),
+        body: (t) => sq(t < 330 ? kf([[0, 1], [80, 1.14, "o"], [330, 1.02]])(t) : 1 - 0.26 * Math.exp(-7 * (t - 330) / 1000) * Math.sin(2 * Math.PI * 4 * (t - 330) / 1000)),
+        eyeL: (t) => ({ s: wide(t) }), eyeR: (t) => ({ s: wide(t) }),
+        mouth: (t) => ({ o: 1 - oh(t) }), mouthO: (t) => ({ o: oh(t), s: 0.55 }),
+        tail: (t) => ({ s: 1 + 0.14 * win(t, 0, 90, 500, 900), r: 10 * win(t, 0, 90, 500, 900) })
+      }, 820, 950, 1450, 1650) };
+    },
+
+    // moments
+    enter: () => {
+      const s = kf([[0, 0.25], [380, 1.08, "o"], [560, 0.96], [760, 1]]);
+      return { d: 900, from: true, t: {
+        hop: (t) => ({ s: s(t), y: 400 * (1 - s(t)), o: kf([[0, 0], [150, 1, "o"]])(t) }),
+        shadowI: (t) => ({ s: kf([[0, 0.2], [380, 1.05, "o"], [620, 1]])(t), o: kf([[0, 0], [200, 1, "o"]])(t) })
+      } };
+    },
+    greet: () => ({ d: 2600, t: smile({
+      arm: (t) => ({ r: waveArm(t, 0, 5, 15) }), body: (t) => ({ r: -2 * win(t, 0, 300, 1900, 2400) }), face: (t) => ({ r: -2.5 * win(t, 0, 300, 1900, 2400) }),
+      earR: (t) => ({ r: wob(t, 250, 9, 5, 5) })
+    }, 300, 480, 1900, 2150) }),
+    ready: () => ({ d: 800, t: {
+      body: (t) => sq(kf([[0, 1], [110, 0.9, "o"], [260, 1.06], [450, 0.98], [650, 1]])(t)),
+      eyeL: (t) => ({ s: 1 + 0.12 * win(t, 0, 90, 400, 650) }), eyeR: (t) => ({ s: 1 + 0.12 * win(t, 0, 90, 400, 650) }),
+      earL: (t) => ({ r: -10 * win(t, 0, 90, 300, 600) }), earR: (t) => ({ r: 10 * win(t, 0, 90, 300, 600) }), hop: (t) => ({ y: -40 * bump(t, 150, 400) })
+    } }),
+    talk: (o) => {
+      const d = Math.max(900, (o && o.d) || 1600), syl = [];
+      for (let t = 0; t < d - 400; t += 230 + (syl.length % 3) * 40) syl.push(t);
+      const m = (t) => syl.reduce((a, t0) => a + bump(t, t0, 200), 0);
+      return { d, t: {
+        mouth: (t) => ({ o: 1 - Math.min(1, m(t) * 1.6) }), mouthO: (t) => ({ o: Math.min(1, m(t) * 1.6), s: 0.4 + 0.25 * m(t) }),
+        face: (t) => ({ y: -4 * m(t) }), body: (t) => sq(1 + 0.025 * m(t))
+      } };
+    },
+    perfect: () => ({ d: 2900, t: smile({
+      hop: (t) => ({ y: jump(t, 200, 400, 150).y + jump(t, 800, 400, 150).y + jump(t, 1440, 560, 220).y, ry: kf([[0, 0], [1460, 0, "l"], [1980, 360]])(t) }),
+      body: (t) => sq(jump(t, 200, 400, 150).sy * jump(t, 800, 400, 150).sy * jump(t, 1440, 560, 220, 1.1).sy),
+      arm: (t) => ({ r: waveArm(t, 150, 3, 14) })
+    }, 0, 160, 2300, 2600) }),
+    good: () => ({ d: 2500, t: smile({
+      hop: (t) => ({ y: jump(t, 160, 380, 110).y }), body: (t) => sq(jump(t, 160, 380, 110).sy),
+      face: (t) => ({ y: 7 * (bump(t, 900, 260) + bump(t, 1180, 260)) }), arm: (t) => ({ r: waveArm(t, 800, 3, 12) })
+    }, 820, 980, 1900, 2150) }),
+    low: () => {
+      const droop = (t) => win(t, 0, 450, 850, 1050);
+      return { d: 2900, t: smile({
+        body: (t) => { const j = jump(t, 1180, 320, 90); return { sy: (1 - 0.06 * droop(t)) * j.sy, sx: (1 + 0.05 * droop(t)) / j.sy }; },
+        hop: (t) => ({ y: jump(t, 1180, 320, 90).y }), face: (t) => ({ y: 12 * droop(t) }),
+        earL: (t) => ({ r: -16 * droop(t) }), earR: (t) => ({ r: 16 * droop(t) }), tail: (t) => ({ r: -10 * droop(t) }),
+        lookL: (t) => ({ y: 14 * droop(t) }), lookR: (t) => ({ y: 14 * droop(t) }), arm: (t) => ({ r: 8 * droop(t) + waveArm(t, 1650, 2, 12) })
+      }, 1550, 1700, 2350, 2600) };
+    },
+    dance: () => {
+      const J = [[150, 360, 110], [560, 360, 110], [970, 360, 110], [1380, 360, 110]], side = (t) => kf([[0, 0], [300, -26], [710, 26], [1120, -26], [1530, 26], [1800, 0]])(t);
+      const all = (t) => J.reduce((a, [T, A, H]) => { const j = jump(t, T, A, H); return { y: a.y + j.y, sy: a.sy * j.sy }; }, { y: 0, sy: 1 });
+      return { d: 3300, t: smile({
+        hop: (t) => ({ y: all(t).y + jump(t, 2050, 600, 230).y, x: side(t), r: side(t - 60) * 0.35, ry: kf([[0, 0], [2080, 0, "l"], [2640, 360]])(t) }),
+        body: (t) => sq(all(t).sy * jump(t, 2050, 600, 230, 1.1).sy), arm: (t) => ({ r: waveArm(t, 100, 5, 15) }), tail: (t) => ({ r: -side(t - 120) * 0.5 })
+      }, 0, 150, 2900, 3200) };
+    }
+  };
+  // idle acts the scheduler picks from, with weights
+  const MK_IDLE = { blink2: 3, earTwitchL: 1.5, earTwitchR: 1.5, earsFlick: 2, tailSwish: 3, tailCurl: 2, leafFlutter: 2, look: 3, tilt: 2, hop: 1, yawn: 1, wave: 2, shimmy: 1, sniff: 2, nod: 3, squint: 2, wink: 1 };
+  const MK_TAPS = ["boing", "roll", "purr", "spin", "startle"];
+  // parts that swing after the body moves (overlapping action): [up-down gain, turn gain, Hz, damping]
+  const MK_FOLLOW = { earL: [0.24, 0.4, 4.5, 0.22], earR: [-0.24, 0.4, 4.5, 0.22], leaf: [0.2, 0.35, 3.2, 0.18], tail: [0.16, 0.3, 2.6, 0.25] };
+
+  /* ---- mascot motion: playing acts ---- */
+  const mkRigs = new Set();
+  let mkIO = null;
+  function mkT(v, k, d3, size) {
+    const sx = (v.s == null ? 1 : v.s) * (v.sx == null ? 1 : v.sx), sy = (v.s == null ? 1 : v.s) * (v.sy == null ? 1 : v.sy);
+    return (d3 ? "perspective(" + size * 5 + "px) " : "") + "translate(" + ((v.x || 0) * k).toFixed(2) + "px," + ((v.y || 0) * k).toFixed(2) + "px) rotate(" + (v.r || 0).toFixed(2) + "deg)" +
+      (d3 ? " rotateY(" + (v.ry || 0).toFixed(2) + "deg)" : "") + " scale(" + sx.toFixed(4) + "," + sy.toFixed(4) + ")";
+  }
+  // follow-through: a damped spring per loose part, pushed by how fast the body speeds up, lands and turns
+  function mkFollow(tr, d) {
+    if (!tr.hop && !tr.body) return;
+    const dt = 5, s = dt / 1000, path = [];
+    for (let t = -dt; t <= d + 2 * dt; t += dt) {
+      const c = Math.max(0, Math.min(d, t)), h = tr.hop ? tr.hop(c) : {}, b = tr.body ? tr.body(c) : {};
+      const sy = (b.sy == null ? 1 : b.sy) * (b.s == null ? 1 : b.s);
+      path.push([(h.y || 0) + (1 - sy) * 700, (h.r || 0) + (b.r || 0)]);
+    }
+    Object.keys(MK_FOLLOW).forEach((n) => {
+      const [gv, gr, hz, z] = MK_FOLLOW[n], w = 2 * Math.PI * hz, out = [];
+      let th = 0, v = 0, big = 0;
+      for (let i = 1; i < path.length - 1; i++) {
+        const ay = (path[i - 1][0] - 2 * path[i][0] + path[i + 1][0]) / (s * s), ar = (path[i - 1][1] - 2 * path[i][1] + path[i + 1][1]) / (s * s);
+        v += (-w * w * th - 2 * z * w * v + gv * ay - gr * ar) * s;
+        th = Math.max(-24, Math.min(24, th + v * s));
+        out.push(th); big = Math.max(big, Math.abs(th));
+      }
+      if (big < 0.3) return;
+      const own = tr[n];
+      tr[n] = (t) => { const p = own ? Object.assign({}, own(t)) : {}; p.r = (p.r || 0) + out[Math.min(out.length - 1, Math.round(t / dt))]; return p; };
+    });
+  }
+  // turn an act into keyframes for each part. Built once per act, size and mood, then reused.
+  const mkCache = new Map();
+  function mkBuild(name, opt, size, cheer) {
+    const key = name + "|" + size + "|" + cheer;
+    if (!opt && mkCache.has(key)) return mkCache.get(key);
+    const spec = MK_ACTS[name](opt), d = spec.d, tr = Object.assign({}, spec.t), k = size / 120 * MK_S, out = { d, parts: [] };
+    mkFollow(tr, d);
+    if (tr.hop && !tr.shadowI) {
+      const h = tr.hop;
+      tr.shadowI = (t) => { const l = Math.min(1, Math.max(0, -(h(t).y || 0)) / 420); return { s: 1 - 0.42 * l, o: 1 - 0.5 * l }; };
+    }
+    const times = [];
+    for (let t = 0; t < d; t += 30) times.push(t);
+    times.push(d);
+    // ease in from rest over the first 60 ms (unless the act starts away from rest) and back to rest over the last 120 ms
+    const weight = (t) => Math.min(spec.from ? 1 : MK_E.s(Math.min(1, t / 60)), MK_E.s(Math.min(1, (d - t) / 120)));
+    Object.keys(tr).forEach((pn) => {
+      const rest = MK_SHOW[pn] ? (cheer && /^cheer/.test(pn) ? 1 : 0) : 1;
+      const vals = times.map((t) => tr[pn](t) || {});
+      const hasT = vals.some((v) => v.x || v.y || v.r || v.ry || v.s != null || v.sx != null || v.sy != null), hasO = vals.some((v) => v.o != null);
+      const d3 = vals.some((v) => v.ry);
+      // whole turns end where they started: drop the turns once complete, with a seamless double key
+      const dup = {};
+      ["r", "ry"].forEach((key) => {
+        const turns = Math.round((vals[vals.length - 1][key] || 0) / 360);
+        if (!turns) return;
+        const i = vals.findIndex((v, j) => vals.slice(j).every((w) => Math.abs((w[key] || 0) - 360 * turns) < 90));
+        vals.forEach((v, j) => { if (j >= i) { if (j === i) dup[j] = Object.assign({}, v); v[key] -= 360 * turns; } });
+      });
+      const frame = (v, t) => {
+        const f = { offset: t / d }, w = weight(t);
+        if (hasT) {
+          const o = {};
+          ["x", "y", "r", "ry"].forEach((q) => { if (v[q]) o[q] = v[q] * w; });
+          ["s", "sx", "sy"].forEach((q) => { if (v[q] != null) o[q] = 1 + (v[q] - 1) * w; });
+          f.transform = mkT(o, k, d3, size);
+        }
+        if (hasO) {
+          const o = v.o == null ? 1 : v.o, shown = MK_SHOW[pn] ? Math.max(rest, o) : Math.min(rest, o);
+          f.opacity = +(rest + (shown - rest) * w).toFixed(3);
+        }
+        return f;
+      };
+      const frames = [];
+      times.forEach((t, j) => { if (dup[j]) frames.push(frame(dup[j], t)); frames.push(frame(vals[j], t)); });
+      // a held pose needs only its first and last key
+      const same = (a, b) => a.transform === b.transform && a.opacity === b.opacity;
+      const keep = frames.filter((f, j) => j === 0 || j === frames.length - 1 || !(same(f, frames[j - 1]) && same(f, frames[j + 1])));
+      if (keep.length > 2 || !same(keep[0], keep[keep.length - 1])) out.parts.push({ pn, frames: keep, hasT, hasO });
+    });
+    if (!opt) mkCache.set(key, out);
+    return out;
+  }
+  function mkPlay(rig, name, opt) {
+    if (!MK_ACTS[name] || !rig || reduceMotion) return 0;
+    const act = mkBuild(name, opt, rig.size, rig.root.classList.contains("cheer")), d = act.d;
+    act.parts.forEach(({ pn, frames, hasT, hasO }) => {
+      (rig.parts[pn] || []).forEach((el) => {
+        const old = rig.anims.get(el);
+        let fr = frames;
+        if (old && old.playState === "running") {
+          // an act is still moving this part: start from where it is now instead of jumping
+          const cs = getComputedStyle(el), first = { offset: 0 };
+          if (hasT) first.transform = cs.transform;
+          if (hasO) first.opacity = cs.opacity;
+          fr = [first].concat(frames.filter((f) => f.offset * d >= 120));
+        }
+        if (old) old.cancel();
+        const a = el.animate(fr, { duration: d, easing: "linear" });
+        rig.anims.set(el, a);
+        a.onfinish = () => { if (rig.anims.get(el) === a) rig.anims.delete(el); };
+      });
+    });
+    rig.busy = Math.max(rig.busy, performance.now() + d);
+    return d;
+  }
+  // build the likely acts ahead of time, one per idle moment, so starting one costs almost nothing
+  function mkWarm(rig) {
+    const todo = Object.keys(MK_IDLE).concat(MK_TAPS, ["blink"]).filter((n) => !mkCache.has(n + "|" + rig.size + "|" + rig.root.classList.contains("cheer")));
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+    const next = () => { if (!todo.length || !rig.root.isConnected) return; mkBuild(todo.shift(), null, rig.size, rig.root.classList.contains("cheer")); idle(next); };
+    idle(next);
+  }
+  function mkSeq(rig, names) {
+    let at = 0;
+    names.forEach((n) => {
+      if (!at) { at = mkPlay(rig, n) - 120; return; }
+      setTimeout(() => { if (rig.root.isConnected) mkPlay(rig, n); }, at);
+      at += (MK_ACTS[n] ? MK_ACTS[n]().d : 0) - 120;
+    });
+    return at;
+  }
+
+  /* ---- mascot motion: idle life, the scheduler, and only while on screen ---- */
+  function mkIdle(rig) {
+    const k = rig.k, loop = (pn, a, b, ms, delay) => rig.parts[pn].forEach((el) => rig.idle.push(el.animate([{ transform: a }, { transform: b }],
+      { duration: ms, delay: delay || 0, iterations: Infinity, direction: "alternate", easing: "cubic-bezier(.45, 0, .55, 1)" })));
+    loop("breath", "translate(0px,0px) scale(1,1)", "translate(0px," + (-12 * k).toFixed(2) + "px) scale(.99,1.02)", 1700);
+    loop("shadowI", "scale(1,1)", "scale(.93,.93)", 1700);
+    loop("tailI", "rotate(-3deg)", "rotate(5deg)", 1300, -450);
+    loop("leafI", "rotate(-3deg)", "rotate(4deg)", 1550, -800);
+  }
+  function mkSchedule(rig, wait) {
+    clearTimeout(rig.timer);
+    if (rig.on) rig.timer = setTimeout(() => mkTick(rig), wait != null ? wait : 3000 + Math.random() * 4000);
+  }
+  function mkTick(rig) {
+    if (!rig.root.isConnected) return mkDrop(rig);
+    if (!rig.on) return;
+    const now = performance.now();
+    if (now < rig.busy) return mkSchedule(rig, rig.busy - now + 800 + Math.random() * 1500);
+    const h = new Date().getHours(), late = h >= 22 || h < 5, cheer = rig.root.classList.contains("cheer");
+    const pool = Object.keys(MK_IDLE).filter((n) => n !== rig.last && (n !== "nod" || late) && !(cheer && /^(look|squint|wink|nod|sniff)$/.test(n)));
+    let r = Math.random() * pool.reduce((a, n) => a + MK_IDLE[n], 0), name = pool[0];
+    for (const n of pool) { r -= MK_IDLE[n]; if (r <= 0) { name = n; break; } }
+    rig.last = name;
+    const d = mkPlay(rig, name);
+    mkSchedule(rig, Math.max(d + 900, 3000 + Math.random() * 4000));
+  }
+  function mkBlink(rig) {
+    clearTimeout(rig.blinkT);
+    if (!rig.on) return;
+    rig.blinkT = setTimeout(() => {
+      if (!rig.root.isConnected) return mkDrop(rig);
+      if (performance.now() > rig.busy && !rig.root.classList.contains("cheer")) mkPlay(rig, Math.random() < 0.8 ? "blink" : "blink2");
+      mkBlink(rig);
+    }, 2400 + Math.random() * 3600);
+  }
+  function mkActive(rig, on) {
+    on = !!on && document.visibilityState === "visible";
+    if (rig.on === on) return;
+    rig.on = on;
+    if (on) { rig.idle.forEach((a) => a.play()); mkSchedule(rig); mkBlink(rig); }
+    else { clearTimeout(rig.timer); clearTimeout(rig.blinkT); rig.idle.forEach((a) => a.pause()); }
+  }
+  function mkDrop(rig) {
+    mkActive(rig, false);
+    rig.anims.forEach((a) => a.cancel());
+    rig.idle.forEach((a) => a.cancel());
+    if (mkIO) mkIO.unobserve(rig.root);
+    mkRigs.delete(rig);
+    rig.root.mk = null;
+  }
+  // bring one cat to life; first: an act or a list of acts to open with
+  function mkMount(root, first) {
+    mkRigs.forEach((r) => { if (!r.root.isConnected) mkDrop(r); });
+    if (!root || reduceMotion || !root.animate || !root.classList.contains("mascot")) return;
+    const size = parseFloat(root.style.width) || 112, parts = {};
+    ["shadowI", "hop", "feet", "breath", "body", "tailI", "tail", "earL", "earR", "arm", "leafI", "leaf", "face", "eyeL", "eyeR", "lookL", "lookR",
+      "pupilL", "pupilR", "cheerL", "cheerR", "sleepL", "sleepR", "mouth", "mouthO", "nose"].forEach((n) => { parts[n] = Array.from(root.querySelectorAll(".mk-" + n)); });
+    const rig = { root, parts, size, k: size / 120 * MK_S, anims: new Map(), idle: [], on: false, busy: 0, last: "", taps: Math.floor(Math.random() * MK_TAPS.length), look: { x: 0, y: 0 } };
+    root.mk = rig;
+    mkRigs.add(rig);
+    mkIdle(rig);
+    rig.idle.forEach((a) => a.pause());
+    if (!mkIO) {
+      mkIO = new IntersectionObserver((list) => list.forEach((e) => { const r = e.target.mk; if (r) { r.seen = e.isIntersecting; if (!e.target.isConnected) mkDrop(r); else mkActive(r, r.seen); } }));
+      document.addEventListener("visibilitychange", () => mkRigs.forEach((r) => mkActive(r, r.seen)));
+    }
+    mkIO.observe(root);
+    rig.idle.forEach((a) => a.play());
+    if (first) mkSeq(rig, [].concat(first));
+    setTimeout(() => mkWarm(rig), 1500);
+  }
+  // the Today cat: pops in, and waves hello the first time each day
+  function mkToday(root, met) {
+    let hello = false;
+    try { hello = localStorage.getItem("shuoba.cat") !== dayKey(); if (hello) localStorage.setItem("shuoba.cat", dayKey()); } catch (e) { /* optional */ }
+    mkMount(root, ["enter"].concat(met ? ["boing"] : [], hello ? ["greet"] : []));
+  }
+  // the result screen: a reaction that fits the score
+  function mkResult(o) {
+    const t = (o.tiles || []).find((x) => /^(Score|First try|Quiz)$/.test(x[0]));
+    let pct = -1;
+    if (t) { const m = String(t[1]).match(/(\d+)\s*\/\s*(\d+)/), p = String(t[1]).match(/(\d+)\s*%/); pct = m && +m[2] ? m[1] / m[2] * 100 : p ? +p[1] : -1; }
+    if (pct < 0) return o.mood === "cheer" && /best|perfect/i.test(o.title || "") ? "perfect" : "good";
+    return pct >= 90 ? "perfect" : pct >= 60 ? "good" : "low";
+  }
+  function mkHero(name) { const r = $("heroMascot").firstElementChild; if (r && r.mk) mkPlay(r.mk, name); }
+
+  // tap the cat: it reacts (a different way each time) and, on the Today screen, says something in Mandarin
   const SAYINGS = [
     ["加油！", "Jiāyóu!", "You can do it!"], ["你好！", "Nǐ hǎo!", "Hello!"], ["喵！", "Miāo!", "Meow!"],
     ["很棒！", "Hěn bàng!", "Great job!"], ["慢慢来。", "Mànmàn lái.", "Take your time."],
@@ -222,12 +702,13 @@
     ["今天也要加油！", "Jīntiān yě yào jiāyóu!", "Keep it up today too!"]
   ];
   let sayTimer = 0;
-  function pet(svg) {
-    svg.classList.remove("pet"); void svg.getBoundingClientRect(); svg.classList.add("pet");
-    clearTimeout(svg.petTimer);
-    svg.petTimer = setTimeout(() => svg.classList.remove("pet"), 1200);
-    sfx("pair"); buzz(10);
-    if (!svg.parentNode || svg.parentNode.id !== "heroMascot") return;
+  function pet(node) {
+    const rig = node.mk;
+    let d = 0;
+    if (rig) { d = mkPlay(rig, MK_TAPS[rig.taps++ % MK_TAPS.length]); mkSchedule(rig, d + 2500 + Math.random() * 3000); }
+    else { node.classList.remove("pet"); void node.offsetWidth; node.classList.add("pet"); clearTimeout(node.petTimer); node.petTimer = setTimeout(() => node.classList.remove("pet"), 1200); }
+    sfx("pet"); buzz(10);
+    if (!node.parentNode || node.parentNode.id !== "heroMascot") return;
     const s = pick(SAYINGS), box = $("heroSay");
     box.innerHTML = "";
     box.append(el("b", null, s[1]), el("span", null, s[2]));
@@ -235,18 +716,38 @@
     box.parentNode.classList.add("talking");
     speak(s[0], true);
     clearTimeout(sayTimer);
+    if (rig) setTimeout(() => { if (!box.hidden && rig.on) mkPlay(rig, "talk", { d: 2600 - d }); }, Math.max(0, d - 250));
     sayTimer = setTimeout(() => { box.hidden = true; box.parentNode.classList.remove("talking"); }, 2600);
   }
-  // the big cat's eyes follow your finger
+  // the eyes follow your finger, eased in one animation-frame loop that stops when they settle
+  const mkPtr = { x: 0, y: 0, t: -1e9 };
+  let mkRaf = 0, mkLast = 0, mkBack = 0;
   function lookAt(e) {
-    if (currentView !== "today") return;
-    const svg = $("heroMascot").firstElementChild;
-    if (!svg) return;
-    const r = svg.getBoundingClientRect();
-    const dx = e.clientX - (r.left + r.width * 0.55), dy = e.clientY - (r.top + r.height * 0.42);
-    const d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 120) * 22;
-    svg.style.setProperty("--lx", ((dx / d) * k).toFixed(1));
-    svg.style.setProperty("--ly", ((dy / d) * k).toFixed(1));
+    if (reduceMotion || !mkRigs.size) return;
+    mkPtr.x = e.clientX; mkPtr.y = e.clientY; mkPtr.t = performance.now();
+    if (!mkRaf) { mkLast = 0; mkRaf = requestAnimationFrame(mkLoop); }
+  }
+  function mkLoop(now) {
+    const dt = mkLast ? Math.min(64, now - mkLast) : 16, fresh = now - mkPtr.t < 2500, a = 1 - Math.exp(-dt / 80);
+    mkLast = now;
+    let moving = false;
+    mkRigs.forEach((rig) => {
+      if (!rig.on || !rig.parts.pupilL.length) return;
+      let tx = 0, ty = 0;
+      if (fresh) {
+        const r = rig.root.getBoundingClientRect(), dx = mkPtr.x - (r.left + r.width * 0.58), dy = mkPtr.y - (r.top + r.height * 0.44);
+        const dd = Math.hypot(dx, dy) || 1, m = Math.min(1, dd / (r.width * 1.2)) * 24;
+        tx = Math.max(-14, Math.min(22, dx / dd * m)); ty = dy / dd * m * 0.9; // the right eye has little room on its left
+      }
+      const L = rig.look;
+      L.x += (tx - L.x) * a; L.y += (ty - L.y) * a;
+      if (Math.abs(tx - L.x) > 0.05 || Math.abs(ty - L.y) > 0.05) moving = true; else { L.x = tx; L.y = ty; }
+      const s = "translate(" + (L.x * rig.k).toFixed(2) + "px," + (L.y * rig.k).toFixed(2) + "px)";
+      if (s !== L.s) { L.s = s; rig.parts.pupilL.concat(rig.parts.pupilR).forEach((p) => { p.style.transform = s; }); }
+    });
+    mkRaf = moving ? requestAnimationFrame(mkLoop) : 0;
+    clearTimeout(mkBack);
+    if (!moving && fresh) mkBack = setTimeout(() => { if (!mkRaf) { mkLast = 0; mkRaf = requestAnimationFrame(mkLoop); } }, 2510 - (now - mkPtr.t));
   }
 
   /* ---------------- storage ---------------- */
@@ -768,7 +1269,7 @@
     if (!o) { o = el("div", "goal-pop"); o.id = "goalPop"; document.body.appendChild(o); }
     o.innerHTML = '<div class="rays"></div>';
     const box = el("div", "goal-box");
-    box.innerHTML = mascot("cheer", 180);
+    box.innerHTML = mascot("cheer", 180); mkMount(box.firstElementChild, "dance");
     box.append(el("h1", null, title), el("p", null, text), el("span", null, "Tap to continue"));
     o.appendChild(box);
     o.hidden = false;
@@ -1034,7 +1535,7 @@
     $("runCount").textContent = "";
     $("combo").hidden = true;
     const box = $("runPanel");
-    box.innerHTML = mascot(o.mood || "cheer", 132);
+    box.innerHTML = mascot(o.mood || "cheer", 132); mkMount(box.firstElementChild, mkResult(o));
     box.appendChild(el("h1", null, o.title));
     if (o.text) box.appendChild(el("p", "muted", o.text));
     if (o.tiles) {
@@ -3353,7 +3854,7 @@
   }
   function emptyRow(text) {
     const li = el("li", "blank-li");
-    li.innerHTML = mascot("happy", 88);
+    li.innerHTML = mascot("happy", 88); mkMount(li.firstElementChild, "enter");
     li.appendChild(el("div", null, text));
     return li;
   }
@@ -3561,7 +4062,7 @@
     $("greet").textContent = hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
     const met = goalMet(), started = todaySeconds() >= 30;
     const known = learned();
-    $("heroMascot").innerHTML = mascot(met ? "cheer" : "happy", 112);
+    $("heroMascot").innerHTML = mascot(met ? "cheer" : "happy", 112); mkToday($("heroMascot").firstElementChild, met);
     // say exactly what Start will open
     const plan = planCards(ALL, "mix"), fresh = plan.filter(isNew).length, review = plan.length - fresh;
     const lightToday = state.light.includes(dayKey());
@@ -4132,6 +4633,7 @@
     initSheets();
     $("btnSettings").onclick = () => show("settings");
     $("btnStart").onclick = () => startCards(ALL, { flow: true, back: "today" });
+    $("btnStart").addEventListener("pointerdown", () => mkHero("ready"), { passive: true });
     $("btnLight").onclick = () => startCards(ALL, { mode: "mix", size: LIGHT_SIZE, light: true, back: "today" });
     $("tilePhrases").onclick = () => show("practice");
     $("tileWords").onclick = () => show("words");
@@ -4259,7 +4761,7 @@
 
   // exposed for automated tests
   window.__shuoba = {
-    segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate,
+    segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate, mascotAct: (name, opt) => { let n = 0; mkRigs.forEach((r) => { if (r.root.isConnected && mkPlay(r, name, opt)) n++; }); return n; }, mascotActs: () => Object.keys(MK_ACTS), get mascotRigs() { return Array.from(mkRigs); },
     vocab, wordPlan, enMatches, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get quiz() { return quiz; }, get state() { return state; }, get all() { return ALL; },
     sfx, SBUF, resumable, resumeRun, novelFirst, dictSearch, dictEntry, DICT, sentSearch, sentEntry, SENT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
