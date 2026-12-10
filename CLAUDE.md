@@ -114,10 +114,16 @@ cd chinese-practice && python3 -m http.server 8765
 - 105 phrases with a pattern note fall into none of the 163 pattern groups (one-off labels). The slot formulas, hooks and "watch out" lines were written by a helper model and not reviewed by a native speaker.
 - Struggles does not rank missed patterns; they only appear in the session history.
 - The stylesheet has no single spacing scale; later blocks override earlier ones.
-- Ideas offered but not built: listening stages and typing stages in Climb, a daily challenge, swap-one-word drills (would fit the pattern drill), situation packs.
+- Ideas offered but not built: listening stages and typing stages in Climb, a daily challenge, situation packs.
+- Pattern ideas offered in December 2026, not built yet, in suggested order:
+  1. Swap-one-word drill: show a known sentence, change one slot, the learner says the new sentence. Fits inside the pattern drill.
+  2. One due pattern mixed into Today's Start (today only the nudge card offers due patterns).
+  3. Missed patterns ranked in Struggles, with a one-tap drill of the weakest three.
+  4. Pattern of the day: one line on Today with the formula and one example with audio.
 
 ## Workflow
 
 - Commit and push after each finished change. Open a pull request only when asked.
+- The owner's installed app only updates from `main`. In December 2026 the owner asked for finished work to be pushed to `main`, because Update did nothing while the work sat on a session branch. Ask before pushing to `main` in a new session unless the owner has said so again.
 - No model names in commits, code or files.
 - Tell the owner how to get the change: redeploy the `chinese-practice` folder, open the app, tap Update. On iPhone the home screen icon only changes when the app is removed and added again (export a backup in Settings first).
