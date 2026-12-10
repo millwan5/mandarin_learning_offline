@@ -428,7 +428,7 @@
       b.setAttribute("aria-pressed", on);
       b.setAttribute("aria-label", on ? "Saved. Tap to remove" : "Save");
     };
-    b.onclick = (e) => { e.stopPropagation(); toggleSaved(kind, key); paint(); };
+    b.onclick = (e) => { e.stopPropagation(); toggleSaved(kind, key); paint(); b.classList.remove("just"); void b.offsetWidth; b.classList.add("just"); };
     paint();
     return b;
   }
@@ -2895,11 +2895,15 @@
     const paint = () => {
       const on = isSaved(kind, key);
       b.innerHTML = ICON.bookmark;
-      b.appendChild(document.createTextNode(on ? "Saved" : "Save to practise"));
+      b.appendChild(document.createTextNode(on ? "Saved. Tap to remove" : "Save to practise"));
       b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", on);
     };
-    b.onclick = () => { toggleSaved(kind, key); paint(); if (currentView === "library") renderLibrary(); };
+    b.onclick = () => {
+      toggleSaved(kind, key); paint();
+      b.classList.remove("just"); void b.offsetWidth; b.classList.add("just");
+      if (currentView === "library") renderLibrary();
+    };
     paint();
     return b;
   }

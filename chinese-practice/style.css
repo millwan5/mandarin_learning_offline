@@ -959,3 +959,10 @@ html, body { overscroll-behavior: auto; overscroll-behavior-y: contain; }
 .list.paged.dragging { transition: none; }
 .list.page-next { animation: inRight .32s cubic-bezier(.2, .9, .3, 1) backwards; }
 .list.page-prev { animation: inLeft .32s cubic-bezier(.2, .9, .3, 1) backwards; }
+
+/* ---------------- a saved thing looks saved: filled gold, not just a word change ---------------- */
+.save-wide.on, .gl-save.on { background: var(--gold-soft); border-color: var(--gold); --btn-edge: var(--gold); color: var(--gold-text); }
+.save-wide.on svg, .gl-save.on svg { color: var(--gold); }
+.save-wide.just { animation: pop .32s ease; }
+.save-btn.on { color: var(--gold); }
+.save-btn.just svg { animation: pop .32s ease; }
