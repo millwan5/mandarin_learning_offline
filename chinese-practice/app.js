@@ -418,7 +418,6 @@
     }
     save();
     buzz(8);
-    toast(kind === "t" ? (on ? "Saved to My patterns" : "Removed from My patterns") : on ? "Saved. Practise it from Saved." : "Removed from Saved");
     return on;
   }
   // a bookmark button that flips between saved and not saved
@@ -726,13 +725,15 @@
 
   /* ---------------- toast ---------------- */
   let toastTimer;
+  // A toast is only for things the screen does not already show (an error, where something went).
+  // A button that changes its own look when tapped needs none. It sits at the top and never takes taps.
   function toast(msg) {
     const t = $("toast");
     t.hidden = true; void t.offsetWidth; // restart the animation
     t.textContent = msg;
     showNow(t);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => leave(t), 3200);
+    toastTimer = setTimeout(() => leave(t), 2400);
   }
   // Nothing should vanish in one frame: leave() plays the element's way out (CSS class "leaving"),
   // then hides it. showNow() brings it back and cancels a way out that is still playing.
@@ -846,7 +847,6 @@
         const on = !(wrec(w.h) && wrec(w.h).flag);
         setFlag(w, on);
         b.classList.toggle("unsure", on);
-        toast(on ? "Added to Words practice" : "Removed from Words practice");
       });
       if (flaggable && wrec(x.h) && wrec(x.h).flag) b.classList.add("unsure");
       const hz = el("span", "hz", x.h); hz.lang = "zh-CN";
@@ -881,14 +881,12 @@
     if (w && sel.length === 1 && w.t !== "dict") {
       const on = !(wrec(h) && wrec(h).flag);
       setFlag(w, on);
-      toast(on ? "Added to Words practice" : "Removed from Words practice");
       return on;
     }
     if (isSaved("w", h)) {
       delete state.saved.w[h];
       if (wrec(h)) delete wrec(h).flag;
       save();
-      toast("Removed from Words practice");
       return false;
     }
     if (!w) {
@@ -902,7 +900,6 @@
     wprog(h).flag = true;
     save();
     buzz(8);
-    toast(sel.length > 1 ? "Saved as one. It leads your next Words session." : "Added to Words practice");
     return true;
   }
   // the sentence word by word: pinyin on top, meaning underneath. Tap a word to hear it. On a card, tapping also
