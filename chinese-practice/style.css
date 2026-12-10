@@ -613,13 +613,11 @@ main { position: relative; }
 .climb-why { font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 @media (prefers-reduced-motion: reduce) { .climb-plus { animation: none; opacity: 0; } }
 
-/* ---------- brand: the wordmark (index.html), set in Newscade Chonk, the owner's own font. The letters are
-   the font's outlines copied into the SVG as paths, so no font file is loaded. Layers: block shadow, outline, fills. */
+/* ---------- brand: the wordmark (index.html), "MandaCat" set in Fredoka SemiBold (SIL Open Font License).
+   The letters are the font's outlines copied into the SVG as paths by tools/make_wordmark.py, so no font file is loaded. */
 .brand { display: flex; align-items: center; min-width: 0; }
-.wordmark { display: block; height: 32px; width: auto; --wm-line: #241c17; --wm-fill: #ffffff; }
-:root[data-theme="dark"] .wordmark { --wm-line: #5a2d0c; --wm-fill: #fffaf2; }
-.wordmark .wm-line { fill: var(--wm-line); stroke: var(--wm-line); }
-.wordmark .wm-a { fill: var(--wm-fill); }
+.wordmark { display: block; height: 26px; width: auto; }
+.wordmark .wm-a { fill: currentColor; }
 .wordmark .wm-b { fill: var(--brand); }
 
 /* ---------- words tab ---------- */
