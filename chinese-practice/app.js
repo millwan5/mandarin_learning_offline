@@ -2197,7 +2197,7 @@
     if (nSaved) rows.push(["bookmark", "Saved words", plural(nSaved, "word") + " you saved", () => startWords({ only: shuffle(savedWords()) })]);
     if (flagged) rows.push(["trouble", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords() })]);
     rows.push(["search", "All words", "Browse and search " + scope.length.toLocaleString() + " words", () => show("wordlist")]);
-    rows.push(["library", "Dictionary", "Look up any word, English or pinyin", () => show("dict")]);
+    rows.push(["library", "Dictionary", "Look up any word or sentence", () => show("dict")]);
     $("wfilterLabel").textContent = (s.wtopic ? TOPIC_NAMES[s.wtopic] : "All topics") + " · from " + ["", "Basics", "Common", "Wider", "Advanced"][s.wlevel];
     $("wfilterCount").textContent = plural(scope.length, "word");
     rows.forEach(([icon, title, sub, fn]) => {
@@ -2640,6 +2640,23 @@
     paint();
     return b;
   }
+  // a sentence from the sentence bank becomes one of the learner's own phrases, saved for practice
+  function addToMine(p) {
+    const b = btn("btn wide save-wide");
+    b.innerHTML = ICON.bookmark;
+    b.appendChild(document.createTextNode("Add to my phrases"));
+    b.onclick = () => {
+      if (byId(p.id)) return;
+      state.custom.push({ id: p.id, hanzi: p.hanzi, pinyin: p.pinyin, english: p.english, category: p.category, level: p.level });
+      state.saved.p[p.id] = Date.now();
+      save(); reindex(); renderFilter(); buzz(8);
+      b.classList.add("on");
+      b.lastChild.textContent = "Added";
+      toast("Added. Find it in Library, Saved, and in your flashcards.");
+      if (currentView === "dict") renderDict();
+    };
+    return b;
+  }
   function openDetail(p) {
     const b = $("detailBody");
     b.innerHTML = "";
@@ -2647,13 +2664,13 @@
     const hz = el("div", "hanzi hz", p.hanzi); hz.lang = "zh-CN";
     const listen = el("div", "listen");
     fillListen(listen, () => p.hanzi);
-    b.append(el("div", "detail-en", p.english), py, hz, listen, savedToggle("p", p.id));
+    b.append(el("div", "detail-en", p.english), py, hz, listen, p.bank ? addToMine(p) : savedToggle("p", p.id));
     if (p.tip) { const n = el("div", "note tip"); fillNote(n, "Memory tip", p.tip); b.appendChild(n); }
     if (p.pattern) { const n = el("div", "note pattern"); fillNote(n, "Pattern", p.pattern); patLink(n, p, currentView === "run"); b.appendChild(n); }
     const w = el("div", "note plainbox");
     w.append(el("b", "note-h", "Word by word"), glossRow(p));
     b.appendChild(w);
-    b.appendChild(el("p", "muted small meta", p.category + " · " + LEVELS[p.level || 1] + (isLearned(p) ? " · learned" : "")));
+    if (!p.bank) b.appendChild(el("p", "muted small meta", p.category + " · " + LEVELS[p.level || 1] + (isLearned(p) ? " · learned" : "")));
     if (state.custom.includes(p)) {
       b.appendChild(btn("btn btn-miss wide", "Delete this phrase", () => {
         if (!confirm("Delete this phrase?\n" + p.pinyin)) return;
@@ -2698,27 +2715,118 @@
   /* ---------------- dictionary: all of CC-CEDICT, searched on the device ---------------- */
   // dict.txt: one entry per line, "characters \t pinyin \t English \t flags", most common first.
   // flags = a digit (0 rare to 8 very common), then n for a name or place, i for an idiom.
-  const DICT = { rows: null, keys: null, loading: false, failed: false };
+  const DICT = { file: "dict.txt", rows: null, keys: null, loading: false, failed: false };
+  // sentences.txt: Tatoeba sentence pairs, "characters \t pinyin \t English \t flags", easiest and shortest first.
+  // flags = level digit (1 easy, 2 everyday, 3 harder), then q for a question.
+  const SENT = { file: "sentences.txt", rows: null, keys: null, loading: false, failed: false };
+  const SENT_FILTERS = [["all", "All"], ["easy", "Easy"], ["short", "Short"], ["q", "Questions"]];
+  let dictMode = "w";
+  function bank() { return dictMode === "s" ? SENT : DICT; }
   const DICT_SEEN = new Map(); // characters -> entry opened from the dictionary, so Save knows its pinyin and meaning
   const DICT_FILTERS = [["all", "All"], ["common", "Common"], ["one", "One character"], ["idiom", "Idioms"], ["name", "Names and places"]];
   const DICT_BROWSE = 400;
   let dictFilter = "all", dictLimit = 50, dictTimer = 0, dictLast = null;
   // lower case, no tone marks, no apostrophes: what a search is compared against
   function fold(s) { return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]/g, ""); }
-  function loadDict() {
-    if (DICT.rows || DICT.loading) return;
-    DICT.loading = true;
-    DICT.failed = false;
-    fetch("dict.txt").then((r) => { if (!r.ok) throw new Error("no dictionary"); return r.text(); }).then((t) => {
-      DICT.rows = t.split("\n");
-      DICT.keys = fold(t).split("\n"); // same line numbers as rows
-      DICT.loading = false;
+  function loadDict(B) {
+    if (B.rows || B.loading) return;
+    B.loading = true;
+    B.failed = false;
+    fetch(B.file).then((r) => { if (!r.ok) throw new Error("not downloaded"); return r.text(); }).then((t) => {
+      B.rows = t.split("\n");
+      B.keys = fold(t).split("\n"); // same line numbers as rows
+      B.loading = false;
       if (currentView === "dict") renderDict();
     }).catch(() => {
-      DICT.loading = false;
-      DICT.failed = true;
+      B.loading = false;
+      B.failed = true;
       if (currentView === "dict") renderDict();
     });
+  }
+  function sentPass(row, f) {
+    if (f === "all") return true;
+    if (f === "short") return row.indexOf("\t") <= 7;
+    const fl = row.slice(row.lastIndexOf("\t") + 1);
+    return f === "easy" ? fl.charCodeAt(0) === 49 : fl.indexOf("q") > 0;
+  }
+  // Sentences: an exact English match first, then whole pinyin words, whole English words, looser matches.
+  // Within one kind the easier, shorter sentence wins (lines are stored easiest first).
+  function sentSearch(raw, f) {
+    const rows = SENT.rows, keys = SENT.keys, n = rows.length, out = [];
+    const q = fold(raw.trim()).replace(/\s+/g, " ").replace(/[.?!,]+$/, "");
+    if (!q) {
+      for (let i = 0; i < n && out.length < DICT_BROWSE; i++) {
+        if (f === "easy" && rows[i].charCodeAt(rows[i].lastIndexOf("\t") + 1) !== 49) break;
+        if (sentPass(rows[i], f)) out.push(i);
+      }
+      return out;
+    }
+    const han = /[\u3400-\u9fff]/.test(q);
+    const qw = han ? "" : q.replace(/[^a-z ]/g, "").replace(/v/g, "u").trim(), qp = qw.replace(/ /g, "");
+    if (!han && q.length < 2) return out;
+    const wb = han ? null : new RegExp("(^|[^a-z])" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z])");
+    for (let i = 0; i < n; i++) {
+      const k = keys[i];
+      if (f !== "all" && !sentPass(rows[i], f)) continue;
+      const a = k.indexOf("\t"), b = k.indexOf("\t", a + 1), c = k.lastIndexOf("\t");
+      let s = 0;
+      if (han) s = k.slice(0, a).includes(q) ? 50 : 0;
+      else {
+        const e = k.slice(b + 1, c);
+        if (e.includes(q)) s = e.replace(/[.?!]+$/, "") === q ? 100 : wb.test(e) ? 50 : 15;
+        if (s < 60 && qp.length > 1) {
+          const p = k.slice(a + 1, b).replace(/[^a-z ]/g, "");
+          if (p.includes(qw) && (" " + p + " ").includes(" " + qw + " ")) s = 60;
+          else if (!s && qp.length > 3 && p.replace(/ /g, "").includes(qp)) s = 12;
+        }
+      }
+      if (s) out.push([s * 1e6 - i * 10, i]);
+    }
+    // nothing holds the whole search: look for sentences that hold every word of it
+    if (!out.length && !han && q.includes(" ")) {
+      const words = q.split(" ").filter((w) => w.length > 2 && !/^(the|and|are|was|you|for|does|did)$/.test(w));
+      if (words.length > 1) {
+        for (let i = 0; i < n; i++) {
+          const k = keys[i];
+          if (!k.includes(words[0]) || (f !== "all" && !sentPass(rows[i], f))) continue;
+          const e = k.slice(k.indexOf("\t", k.indexOf("\t") + 1) + 1, k.lastIndexOf("\t"));
+          if (words.every((w) => e.includes(w))) out.push([-i, i]);
+        }
+      }
+    }
+    out.sort((x, y) => y[0] - x[0]);
+    return out.map((v) => v[1]);
+  }
+  function sentId(hanzi) {
+    let h = 5381;
+    for (let i = 0; i < hanzi.length; i++) h = ((h * 33) ^ hanzi.charCodeAt(i)) >>> 0;
+    return "t" + h.toString(36);
+  }
+  // a rough topic for a sentence added from the bank, so the topic filter still makes sense
+  const SENT_TOPICS = [
+    ["food", /\b(eat|ate|food|hungry|thirsty|drink|tea|coffee|rice|noodle|meal|breakfast|lunch|dinner|cook|restaurant|delicious|fruit|meat|water)/],
+    ["health", /\b(sick|ill|doctor|hospital|medicine|pain|hurt|fever|cold|headache|tired|sleep|health)/],
+    ["shopping", /\b(buy|bought|price|cheap|expensive|money|pay|paid|shop|store|sell|sold|cost)/],
+    ["travel", /\b(train|bus|plane|airport|station|ticket|hotel|travel|trip|taxi|car|drive|road|map|flight)/],
+    ["work", /\b(work|job|office|boss|meeting|school|class|teacher|student|study|exam|homework|company)/],
+    ["tech", /\b(phone|computer|internet|email|online|app|battery|password|wifi|website)/],
+    ["home", /\b(home|house|room|door|window|kitchen|bed|clean|wash|table|chair|key)/],
+    ["plans", /\b(tomorrow|tonight|weekend|next week|plan|will|going to|later|o'clock|when)/],
+    ["feelings", /\b(happy|sad|angry|afraid|worried|love|like|hate|feel|sorry|glad|excited|bored)/]
+  ];
+  function sentTopic(en) {
+    const e = en.toLowerCase(), hit = SENT_TOPICS.find((t) => t[1].test(e) && CATEGORIES.includes(t[0]));
+    return hit ? hit[0] : CATEGORIES.includes("people") ? "people" : CATEGORIES[0];
+  }
+  function sentEntry(i) {
+    const x = SENT.rows[i].split("\t");
+    return { id: sentId(x[0]), hanzi: x[0], pinyin: x[1], english: x[2], category: sentTopic(x[2]), level: Math.min(3, +x[3].charAt(0) || 2), bank: true };
+  }
+  function sentRow(d) {
+    const own = byId(d.id);
+    const li = phraseRow(own || d, { mark: !!own });
+    li.onclick = () => openDetail(byId(d.id) || d);
+    return li;
   }
   function dictPass(row, f) {
     if (f === "all") return true;
@@ -2806,25 +2914,33 @@
   function renderDict() {
     const chips = $("dictChips");
     chips.innerHTML = "";
-    DICT_FILTERS.forEach(([id, label]) => chips.appendChild(btn("chip" + (dictFilter === id ? " active" : ""), label, () => {
+    const B = bank(), sent = dictMode === "s";
+    document.querySelectorAll("#dictSeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.dict === dictMode));
+    $("dictCredit").textContent = sent
+      ? "Sentences: Tatoeba (tatoeba.org), licence CC BY 2.0 FR. The pinyin is made by computer, so a tone can be wrong now and then."
+      : "Dictionary data: CC-CEDICT, published by MDBG, licence CC BY-SA 4.0.";
+    (sent ? SENT_FILTERS : DICT_FILTERS).forEach(([id, label]) => chips.appendChild(btn("chip" + (dictFilter === id ? " active" : ""), label, () => {
       dictFilter = id; dictLimit = 50; renderDict();
     })));
     const ul = $("dictList"), info = $("dictInfo");
     ul.innerHTML = "";
-    if (!DICT.rows) {
-      loadDict();
-      info.textContent = DICT.failed
-        ? "The dictionary has not been downloaded yet. It downloads once, about 4 MB, then works offline. Connect to the internet and open this screen again."
-        : "Loading the dictionary…";
+    if (!B.rows) {
+      loadDict(B);
+      info.textContent = B.failed
+        ? "This has not been downloaded yet. It downloads once, about " + (sent ? 3 : 4) + " MB, then works offline. Connect to the internet and open this screen again."
+        : sent ? "Loading sentences…" : "Loading the dictionary…";
       $("dictMore").hidden = true;
       return;
     }
     const q = $("dictSearch").value.trim();
-    if (!dictLast || dictLast.q !== q || dictLast.f !== dictFilter) dictLast = { q, f: dictFilter, hits: dictSearch(q, dictFilter) };
+    if (!dictLast || dictLast.q !== q || dictLast.f !== dictFilter || dictLast.m !== dictMode) {
+      dictLast = { q, f: dictFilter, m: dictMode, hits: sent ? sentSearch(q, dictFilter) : dictSearch(q, dictFilter) };
+    }
     const hits = dictLast.hits;
-    info.textContent = q ? matches(hits.length) + ". Best match first." : DICT.rows.length.toLocaleString() + " entries. Most common first.";
+    info.textContent = q ? matches(hits.length) + ". Best match first."
+      : B.rows.length.toLocaleString() + (sent ? " sentences. Easiest first." : " entries. Most common first.");
     if (!hits.length) ul.appendChild(emptyRow(dictFilter === "all" ? "Nothing found. Try another spelling." : "Nothing found. Try the All filter."));
-    hits.slice(0, dictLimit).forEach((i) => ul.appendChild(dictRow(dictEntry(i))));
+    hits.slice(0, dictLimit).forEach((i) => ul.appendChild(sent ? sentRow(sentEntry(i)) : dictRow(dictEntry(i))));
     $("dictMore").hidden = hits.length <= dictLimit;
   }
 
@@ -3426,6 +3542,7 @@
     $("wordMore").onclick = () => { wordLimit += 60; renderWords(); };
     $("dictSearch").oninput = () => { clearTimeout(dictTimer); dictTimer = setTimeout(() => { dictLimit = 50; renderDict(); }, 140); };
     $("dictMore").onclick = () => { dictLimit += 50; renderDict(); };
+    document.querySelectorAll("#dictSeg .seg-btn").forEach((b) => (b.onclick = () => { dictMode = b.dataset.dict; dictFilter = "all"; dictLimit = 50; renderDict(); }));
     document.querySelectorAll("#wordSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlist = b.dataset.wlist; wordLimit = 40; save(); renderWords(); }));
 
     document.querySelectorAll("#libSeg .seg-btn").forEach((b) => (b.onclick = () => {
@@ -3540,7 +3657,7 @@
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate,
     vocab, wordPlan, enMatches, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get quiz() { return quiz; }, get state() { return state; }, get all() { return ALL; },
-    dictSearch, dictEntry, DICT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
+    dictSearch, dictEntry, DICT, sentSearch, sentEntry, SENT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
   };
 
   init();
