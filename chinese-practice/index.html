@@ -52,7 +52,6 @@
         <div class="up-next">
           <span class="kicker" id="goalNote"></span>
           <b id="heroTitle"></b>
-          <span class="muted" id="heroSub"></span>
         </div>
         <button class="btn btn-primary big wide" id="btnStart">Start</button>
         <button class="link-btn" id="btnLight" hidden></button>
@@ -171,23 +170,21 @@
     <!-- Dialogues -->
     <section id="view-dialogues" class="view" aria-label="Dialogues">
       <div class="subhead"><button class="icon-btn ghost" data-back="practice" aria-label="Back"></button><h1>Dialogues</h1></div>
-      <p class="muted">The app speaks one side. You say the other out loud, then check.</p>
       <ul class="list" id="dialogueList" data-stagger></ul>
     </section>
 
     <!-- Struggles: what you keep missing, and your session history -->
     <section id="view-trouble" class="view" aria-label="Struggles">
       <div class="subhead"><button class="icon-btn ghost" data-back="practice" aria-label="Back"></button><h1>Struggles</h1></div>
-      <p class="muted">What you have missed lately in cards, quizzes, Climb and Words. Recent misses rank highest.</p>
-      <div class="row pair">
-        <button class="btn btn-primary" id="btnDrill">Practise phrases</button>
-        <button class="btn btn-primary" id="btnDrillWords">Practise words</button>
+      <div class="seg" id="troubleSeg">
+        <button class="seg-btn" data-tk="p">Phrases</button>
+        <button class="seg-btn" data-tk="w">Words</button>
       </div>
-      <h2>Struggling now</h2>
-      <ol class="list" id="troubleList" data-stagger></ol>
-      <button class="link-btn" id="btnCopy">Copy this list as text, for a tutor</button>
-      <h2>History</h2>
+      <button class="btn btn-primary wide" id="btnDrill">Practise</button>
+      <ol class="list tlist" id="troubleList" data-stagger></ol>
+      <h2 class="quiet-h">History</h2>
       <div id="historyList"></div>
+      <button class="link-btn" id="btnCopy">Copy missed list for a tutor</button>
     </section>
 
     <!-- Settings -->
@@ -201,7 +198,6 @@
           <button class="seg-btn" data-goal="15">15 min</button>
           <button class="seg-btn" data-goal="20">20 min</button>
         </div>
-        <p class="muted small">Minutes of practice that count as a day for your streak.</p>
       </div>
 
       <h2>Display and sound</h2>
@@ -214,15 +210,15 @@
         </div>
         <button class="switch" id="tonesSwitch" role="switch" aria-checked="true"><span class="switch-text">Tone colours</span><span class="knob"></span></button>
         <p class="legend" id="toneLegend"><span class="t1">mā</span> flat <span class="t2">má</span> rising <span class="t3">mǎ</span> dipping <span class="t4">mà</span> falling <span class="t0">ma</span> light</p>
-        <button class="switch" id="hanziSwitch" role="switch" aria-checked="true"><span class="switch-text">Show Chinese characters</span><span class="knob"></span></button>
-        <button class="switch" id="typingSwitch" role="switch" aria-checked="true"><span class="switch-text">Typing questions in Words</span><span class="knob"></span></button>
+        <button class="switch" id="hanziSwitch" role="switch" aria-checked="true"><span class="switch-text">Chinese characters</span><span class="knob"></span></button>
+        <button class="switch" id="typingSwitch" role="switch" aria-checked="true"><span class="switch-text">Typing in Words</span><span class="knob"></span></button>
         <button class="switch" id="soundSwitch" role="switch" aria-checked="true"><span class="switch-text">Sound effects</span><span class="knob"></span></button>
         <p class="muted small" id="voiceInfo" hidden></p>
       </div>
 
       <h2>Backup</h2>
       <div class="group">
-        <p class="muted small">Progress lives only on this device. Export a backup now and then.</p>
+        <p class="muted small">Progress stays on this device.</p>
         <div class="row">
           <button class="btn" id="btnExport">Export</button>
           <label class="btn">Import<input type="file" id="importFile" accept="application/json,.json" hidden></label>
@@ -232,7 +228,6 @@
 
       <h2>Start over</h2>
       <div class="group">
-        <p class="muted small">Erases progress, streaks, saved items and your own phrases.</p>
         <button class="btn btn-miss wide" id="btnReset">Reset all progress</button>
       </div>
     </section>
@@ -267,7 +262,7 @@
               <div class="note pattern" id="cardPattern" hidden></div>
               <div class="words" id="cardWords" hidden></div>
             </div>
-            <div class="card-hint" id="cardHint">Say it out loud, then tap to check</div>
+            <div class="card-hint" id="cardHint">Say it, then tap</div>
           </div>
         </div>
         <div class="row actions" id="cardActions" hidden>
@@ -333,7 +328,6 @@
     <div class="sheet-inner">
       <div class="grabber"></div>
       <h1 class="sheet-h">Last 4 weeks</h1>
-      <p class="muted small">Filled days are days you reached your goal.</p>
       <div class="cal" id="calendar"></div>
       <button class="btn wide" data-close>Close</button>
     </div>
@@ -360,15 +354,15 @@
   <div class="sheet plain" id="addSheet" role="dialog" aria-label="Add your own phrase" hidden>
     <div class="sheet-inner">
       <div class="grabber"></div>
-      <h1 class="sheet-h">Add your own phrase</h1>
+      <h1 class="sheet-h">Add a phrase</h1>
       <form id="addForm" autocomplete="off">
         <label>Pinyin<input name="pinyin" required placeholder="Wǒ xiǎng hē chá."></label>
-        <p class="muted small">Type tone numbers (ni3 hao3) and they turn into marks (nǐ hǎo).</p>
+        <p class="muted small">Tone numbers work: ni3 becomes nǐ.</p>
         <label>English<input name="english" required placeholder="I'd like some tea."></label>
         <label>Chinese characters<input name="hanzi" lang="zh-CN" required placeholder="我想喝茶。"></label>
-        <p class="muted small">Paste these from a translator. The audio is read from the characters.</p>
+        <p class="muted small">Used for the audio.</p>
         <label>Topic<select name="category" id="addCategory"></select></label>
-        <label>Memory tip (optional)<input name="tip" placeholder="hē sounds like a happy sigh after a sip"></label>
+        <label>Tip (optional)<input name="tip" placeholder="hē sounds like a happy sigh after a sip"></label>
         <div class="row">
           <button class="btn" type="button" data-close>Cancel</button>
           <button class="btn btn-primary" type="submit">Add</button>
