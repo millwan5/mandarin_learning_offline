@@ -619,28 +619,36 @@
   }
 
   /* ---------------- sound effects ---------------- */
-  // Real sound files (folder sounds/, public domain, see sounds/LICENSE-AUDIO.txt), decoded once and played
-  // through Web Audio so they start at once. The old generated beeps stay as a fallback until a file has loaded.
+  // Original sounds made for this app by tools/make_sounds.py (folder sounds/), decoded once and played through
+  // Web Audio so they start at once. Loading starts on the first touch or key press. There is no generated fallback:
+  // a sound that is not ready within about 150 ms of being asked for is skipped.
   let actx = null, soundsAsked = false;
   const SOUND_FILES = {
-    ok: "success", bad: "error", done: "complete", goal: "achievement", pair: "snap", flip: "swipe", tap: "press",
-    open: "open", close: "close", on: "toggle-on", off: "toggle-off", start: "start", stage: "level-up", next: "forward", prev: "back"
+    ok: "ok", bad: "bad", done: "done", goal: "goal", pair: "pair", flip: "flip", tap: "tap", pick: "pick",
+    open: "open", close: "close", on: "on", off: "off", start: "start", stage: "stage", next: "next", prev: "prev",
+    perfect: "perfect", streak: "streak", over: "over", pet: "pet"
   };
-  const SOUND_VOL = { tap: 0.35, flip: 0.5, open: 0.4, close: 0.4, next: 0.4, prev: 0.4, on: 0.5, off: 0.5, pair: 0.55 };
-  const SBUF = {};
-  const SFX = {
-    ok: [[660, 0, 0.1], [990, 0.09, 0.18]],
-    bad: [[220, 0, 0.13], [165, 0.12, 0.22]],
-    pair: [[784, 0, 0.09]],
-    done: [[523, 0, 0.11], [659, 0.1, 0.11], [784, 0.2, 0.11], [1047, 0.3, 0.3]]
+  // final mix: the files are all about equally loud, frequent ones are turned down here
+  const SOUND_VOL = {
+    tap: 0.3, pick: 0.32, flip: 0.42, open: 0.32, close: 0.3, next: 0.34, prev: 0.34, on: 0.42, off: 0.4, pair: 0.5,
+    ok: 0.62, bad: 0.5, start: 0.5, streak: 0.45, pet: 0.55, done: 0.72, perfect: 0.75, stage: 0.7, over: 0.55, goal: 0.8
   };
-  SFX.goal = SFX.stage = SFX.done;
+  // how far each play may drift in pitch, so repeats never sound machine-identical (ok stays tight to keep the climb in tune)
+  const SOUND_VARY = { tap: 0.03, pick: 0.03, flip: 0.03, pair: 0.025, on: 0.015, off: 0.015, next: 0.02, prev: 0.02, open: 0.02, close: 0.02, ok: 0.012, bad: 0.015, pet: 0.04 };
+  const STREAK_STEPS = [0, 2, 4, 5, 7]; // semitones: a run of right answers climbs the scale, then stays at the top
+  const SBUF = {}, SOFF = {}, SWAIT = {};
   function audioCtx() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     actx = actx || new AC();
     if (actx.state === "suspended") actx.resume();
     return actx;
+  }
+  // MP3 files start with a few ms of encoder padding: find the first audible sample and start there
+  function firstAudible(buf) {
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.002) return Math.max(0, i - 4) / buf.sampleRate;
+    return 0;
   }
   function loadSounds() {
     if (soundsAsked || !state.settings.sound) return;
@@ -650,44 +658,48 @@
     Object.keys(SOUND_FILES).forEach((k) => {
       fetch("sounds/" + SOUND_FILES[k] + ".mp3").then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
         .then((b) => new Promise((yes, no) => ctx.decodeAudioData(b, yes, no)))
-        .then((buf) => { SBUF[k] = buf; })
-        .catch(() => { /* the fallback covers it */ });
+        .then((buf) => {
+          SBUF[k] = buf;
+          SOFF[k] = firstAudible(buf);
+          const w = SWAIT[k];
+          delete SWAIT[k];
+          if (w && performance.now() - w.at < 150) playSound(k, w.opts); // asked for just now: still in time
+        })
+        .catch(() => { delete SWAIT[k]; /* that sound stays silent */ });
     });
   }
   let lastSfx = 0;
-  // every button press makes a soft tap, unless the press already made a sound of its own
+  // every button press makes a soft tap (a chip or switcher segment a small pop), unless the press already made a sound
   function tapSound(e) {
     const b = e.target.closest && e.target.closest("button, .btn, [role='button']");
     if (!b || b.disabled || b.closest(".listen") || b.getAttribute("aria-label") === "Play audio") return; // audio buttons speak instead
-    setTimeout(() => { if (performance.now() - lastSfx > 120) sfx("tap"); }, 0);
+    setTimeout(() => { if (performance.now() - lastSfx > 120) sfx(b.matches(".chip, .seg-btn") ? "pick" : "tap"); }, 0);
   }
-  function sfx(kind) {
-    if (!state.settings.sound) return;
+  // sfx(kind) plays one sound. Options: step (streak position, raises the pitch), semis (shift in semitones), vol (0 to 1).
+  // "ok" follows the current run of right answers by itself, and "streak" matches the "ok" it answers.
+  function sfx(kind, opts) {
+    if (!state.settings.sound || !SOUND_FILES[kind]) return;
     lastSfx = performance.now();
     try {
-      const ctx = audioCtx();
-      if (!ctx) return;
+      if (!audioCtx()) return;
       loadSounds();
-      if (SBUF[kind]) {
-        const src = ctx.createBufferSource(), g = ctx.createGain();
-        src.buffer = SBUF[kind];
-        g.gain.value = SOUND_VOL[kind] || 0.7;
-        src.connect(g); g.connect(ctx.destination);
-        src.start();
-        return;
-      }
-      if (!SFX[kind]) return;
-      const t = ctx.currentTime;
-      SFX[kind].forEach(([freq, delay, len]) => {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.type = kind === "bad" ? "triangle" : "sine";
-        o.frequency.value = freq;
-        g.gain.setValueAtTime(0.0001, t + delay);
-        g.gain.linearRampToValueAtTime(0.13, t + delay + 0.012);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + delay + len);
-        o.connect(g); g.connect(ctx.destination);
-        o.start(t + delay); o.stop(t + delay + len + 0.03);
-      });
+      const o = Object.assign({}, opts);
+      if (o.step == null && kind === "ok") o.step = rightRun;
+      if (o.step == null && kind === "streak") o.step = rightRun - 1;
+      if (SBUF[kind]) playSound(kind, o);
+      else SWAIT[kind] = { at: performance.now(), opts: o };
+    } catch (e) { /* sound is optional */ }
+  }
+  function playSound(kind, o) {
+    try {
+      const ctx = actx, src = ctx.createBufferSource(), g = ctx.createGain(), vary = SOUND_VARY[kind] || 0;
+      let semis = o.semis || 0;
+      if (o.step != null) semis += STREAK_STEPS[Math.max(0, Math.min(o.step, STREAK_STEPS.length - 1))];
+      src.buffer = SBUF[kind];
+      src.playbackRate.value = Math.pow(2, semis / 12) * (1 + (Math.random() * 2 - 1) * vary);
+      g.gain.value = (SOUND_VOL[kind] || 0.6) * (o.vol == null ? 1 : o.vol) * (vary ? 1 - Math.random() * 0.1 : 1);
+      src.connect(g); g.connect(ctx.destination);
+      src.start(0, SOFF[kind] || 0);
     } catch (e) { /* sound is optional */ }
   }
   /* ---------------- light and dark ---------------- */
@@ -771,6 +783,7 @@
     rightRun = ok ? rightRun + 1 : 0;
     const c = $("combo");
     c.hidden = rightRun < 3;
+    if (ok && (rightRun === 3 || rightRun === 5 || rightRun === 10)) setTimeout(() => sfx("streak"), 190);
     if (rightRun < 3) return;
     c.innerHTML = ICON.flame;
     c.appendChild(el("b", null, rightRun + " in a row"));
@@ -1042,7 +1055,7 @@
     const row = el("div", "actions stackable");
     o.buttons.forEach(([label, cls, fn]) => row.appendChild(btn("btn wide " + cls, label, fn)));
     box.appendChild(row);
-    if (o.cheer) { sfx("done"); confetti(); }
+    if (o.cheer) { sfx(o.perfect ? "perfect" : "done"); confetti(); }
   }
   // "new this session": the phrases and words that were learned for the first time
   function learnedSections(s) {
@@ -1467,7 +1480,7 @@
     panel({
       title: s.o.light ? "Light day done" : s.o.flow ? (goalMet() ? "Goal done for today" : "Round complete") : "Session complete",
       text: s.o.light ? "Your streak is safe: " + plural(streak(), "day") + "." : s.o.flow && !goalMet() ? minutesLeft() + " min to go for today's goal." : "",
-      tiles, sections: sections.concat(learnedSections(s)), cheer: true,
+      tiles, sections: sections.concat(learnedSections(s)), cheer: true, perfect: !retried.length && (!quizScore || quizScore.split("/")[0] === quizScore.split("/")[1]),
       buttons: [
         [s.o.flow && !goalMet() ? "Keep going" : "One more round", "btn-primary", () => startCards(s.list, Object.assign({}, s.o, { light: false, size: 0 }))],
         ["Done", "", exitRun]
@@ -1631,7 +1644,7 @@
       panel({
         title: q.right === q.asked ? "Perfect round" : "Pattern drill complete",
         tiles: [["Score", score, "gold"], ["Missed", String(q.missed.length), "blue"], ["Today", Math.floor(todaySeconds() / 60) + " min", "green"]],
-        sections, cheer: true,
+        sections, cheer: true, perfect: q.right === q.asked,
         buttons: [["Practise again", "btn-primary", () => startPatternDrill(q.keys, q.o)], ["Done", "", exitRun]]
       });
       return;
@@ -1647,7 +1660,7 @@
     panel({
       title: q.right === q.asked ? "Perfect round" : "Quiz complete",
       tiles: [["Score", score, "gold"], ["Missed", String(q.missed.length), "blue"], ["Today", Math.floor(todaySeconds() / 60) + " min", "green"]],
-      sections, cheer: true,
+      sections, cheer: true, perfect: q.right === q.asked,
       buttons: [["Another round", "btn-primary", () => startQuiz(q.pool, q.o)], ["Done", "", exitRun]]
     });
   }
@@ -1932,7 +1945,7 @@
       q.done = true;
       [...line.children].forEach((b) => { b.classList.add(ok ? "right" : "wrong"); b.disabled = true; });
       [...bank.children].forEach((b) => { b.disabled = true; });
-      sfx(ok ? "ok" : "bad");
+      sfx(ok ? "ok" : g.lives > 1 ? "bad" : "over");
       buzz(ok ? 8 : 30);
       combo(ok);
       speak(p.hanzi, true);
@@ -2398,7 +2411,7 @@
       title: "Words done",
       text: s.asked ? s.right + " of " + s.asked + " right first time." : "",
       tiles: [["New", String(s.newDone.length), "gold"], ["Reviewed", String(s.reviewed), "blue"], ["Known", String(known), "green"]],
-      sections, cheer: true,
+      sections, cheer: true, perfect: s.asked > 0 && s.right === s.asked,
       buttons: [["Keep going", "btn-primary", () => startWords(s.o.only ? {} : s.o)], ["Done", "", exitRun]]
     });
   }
@@ -3829,7 +3842,7 @@
     panel({
       title: q.right === q.asked ? "Perfect round" : "Round complete",
       tiles: [["Score", score, "gold"], ["Missed", String(q.chMiss.length), "blue"], ["Today", Math.floor(todaySeconds() / 60) + " min", "green"]],
-      sections, cheer: true,
+      sections, cheer: true, perfect: q.right === q.asked,
       buttons: [["Another round", "btn-primary", () => startChoice(q.o.every)], ["Done", "", exitRun]]
     });
   }
@@ -4041,10 +4054,10 @@
     fillListen($("cardListen"), () => (current ? current.hanzi : ""));
 
     document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { buzz(6); if (!t.classList.contains("active")) sfx("tap"); show(t.dataset.view === "library" && state.settings.libTop === "dict" ? "dict" : t.dataset.view); }));
-    document.querySelectorAll(".lib-top .seg-btn").forEach((b) => (b.onclick = () => { state.settings.libTop = b.dataset.top; save(); sfx("tap"); show(b.dataset.top); }));
-    document.querySelectorAll("#themeSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.theme = b.dataset.theme; save(); sfx("tap"); applyTheme(); renderSwitches(); }));
+    document.querySelectorAll(".lib-top .seg-btn").forEach((b) => (b.onclick = () => { state.settings.libTop = b.dataset.top; save(); sfx("pick"); show(b.dataset.top); }));
+    document.querySelectorAll("#themeSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.theme = b.dataset.theme; save(); sfx("pick"); applyTheme(); renderSwitches(); }));
     if (darkQuery) { const f = () => applyTheme(); if (darkQuery.addEventListener) darkQuery.addEventListener("change", f); else if (darkQuery.addListener) darkQuery.addListener(f); }
-    document.addEventListener("pointerdown", loadSounds, { once: true, passive: true });
+    ["pointerdown", "touchstart", "keydown"].forEach((ev) => document.addEventListener(ev, loadSounds, { once: true, passive: true, capture: true }));
     document.addEventListener("click", tapSound);
     document.addEventListener("click", (e) => { const m = e.target.closest && e.target.closest(".mascot"); if (m) pet(m); });
     ["pointermove", "pointerdown"].forEach((ev) => document.addEventListener(ev, lookAt, { passive: true }));
@@ -4182,7 +4195,7 @@
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate,
     vocab, wordPlan, enMatches, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get quiz() { return quiz; }, get state() { return state; }, get all() { return ALL; },
-    resumable, resumeRun, novelFirst, dictSearch, dictEntry, DICT, sentSearch, sentEntry, SENT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
+    sfx, SBUF, resumable, resumeRun, novelFirst, dictSearch, dictEntry, DICT, sentSearch, sentEntry, SENT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
   };
 
   init();
