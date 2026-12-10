@@ -920,3 +920,11 @@ details[open] > summary.hist-row::after { transform: rotate(-135deg); margin-top
 .pat-row .li-py, .pat-row .li-en { display: block; }
 .pat-row .li-py { font-size: 1.02rem; }
 .say-answer .hanzi { font-size: .95rem; color: var(--muted); margin-top: 4px; }
+
+/* ---------------- dictionary ---------------- */
+.dict-chips { margin-top: 12px; }
+.dict-en { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dict-senses { margin: 10px 0 14px; padding-left: 1.4em; display: grid; gap: 6px; text-align: left; color: var(--text); font-size: .98rem; line-height: 1.35; }
+.dict-senses li::marker { color: var(--muted); font-weight: 700; }
+.dict-one { height: 6px; }
+.dict-credit { margin-top: 18px; text-align: center; }

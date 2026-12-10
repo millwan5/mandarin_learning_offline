@@ -84,6 +84,12 @@ Go to https://app.netlify.com/drop and drag the `chinese-practice` folder onto t
 
 Edit any file, then bump `CACHE_VERSION` in `sw.js` (for example `"v4"` to `"v5"`) and redeploy. The app shows a "New version ready" bar; tap Update.
 
+## Dictionary
+
+The Words tab has a Dictionary with about 119,000 entries. Search in English, pinyin (no tone marks needed) or characters, and filter by Common, One character, Idioms, or Names and places. Save any word to practise it. The dictionary file (about 4 MB to download) is fetched once in the background and then works offline.
+
+The data is [CC-CEDICT](https://cc-cedict.org), published by MDBG under the Creative Commons Attribution-ShareAlike 4.0 licence, converted by `tools/make_dict.py`. `dict.txt` is shared under the same licence.
+
 ## Your data
 
 Progress is stored in `localStorage` on the device only. Use Settings > Export for backups, and Import to restore or move to another device. Starter phrases live in code, so clearing storage never deletes them.

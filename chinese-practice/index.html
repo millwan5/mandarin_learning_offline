@@ -109,6 +109,20 @@
       <button class="btn wide" id="wordMore" hidden>Show more</button>
     </section>
 
+    <!-- Dictionary -->
+    <section id="view-dict" class="view" aria-label="Dictionary">
+      <div class="subhead"><button class="icon-btn ghost" data-back="words" aria-label="Back"></button><h1>Dictionary</h1></div>
+      <div class="search">
+        <span data-icon="search"></span>
+        <input id="dictSearch" type="search" placeholder="English, pinyin or characters" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div class="chips scroll dict-chips" id="dictChips"></div>
+      <p class="muted small" id="dictInfo"></p>
+      <ul class="list" id="dictList"></ul>
+      <button class="btn wide" id="dictMore" hidden>Show more</button>
+      <p class="muted small dict-credit">Dictionary data: CC-CEDICT, published by MDBG, licence CC BY-SA 4.0.</p>
+    </section>
+
     <!-- Library -->
     <section id="view-library" class="view" aria-label="Library">
       <h1 class="page-title">Library</h1>

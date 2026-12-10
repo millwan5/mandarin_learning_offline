@@ -1,7 +1,10 @@
 /* Service worker: precache everything, serve cache-first.
  * To ship an update: change any file, then bump CACHE_VERSION. */
-const CACHE_VERSION = "v20";
+const CACHE_VERSION = "v21";
 const CACHE_NAME = "mandarin-practice-" + CACHE_VERSION;
+// The dictionary is large, so it has its own cache that survives app updates.
+// Change DICT_CACHE only when dict.txt itself changes.
+const DICT_CACHE = "mandarin-dict-1";
 const PRECACHE = [
   "./",
   "./index.html",
@@ -20,18 +23,28 @@ const PRECACHE = [
   "./icons/app-mask-512.png"
 ];
 
+function fetchDict() {
+  return caches.open(DICT_CACHE).then((cache) =>
+    cache.match("./dict.txt").then((hit) => hit || fetch(new Request("./dict.txt", { cache: "reload" })).then((res) => {
+      if (res.ok) cache.put("./dict.txt", res.clone());
+      return res;
+    }))
+  );
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       cache.addAll(PRECACHE.map((u) => new Request(u, { cache: "reload" })))
-    )
+    // the dictionary downloads in the background; the app installs even if that fails
+    ).then(() => fetchDict().catch(() => {}))
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("mandarin-practice-") && k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith("mandarin-practice-") && k !== CACHE_NAME) || (k.startsWith("mandarin-dict-") && k !== DICT_CACHE)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -43,6 +56,10 @@ self.addEventListener("message", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  if (new URL(req.url).pathname.endsWith("/dict.txt")) {
+    event.respondWith(fetchDict().catch(() => new Response("Offline", { status: 503, statusText: "Offline" })));
+    return;
+  }
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const hit = await cache.match(req, { ignoreSearch: true });

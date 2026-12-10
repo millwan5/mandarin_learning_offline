@@ -198,6 +198,7 @@
       game: { best: 0, stage: 0, plays: 0, rush: 0 }, // Climb and Word Rush records
       words: {},         // word (characters) -> { box, due, seen, got, missed, known, flag, last, missAt }
       pat: {},           // pattern key -> { box, due, ok, seen, missed, missAt, last }
+      dict: {},          // dictionary words the learner saved: characters -> [pinyin, short English]
       saved: { p: {}, w: {}, t: {} }, // saved phrases (id -> time), words (characters -> time) and starred patterns (key -> time)
       light: [],         // days that counted through a "light day" (5 cards)
       log: []            // finished sessions, newest last: { t, m (mode), n, r (right), x (missed keys) }
@@ -232,6 +233,7 @@
       game: d.game,
       words: isObj(s.words) ? s.words : {},
       pat: isObj(s.pat) ? s.pat : {},
+      dict: isObj(s.dict) ? s.dict : {},
       saved: { p: isObj(s.saved) && isObj(s.saved.p) ? s.saved.p : {}, w: isObj(s.saved) && isObj(s.saved.w) ? s.saved.w : {}, t: isObj(s.saved) && isObj(s.saved.t) ? s.saved.t : {} },
       light: Array.isArray(s.light) ? s.light.filter((x) => typeof x === "string") : [],
       log: Array.isArray(s.log) ? s.log.filter((x) => isObj(x) && Number.isFinite(x.t) && typeof x.m === "string").slice(-LOG_MAX) : []
@@ -341,6 +343,12 @@
   function toggleSaved(kind, key) {
     const m = state.saved[kind], on = !m[key];
     if (on) m[key] = Date.now(); else delete m[key];
+    // a word saved from the dictionary joins the word list, so it can be practised like any other
+    if (kind === "w" && on && !(vocab() && VMAP.has(key)) && DICT_SEEN.has(key)) {
+      const d = DICT_SEEN.get(key);
+      state.dict[key] = [d.p, d.e];
+      vocabFor = -1;
+    }
     save();
     buzz(8);
     toast(kind === "t" ? (on ? "Saved to My patterns" : "Removed from My patterns") : on ? "Saved. Practise it from Saved." : "Removed from Saved");
@@ -1739,7 +1747,7 @@
     people: "People", numbers: "Numbers", time: "Time", grammar: "Little words", verbs: "Actions",
     describing: "Describing", feelings: "Feelings", body: "Body and health", food: "Food", places: "Places",
     home: "Home", clothes: "Clothes", shopping: "Shopping", travel: "Travel", work: "Work and school",
-    tech: "Tech", fun: "Fun", nature: "Nature", phrases: "From your phrases"
+    tech: "Tech", fun: "Fun", nature: "Nature", phrases: "From your phrases", dict: "From the dictionary"
   };
   const WORD_NEW = 5;       // new words per session
   const WORD_TYPE_BOX = 3;  // from this box on, a review is typed instead of picked
@@ -1755,6 +1763,12 @@
       VMAP.set(w.h, x);
       VOCAB.push(x);
     }));
+    Object.keys(state.dict).forEach((h) => {
+      if (VMAP.has(h)) return;
+      const x = { h, p: state.dict[h][0], e: state.dict[h][1], t: "dict", n: 5 };
+      VMAP.set(h, x);
+      VOCAB.push(x);
+    });
     vocabFor = ALL.length;
     return VOCAB;
   }
@@ -2183,6 +2197,7 @@
     if (nSaved) rows.push(["bookmark", "Saved words", plural(nSaved, "word") + " you saved", () => startWords({ only: shuffle(savedWords()) })]);
     if (flagged) rows.push(["trouble", "Unsure words", plural(flagged, "word") + " you marked to practise", () => startWords({ only: flaggedWords() })]);
     rows.push(["search", "All words", "Browse and search " + scope.length.toLocaleString() + " words", () => show("wordlist")]);
+    rows.push(["library", "Dictionary", "Look up any word, English or pinyin", () => show("dict")]);
     $("wfilterLabel").textContent = (s.wtopic ? TOPIC_NAMES[s.wtopic] : "All topics") + " · from " + ["", "Basics", "Common", "Wider", "Advanced"][s.wlevel];
     $("wfilterCount").textContent = plural(scope.length, "word");
     rows.forEach(([icon, title, sub, fn]) => {
@@ -2657,8 +2672,10 @@
     const hz = el("div", "hanzi hz", w.h); hz.lang = "zh-CN";
     const listen = el("div", "listen");
     fillListen(listen, () => w.h);
-    b.append(el("div", "detail-en", w.e), py, hz, listen, savedToggle("w", w.h));
-    const vw = vocab() && VMAP.get(w.h);
+    if (w.dict) DICT_SEEN.set(w.h, w);
+    b.append(py, hz, w.full ? senseList(w.full) : el("div", "detail-en", w.e), listen, savedToggle("w", w.h));
+    if (w.full) b.insertBefore(el("div", "detail-en", w.e), py);
+    const vw = !w.dict && vocab() && VMAP.get(w.h);
     if (vw) {
       const r = wrec(vw.h), row = el("div", "row pair");
       row.append(
@@ -2676,6 +2693,139 @@
     }
     openSheet("detailSheet");
     speak(w.h, true);
+  }
+
+  /* ---------------- dictionary: all of CC-CEDICT, searched on the device ---------------- */
+  // dict.txt: one entry per line, "characters \t pinyin \t English \t flags", most common first.
+  // flags = a digit (0 rare to 8 very common), then n for a name or place, i for an idiom.
+  const DICT = { rows: null, keys: null, loading: false, failed: false };
+  const DICT_SEEN = new Map(); // characters -> entry opened from the dictionary, so Save knows its pinyin and meaning
+  const DICT_FILTERS = [["all", "All"], ["common", "Common"], ["one", "One character"], ["idiom", "Idioms"], ["name", "Names and places"]];
+  const DICT_BROWSE = 400;
+  let dictFilter = "all", dictLimit = 50, dictTimer = 0, dictLast = null;
+  // lower case, no tone marks, no apostrophes: what a search is compared against
+  function fold(s) { return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]/g, ""); }
+  function loadDict() {
+    if (DICT.rows || DICT.loading) return;
+    DICT.loading = true;
+    DICT.failed = false;
+    fetch("dict.txt").then((r) => { if (!r.ok) throw new Error("no dictionary"); return r.text(); }).then((t) => {
+      DICT.rows = t.split("\n");
+      DICT.keys = fold(t).split("\n"); // same line numbers as rows
+      DICT.loading = false;
+      if (currentView === "dict") renderDict();
+    }).catch(() => {
+      DICT.loading = false;
+      DICT.failed = true;
+      if (currentView === "dict") renderDict();
+    });
+  }
+  function dictPass(row, f) {
+    if (f === "all") return true;
+    if (f === "one") return row.indexOf("\t") === 1;
+    const fl = row.slice(row.lastIndexOf("\t") + 1);
+    return f === "common" ? fl.charCodeAt(0) >= 52 : fl.indexOf(f === "idiom" ? "i" : "n") > 0;
+  }
+  // Returns line numbers, best match first. Exact pinyin or an exact first meaning come first,
+  // then pinyin that starts with the search, then whole English words, then looser matches.
+  // Within one kind of match the more common word wins (lines are stored most common first).
+  function dictSearch(raw, f) {
+    const rows = DICT.rows, keys = DICT.keys, n = rows.length, out = [];
+    const q = fold(raw.trim()).replace(/\s+/g, " ");
+    if (!q) {
+      for (let i = 0; i < n && out.length < DICT_BROWSE; i++) {
+        if (f === "common" && rows[i].charCodeAt(rows[i].lastIndexOf("\t") + 1) < 52) break;
+        if (dictPass(rows[i], f)) out.push(i);
+      }
+      return out;
+    }
+    const han = /[㐀-鿿]/.test(q);
+    const qp = han ? "" : q.replace(/[^a-z]/g, "").replace(/v/g, "u");
+    const short = !han && q.length < 2;
+    const wb = han ? null : new RegExp("(^|[^a-z])" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z])");
+    for (let i = 0; i < n; i++) {
+      const k = keys[i];
+      if (!(k.includes(q) || (qp && qp !== q && k.includes(qp)))) continue;
+      if (f !== "all" && !dictPass(rows[i], f)) continue;
+      const a = k.indexOf("\t"), b = k.indexOf("\t", a + 1), c = k.lastIndexOf("\t");
+      let s = 0;
+      if (han) {
+        const h = k.slice(0, a);
+        s = h === q ? 100 : h.startsWith(q) ? 60 : h.includes(q) ? 30 : 5;
+      } else {
+        const p = k.slice(a + 1, b).replace(/ /g, ""), e = k.slice(b + 1, c);
+        if (qp && p === qp) s = 100;
+        else {
+          const senses = e.split("; ");
+          for (let j = 0; j < senses.length && !s; j++) {
+            const x = senses[j].replace(/\([^)]*\)/g, "").replace(/^to /, "").trim();
+            if (x === q || senses[j] === q) s = j ? (j < 6 ? 92 : 88) : 100;
+          }
+          if (!s && !short) {
+            if (qp.length > 1 && p.startsWith(qp)) s = 55;
+            else if (wb.test(e)) s = wb.test(senses[0]) ? 50 : 40;
+            else if (e.includes(q)) s = 15;
+            else if (qp.length > 2 && p.includes(qp)) s = 10;
+          }
+        }
+      }
+      // a rare word with an exact match still sinks below a common word with a near-exact one
+      if (s) out.push([s * 1e6 - i * 120, i]);
+    }
+    out.sort((x, y) => y[0] - x[0]);
+    return out.map((v) => v[1]);
+  }
+  function dictEntry(i) {
+    const x = DICT.rows[i].split("\t"), senses = x[2].split("; ");
+    let e = senses[0];
+    for (let j = 1; j < senses.length && j < 3 && (e + senses[j]).length < 64; j++) e += "; " + senses[j];
+    return { h: x[0], p: x[1], e, full: x[2], dict: true };
+  }
+  function senseList(full) {
+    const senses = full.split("; ");
+    if (senses.length < 2) return el("div", "dict-one");
+    const ol = el("ol", "dict-senses");
+    senses.forEach((t) => ol.appendChild(el("li", null, t)));
+    return ol;
+  }
+  function dictRow(d) {
+    const li = el("li", "tappable");
+    const m = el("div", "li-main");
+    const zh = el("div", "li-zh hz", d.h); zh.lang = "zh-CN";
+    m.append(el("div", "li-py", d.p), el("div", "li-en dict-en", d.full), zh);
+    li.appendChild(m);
+    rowBadges(li, isSaved("w", d.h), false, 0);
+    li.appendChild(speakBtn(d.h));
+    li.onclick = () => {
+      // a word already in the course opens with its practice buttons, plus the full dictionary meaning
+      const vw = vocab() && VMAP.get(d.h);
+      openWord(vw && cleanPinyin(vw.p) === cleanPinyin(d.p) ? Object.assign({}, vw, { full: d.full }) : d);
+    };
+    return li;
+  }
+  function renderDict() {
+    const chips = $("dictChips");
+    chips.innerHTML = "";
+    DICT_FILTERS.forEach(([id, label]) => chips.appendChild(btn("chip" + (dictFilter === id ? " active" : ""), label, () => {
+      dictFilter = id; dictLimit = 50; renderDict();
+    })));
+    const ul = $("dictList"), info = $("dictInfo");
+    ul.innerHTML = "";
+    if (!DICT.rows) {
+      loadDict();
+      info.textContent = DICT.failed
+        ? "The dictionary has not been downloaded yet. It downloads once, about 4 MB, then works offline. Connect to the internet and open this screen again."
+        : "Loading the dictionary…";
+      $("dictMore").hidden = true;
+      return;
+    }
+    const q = $("dictSearch").value.trim();
+    if (!dictLast || dictLast.q !== q || dictLast.f !== dictFilter) dictLast = { q, f: dictFilter, hits: dictSearch(q, dictFilter) };
+    const hits = dictLast.hits;
+    info.textContent = q ? matches(hits.length) + ". Best match first." : DICT.rows.length.toLocaleString() + " entries. Most common first.";
+    if (!hits.length) ul.appendChild(emptyRow(dictFilter === "all" ? "Nothing found. Try another spelling." : "Nothing found. Try the All filter."));
+    hits.slice(0, dictLimit).forEach((i) => ul.appendChild(dictRow(dictEntry(i))));
+    $("dictMore").hidden = hits.length <= dictLimit;
   }
 
   /* ---------------- library: what you have learned, and everything else ---------------- */
@@ -3134,10 +3284,10 @@
   }
 
   /* ---------------- navigation ---------------- */
-  const PARENT = { patterns: "practice", pattern: "patterns", dialogues: "practice", trouble: "practice", wordlist: "words" };
+  const PARENT = { patterns: "practice", pattern: "patterns", dialogues: "practice", trouble: "practice", wordlist: "words", dict: "words" };
   const RENDER = {
     today: renderToday, practice: renderPractice, words: renderWords, library: renderLibrary, patterns: renderPatterns, pattern: renderPattern,
-    dialogues: renderDialogues, trouble: renderTrouble, settings: renderSwitches, wordlist: renderWords
+    dialogues: renderDialogues, trouble: renderTrouble, settings: renderSwitches, wordlist: renderWords, dict: renderDict
   };
   let currentView = "today";
   const TAB_ORDER = ["today", "practice", "words", "library"];
@@ -3274,6 +3424,8 @@
     document.querySelectorAll("#wordLevel .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlevel = +b.dataset.wlevel; wordLimit = 40; save(); renderWords(); }));
     $("wordSearch").oninput = () => { wordLimit = 40; renderWords(); };
     $("wordMore").onclick = () => { wordLimit += 60; renderWords(); };
+    $("dictSearch").oninput = () => { clearTimeout(dictTimer); dictTimer = setTimeout(() => { dictLimit = 50; renderDict(); }, 140); };
+    $("dictMore").onclick = () => { dictLimit += 50; renderDict(); };
     document.querySelectorAll("#wordSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.wlist = b.dataset.wlist; wordLimit = 40; save(); renderWords(); }));
 
     document.querySelectorAll("#libSeg .seg-btn").forEach((b) => (b.onclick = () => {
@@ -3388,7 +3540,7 @@
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate,
     vocab, wordPlan, enMatches, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get quiz() { return quiz; }, get state() { return state; }, get all() { return ALL; },
-    planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
+    dictSearch, dictEntry, DICT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
   };
 
   init();
