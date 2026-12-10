@@ -4508,6 +4508,7 @@
     while (PARENT[tab]) tab = PARENT[tab];
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === tab));
     document.body.classList.toggle("in-run", view === "run");
+    document.body.classList.toggle("sub", !!(active && active.querySelector(".subhead"))); // sub-pages hide the streak and settings
     if (RENDER[view]) RENDER[view]();
     if (active) {
       active.dataset.enter = enter;
