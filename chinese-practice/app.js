@@ -3277,8 +3277,7 @@
     const menu = $("wordModes");
     menu.innerHTML = "";
     // same shape as Practice: one hero (its sheet holds Continue, Learn new, Review, Mix), a strip, a footer
-    const wback = resumable(), goOn = wback && wback.r.k === "words";
-    menu.appendChild(navHero("Word practice", "words", [toReview ? toReview + " due" : "", freshLeft ? freshLeft.toLocaleString() + " new" : ""], () => openWordSheet({ freshLeft, met, flagged, toReview, wback: goOn ? wback : null })));
+    menu.appendChild(navHero("Word practice", "words", [toReview ? toReview + " due" : "", freshLeft ? freshLeft.toLocaleString() + " new" : ""], () => askResume("words", () => openWordSheet({ freshLeft, met, flagged, toReview }))));
     const link = v.filter((w) => w.t === "linking"), linkKnown = link.filter(wordKnown).length;
     menu.appendChild(navStrip([
       navTile("say", "Say it", null, () => openStart("Say it", "say", () => startWords({ mode: "review", say: true }))),
@@ -4546,14 +4545,27 @@
     box.appendChild(btn("btn btn-primary wide big", "Start", () => { closeSheets(); fn(); }));
     openSheet("cardSheet");
   }
+  // An unfinished session of this kind ("cards" or "words") is offered first: go back to it, or start fresh.
+  // Starting fresh replaces it, so the question is asked before anything new begins.
+  function askResume(kind, fresh) {
+    const x = resumable();
+    if (!x || x.r.k !== kind) return fresh();
+    $("cardSheetTitle").textContent = "Go back to where you stopped?";
+    $("cardSheetInfo").textContent = plural(x.left, kind === "cards" ? "card" : "step") + " left, from " + ago(x.r.t) + ". A new round replaces it.";
+    const box = $("cardModes");
+    box.innerHTML = "";
+    box.append(
+      btn("btn btn-primary wide big", "Continue", () => { closeSheets(); resumeRun(); }),
+      btn("btn wide", "Start a new round", () => { state.resume = null; save(); fresh(); })
+    );
+    openSheet("cardSheet");
+  }
   function openCardSheet() {
     const list = filtered(), c = cardCounts(list);
     $("cardSheetInfo").textContent = ABOUT.cards;
     $("cardSheetTitle").textContent = "Flashcards";
     const box = $("cardModes");
     box.innerHTML = "";
-    const back = resumable();
-    if (back && back.r.k === "cards") box.appendChild(modeRow("repeat", "Continue", plural(back.left, "card") + " left", () => { closeSheets(); resumeRun(); }));
     const go = (mode) => () => { closeSheets(); startCards(filtered(), { mode, back: "practice" }); };
     box.append(
       modeRow("sparkle", "Learn new", c.fresh ? c.fresh.toLocaleString() + " new" : "None left", go("new")),
@@ -4569,7 +4581,7 @@
     const c = cardCounts(filtered());
     const box = $("modeList");
     box.innerHTML = "";
-    box.appendChild(navHero("Flashcards", "cards", [c.due ? c.due + " due" : "", c.fresh ? c.fresh.toLocaleString() + " new" : ""], openCardSheet));
+    box.appendChild(navHero("Flashcards", "cards", [c.due ? c.due + " due" : "", c.fresh ? c.fresh.toLocaleString() + " new" : ""], () => askResume("cards", openCardSheet)));
     const pd = patDue().length;
     box.appendChild(navStrip([
       navTile("quiz", "Quiz", null, () => openStart("Quiz", "quiz", () => startQuiz(filtered(), { back: "practice" }))),
@@ -4587,7 +4599,6 @@
     const box = $("cardModes");
     box.innerHTML = "";
     const go = (mode) => () => { closeSheets(); startWords({ mode }); };
-    if (o.wback) box.appendChild(modeRow("repeat", "Continue", plural(o.wback.left, "step") + " left", () => { closeSheets(); resumeRun(); }));
     const rows = [
       [modeRow("sparkle", "Learn new", o.freshLeft ? o.freshLeft.toLocaleString() + " new" : "None left", go("new")), !o.freshLeft],
       [modeRow("repeat", "Review", o.toReview ? o.toReview + " due" : o.met || o.flagged ? "" : "Nothing yet", go("review")), !o.met && !o.flagged],
@@ -4991,9 +5002,9 @@
     initTabSwipe();
     initSheets();
     $("btnSettings").onclick = () => show("settings");
-    $("btnStart").onclick = () => startCards(ALL, { flow: true, back: "today" });
+    $("btnStart").onclick = () => askResume("cards", () => { closeSheets(); startCards(ALL, { flow: true, back: "today" }); });
     $("btnStart").addEventListener("pointerdown", () => mkHero("ready"), { passive: true });
-    $("btnLight").onclick = () => startCards(ALL, { mode: "mix", size: LIGHT_SIZE, light: true, back: "today" });
+    $("btnLight").onclick = () => askResume("cards", () => { closeSheets(); startCards(ALL, { mode: "mix", size: LIGHT_SIZE, light: true, back: "today" }); });
     $("levelCard").onclick = openLevel;
     $("backNow").onclick = leaveBack;
     $("weekStrip").onclick = () => { renderCalendar(); openSheet("calSheet"); };
