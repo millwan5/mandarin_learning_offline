@@ -31,7 +31,7 @@
     <!-- streak and settings: no bar and no logo, they sit on the page beside the title of each tab -->
     <div class="topbar">
       <div class="stat" id="streakStat" title="Days in a row you reached your goal" aria-live="polite"><span id="streakIcon"></span><b id="streakCount">0</b></div>
-      <button class="icon-btn ghost" id="btnSettings" aria-label="Settings"></button>
+      <button class="icon-btn" id="btnSettings" aria-label="Settings"></button>
     </div>
     <!-- Today -->
     <section id="view-today" class="view active" aria-label="Today">
@@ -54,14 +54,17 @@
         <button class="link-btn" id="btnLight" hidden></button>
       </div>
 
-      <button class="week" id="weekStrip" aria-label="This week. Tap for the last 4 weeks"></button>
-
-      <!-- the level: one number for overall progress (points from phrases, words and patterns) -->
+      <!-- the level: one number for overall progress (points from phrases, words and patterns), right under the hero -->
       <button class="lv-card" id="levelCard" aria-haspopup="dialog">
-        <span class="lv-top"><b id="lvTitle"></b><span id="lvLeft"></span></span>
-        <span class="progress thin"><span id="lvFill"></span></span>
-        <span class="lv-parts" id="lvParts"></span>
+        <b class="lv-badge" id="lvNum"></b>
+        <span class="lv-body">
+          <span class="lv-top"><b id="lvTitle"></b><span id="lvLeft"></span></span>
+          <span class="progress thin"><span id="lvFill"></span></span>
+        </span>
+        <span class="chev" data-icon="chevron"></span>
       </button>
+
+      <button class="week" id="weekStrip" aria-label="This week. Tap for the last 4 weeks"></button>
 
       <button class="nudge" id="nudge" hidden></button>
     </section>

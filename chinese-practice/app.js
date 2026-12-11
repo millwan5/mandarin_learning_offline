@@ -4352,9 +4352,9 @@
 
     const lv = levelInfo();
     $("lvTitle").textContent = "Level " + lv.lvl;
-    $("lvLeft").textContent = lv.left + " to Level " + (lv.lvl + 1);
+    $("lvNum").textContent = lv.lvl;
+    $("lvLeft").textContent = plural(lv.left, "point") + " to Level " + (lv.lvl + 1);
     $("lvFill").style.width = lv.pct + "%";
-    $("lvParts").textContent = plural(lv.parts.p, "phrase") + " · " + plural(lv.parts.w, "word") + " · " + plural(lv.parts.t, "pattern");
 
     renderWeek();
     // one nudge at most: recent misses first, then saved phrases
@@ -4787,7 +4787,7 @@
     let enter = "fade";
     if (view === "run") enter = "up";
     else if (prev === "run") enter = "fade";
-    else if ((view === "dict" && prev === "library") || (view === "library" && prev === "dict")) enter = "fade"; // two halves of one tab
+    else if ((view === "dict" && prev === "library") || (view === "library" && prev === "dict")) enter = view === "dict" ? "right" : "left"; // two halves of one tab, side by side
     else if (view !== prev && (PARENT[view] === prev || view === "settings")) enter = "right";
     else if (view !== prev && (PARENT[prev] === view || prev === "settings")) enter = "left";
     else {
@@ -4814,6 +4814,66 @@
       stagger(active);
     }
     window.scrollTo(0, 0);
+  }
+  // Swipe sideways to move between sections: Today, Practice, Words, My library, Dictionary. The page follows
+  // the finger, turns on a long drag or a quick flick, and springs back otherwise (it only gives a little at
+  // either end). On a sub-page a swipe to the right goes back. Sideways strips, paged lists and fields keep
+  // their own gestures.
+  const SWIPE_ORDER = ["today", "practice", "words", "library", "dict"];
+  function swipeTarget(dir) {
+    if (document.body.classList.contains("in-run")) return null;
+    const i = SWIPE_ORDER.indexOf(currentView);
+    if (i >= 0) return SWIPE_ORDER[i + dir] || null;
+    if (dir > 0) return null;
+    const b = document.querySelector("#view-" + currentView + " .subhead [data-back]");
+    return b ? b.dataset.back : null;
+  }
+  function initTabSwipe() {
+    const main = document; // the whole screen, so the empty space under a short page swipes too
+    let id = null, sx = 0, sy = 0, dx = 0, t0 = 0, drag = false, view = null;
+    const own = ".nv-strip:not(.fill), .chips.scroll, .list.paged, input, textarea, select, .seg, .card, .mascot, .tabbar, .sheet, .update, .goal-pop";
+    main.addEventListener("pointerdown", (e) => {
+      id = null;
+      if (document.body.classList.contains("in-run") || !$("backdrop").hidden || (e.target.closest && e.target.closest(own))) return;
+      id = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; t0 = performance.now(); drag = false;
+      view = document.querySelector(".view.active");
+    });
+    main.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== id || !view) return;
+      dx = e.clientX - sx;
+      if (!drag) {
+        if (Math.abs(dx) < 18 || Math.abs(dx) < Math.abs(e.clientY - sy) * 1.7) return;
+        drag = true;
+        view.classList.add("swiping");
+      }
+      const k = swipeTarget(dx < 0 ? 1 : -1) ? 1 : 0.2;
+      view.style.transform = "translateX(" + dx * k + "px)";
+      view.style.opacity = String(Math.max(0.35, 1 - Math.abs(dx * k) / 420));
+    });
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      if (!drag || !view) return;
+      drag = false;
+      const v = view, dir = dx < 0 ? 1 : -1, to = swipeTarget(dir);
+      const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      main.addEventListener("click", eat, true);
+      setTimeout(() => main.removeEventListener("click", eat, true), 60);
+      const flick = Math.abs(dx) > 34 && performance.now() - t0 < 260;
+      v.classList.remove("swiping");
+      if (e.type === "pointerup" && to && (Math.abs(dx) > 84 || flick)) {
+        v.style.transform = ""; v.style.opacity = "";
+        buzz(6); sfx("next");
+        if (to === "library" || to === "dict") { state.settings.libTop = to; save(); }
+        show(to);
+        return;
+      }
+      v.classList.add("swipe-back"); // spring home
+      v.style.transform = ""; v.style.opacity = "";
+      setTimeout(() => v.classList.remove("swipe-back"), 380);
+    };
+    main.addEventListener("pointerup", end);
+    main.addEventListener("pointercancel", end);
   }
   function refreshAll() {
     reindex(); renderFilter(); renderGoal(); renderSwitches(); applyTheme();
@@ -4928,6 +4988,7 @@
     document.addEventListener("click", (e) => { const m = e.target.closest && e.target.closest(".mascot"); if (m) pet(m); });
     ["pointermove", "pointerdown"].forEach((ev) => document.addEventListener(ev, lookAt, { passive: true }));
     initSwipe();
+    initTabSwipe();
     initSheets();
     $("btnSettings").onclick = () => show("settings");
     $("btnStart").onclick = () => startCards(ALL, { flow: true, back: "today" });
