@@ -148,6 +148,7 @@
     rush: fi('<path d="M14.3 2.3c.6-.8 1.9-.2 1.7.8L14.9 9h4.3c.9 0 1.3 1 .8 1.7l-9.3 11c-.7.8-1.9.2-1.7-.8L10.1 15H5.8c-.9 0-1.3-1-.8-1.7z"/>'),
     game: fi('<path class="d" d="M6.5 5H4a1.5 1.5 0 0 0-1.5 1.5v.5a4.5 4.5 0 0 0 4.5 4.5h.5V9.3H7A2.3 2.3 0 0 1 4.7 7v-.3h1.8zM17.5 5H20a1.5 1.5 0 0 1 1.5 1.5v.5a4.5 4.5 0 0 1-4.5 4.5h-.5V9.3H17A2.3 2.3 0 0 0 19.3 7v-.3h-1.8z"/><path d="M6.5 4.5A1.5 1.5 0 0 1 8 3h8a1.5 1.5 0 0 1 1.5 1.5V9a5.5 5.5 0 0 1-4.3 5.4V17h1.8a1.5 1.5 0 0 1 1.5 1.5v1a1.5 1.5 0 0 1-1.5 1.5H9a1.5 1.5 0 0 1-1.5-1.5v-1A1.5 1.5 0 0 1 9 17h1.8v-2.6A5.5 5.5 0 0 1 6.5 9z"/>'),
     heart: fi(HEART),
+    moon: fi('<path d="M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8a.9.9 0 0 0-1.2-1A9.6 9.6 0 1 0 21.2 15.8a.9.9 0 0 0-1-1.2z"/><path class="d" d="M17 3.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>'),
     today: fi('<circle cx="12" cy="12" r="5"/><path class="d s" d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
     practice: fi('<rect class="d" x="1.5" y="9" width="3.5" height="6" rx="1.5"/><rect class="d" x="19" y="9" width="3.5" height="6" rx="1.5"/><rect x="4" y="6" width="5" height="12" rx="2"/><rect x="15" y="6" width="5" height="12" rx="2"/><rect x="8" y="10.7" width="8" height="2.6" rx="1"/>'),
     library: fi('<path d="M11 6.3C9.3 5.1 7 4.5 4 4.5A1.5 1.5 0 0 0 2.5 6v11A1.5 1.5 0 0 0 4 18.5c2.8 0 5 .5 6.3 1.4.3.2.7 0 .7-.4z"/><path class="d" d="M13 6.3c1.7-1.2 4-1.8 7-1.8A1.5 1.5 0 0 1 21.5 6v11a1.5 1.5 0 0 1-1.5 1.5c-2.8 0-5 .5-6.3 1.4-.3.2-.7 0-.7-.4z"/>'),
@@ -1198,6 +1199,13 @@
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     const m = $("themeColor");
     if (m) m.content = dark ? "#181614" : "#fffdfa";
+    // the quick switch on Today shows where a tap leads: a moon in light mode, a sun in dark mode
+    const b = $("btnTheme");
+    if (b && b.dataset.dark !== String(dark)) {
+      b.dataset.dark = String(dark);
+      b.innerHTML = dark ? ICON.today : ICON.moon;
+      b.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    }
   }
 
   /* ---------------- particles: confetti, sparks, celebrations ---------------- */
@@ -4817,6 +4825,7 @@
     while (PARENT[tab]) tab = PARENT[tab];
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === tab));
     document.body.classList.toggle("in-run", view === "run");
+    document.body.classList.toggle("on-today", view === "today"); // the dark mode switch shows on the home page only
     document.body.classList.toggle("sub", !!(active && active.querySelector(".subhead"))); // sub-pages hide the streak and settings
     if (quiet) enter = "none";
     else if (RENDER[view]) RENDER[view]();
@@ -5048,6 +5057,13 @@
     initTabSwipe();
     initSheets();
     $("btnSettings").onclick = () => show("settings");
+    $("btnTheme").onclick = () => {
+      // the choice made here is kept; Settings can put it back on Automatic
+      state.settings.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      save(); sfx(state.settings.theme === "dark" ? "on" : "off");
+      applyTheme(); renderSwitches();
+      const b = $("btnTheme"); b.classList.remove("turn"); void b.offsetWidth; b.classList.add("turn");
+    };
     $("btnStart").onclick = () => askResume("cards", () => { closeSheets(); startCards(ALL, { flow: true, back: "today" }); });
     $("btnStart").addEventListener("pointerdown", () => mkHero("ready"), { passive: true });
     $("btnLight").onclick = () => askResume("cards", () => { closeSheets(); startCards(ALL, { mode: "mix", size: LIGHT_SIZE, light: true, back: "today" }); });
