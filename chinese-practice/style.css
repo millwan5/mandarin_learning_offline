@@ -1230,14 +1230,3 @@ html.swipe-on, html.swipe-on body { overflow-x: clip; }
 .view.active, .view.peek { display: flow-root; }
 /* the streak and settings stay put while page titles slide underneath them */
 html.swipe-on .topbar { background: var(--bg); box-shadow: -14px 0 10px var(--bg); border-radius: 12px; }
-
-/* the dark mode switch beside the settings button, on the home page only */
-#btnTheme { width: 42px; height: 42px; border-radius: 13px; color: var(--text); box-shadow: 0 3px 0 var(--line); transition: transform .06s, box-shadow .06s, background .15s; }
-#btnTheme:active { transform: translateY(3px); box-shadow: none; background: color-mix(in srgb, var(--line) 40%, var(--surface)); }
-#btnTheme.turn svg { animation: themeTurn .45s cubic-bezier(.3, 1.5, .5, 1) both; }
-:root[data-theme="dark"] #btnTheme { color: var(--gold); }
-body:not(.on-today) #btnTheme { display: none; }
-.topbar { gap: 8px; }
-@keyframes themeTurn { from { transform: rotate(-90deg) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (max-width: 400px) { #view-today > .page-title { font-size: 1.62rem; margin-top: 9px; } } /* room for three things beside the greeting */
-@media (max-width: 372px) { #view-today > .page-title { font-size: 1.42rem; margin-top: 11px; } }

@@ -15,11 +15,12 @@
       var dark = t === "dark" || (t !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
       document.documentElement.dataset.theme = dark ? "dark" : "light";
       if (dark) document.getElementById("themeColor").content = "#181614";
+      // the icon follows too: a phone takes whichever one is in the page at the moment the app is added to the home screen
+      document.write('<link rel="icon" type="image/png" sizes="192x192" id="iconTab" href="icons/app-192' + (dark ? "-dark" : "") + '.png">' +
+        '<link rel="apple-touch-icon" sizes="180x180" id="iconTouch" href="icons/app-180' + (dark ? "-dark" : "") + '.png">');
     })();
   </script>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/app-192.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/app-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -31,7 +32,6 @@
     <!-- streak and settings: no bar and no logo, they sit on the page beside the title of each tab -->
     <div class="topbar">
       <div class="stat" id="streakStat" title="Days in a row you reached your goal" aria-live="polite"><span id="streakIcon"></span><b id="streakCount">0</b></div>
-      <button class="icon-btn" id="btnTheme" aria-label="Switch to dark mode"></button>
       <button class="icon-btn" id="btnSettings" aria-label="Settings"></button>
     </div>
     <!-- Today -->

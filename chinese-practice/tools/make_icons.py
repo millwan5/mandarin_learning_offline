@@ -80,8 +80,12 @@ def fill(buf, W, pts, colour):
                 buf[(y * W + xa) * 3:(y * W + xb + 1) * 3] = colour * (xb - xa + 1)
 
 TOP, BOTTOM = (255, 247, 228), (255, 214, 150)       # background: cream fading to apricot
+SHADOW = (240, 178, 110)
+# the dark icon: the same cat on the app's dark page colour, a little warmer towards the bottom
+DARK_TOP, DARK_BOTTOM, DARK_SHADOW = (34, 31, 28), (58, 41, 24), (24, 20, 16)
 
-def make(size, shapes, span=0.84):
+def make(size, shapes, span=0.84, dark=False):
+    TOP, BOTTOM, SHADOW = (DARK_TOP, DARK_BOTTOM, DARK_SHADOW) if dark else (globals()["TOP"], globals()["BOTTOM"], globals()["SHADOW"])
     W = size * SS
     buf = bytearray()
     for y in range(W):                                # vertical gradient
@@ -90,7 +94,7 @@ def make(size, shapes, span=0.84):
     k = span * W / ART_W                              # how much of the icon the mascot spans
     ox, oy = (W - ART_W * k) / 2, (W - ART_H * k) / 2
     ground = [(W / 2 + math.cos(a / 24 * math.pi) * W * span * 0.3, oy + ART_H * k * 0.985 + math.sin(a / 24 * math.pi) * W * span * 0.035) for a in range(48)]
-    fill(buf, W, ground, (240, 178, 110))             # soft shadow under the feet
+    fill(buf, W, ground, SHADOW)                      # soft shadow under the feet
     for s in shapes:
         for poly in polygons(s):
             fill(buf, W, [(ox + x * k, oy + y * k) for x, y in poly], rgb(s["f"]))
@@ -116,4 +120,9 @@ if __name__ == "__main__":
     for name, s, span in (("app-180", 180, 0.84), ("app-192", 192, 0.84), ("app-512", 512, 0.84), ("app-mask-512", 512, 0.62)):
         with open("icons/%s.png" % name, "wb") as f:
             f.write(make(s, art, span))
+        print("wrote icons/%s.png" % name)
+    # dark versions, used when the app is in dark mode at the moment it is added to the home screen
+    for name, s in (("app-180-dark", 180), ("app-192-dark", 192)):
+        with open("icons/%s.png" % name, "wb") as f:
+            f.write(make(s, art, 0.84, True))
         print("wrote icons/%s.png" % name)
