@@ -1491,6 +1491,8 @@
       b.innerHTML = ICON.bookmark;
       b.append(el("span", "gl-save-t", on ? "On your To learn list" : sel.length > 1 ? "Learn as one" : "Add to To learn"), el("span", "gl-save-py", sel.map((x) => x.p).join(" ")));
       bar.appendChild(b);
+      const rel = relBox(sel.map((x) => x.h).join(""));
+      if (rel) bar.appendChild(rel);
     };
     items.forEach((x, i) => {
       const b = btn("gl" + (x.key ? " key" : ""), null, (e) => {
@@ -1805,6 +1807,8 @@
     else label.textContent = pr && pr.box ? "Review" : "New";
     label.className = "card-label " + (session.back ? "review" : retry ? "retry" : pr && pr.box ? "review" : "new");
     $("backNow").hidden = !session.back;
+    $("cardFind").innerHTML = ICON.search;
+    $("cardFind").onclick = openLookup;
     renderDots();
     const slot = $("cardSaveSlot");
     slot.innerHTML = "";
@@ -3787,6 +3791,8 @@
     if (vw) {
       b.appendChild(btn("btn wide", wordKnown(vw) ? "Learn again" : "I know this", () => { if (wordKnown(vw)) { const x = wprog(vw.h); x.known = false; x.box = 1; x.due = 0; save(); } else markKnown(vw); closeSheets(); refreshAll(); }));
     }
+    const rel = relBox(w.h);
+    if (rel) b.appendChild(rel);
     const uses = w.ids ? w.ids.map(byId).filter(Boolean).slice(0, 5) : wordUses(w);
     if (uses.length) {
       b.appendChild(el("h2", "panel-h", "Used in"));
@@ -3796,6 +3802,100 @@
     }
     openSheet("detailSheet");
     speak(w.h, true);
+  }
+
+  /* ---------------- related words and the look-up sheet ---------------- */
+  // SIMILAR and OPPOSITE (related.js) name words by their characters. A word is shown when the word list knows it,
+  // or, for words of two characters or more, when the dictionary has been loaded and has it.
+  let REL = null;
+  function relWord(h) {
+    const v = vocab() && VMAP.get(h);
+    if (v) return v;
+    if (h.length < 2) return null;
+    if (!DICT.rows) { loadDict(DICT); return null; }
+    const row = DICT.rows.find((r) => r.startsWith(h + "\t"));
+    if (!row) return null;
+    const x = row.split("\t");
+    return { h, p: x[1], e: x[2].split("; ").slice(0, 2).join("; "), full: x[2], dict: true };
+  }
+  function related(h) {
+    if (!REL) {
+      REL = { s: new Map(), o: new Map() };
+      const add = (m, a, b) => { if (a === b) return; if (!m.has(a)) m.set(a, []); if (!m.get(a).includes(b)) m.get(a).push(b); };
+      (typeof SIMILAR === "undefined" ? [] : SIMILAR).forEach((g) => { const ws = g.split(" "); ws.forEach((a) => ws.forEach((b) => add(REL.s, a, b))); });
+      (typeof OPPOSITE === "undefined" ? [] : OPPOSITE).forEach((g) => { const ws = g.split(" "); add(REL.o, ws[0], ws[1]); add(REL.o, ws[1], ws[0]); });
+    }
+    const list = (m) => (m.get(h) || []).map(relWord).filter(Boolean).slice(0, 4);
+    return { s: list(REL.s), o: list(REL.o) };
+  }
+  // "Similar" and "Opposite" as two short lines of chips, or null when the word has neither
+  function relBox(h) {
+    const r = related(h);
+    if (!r.s.length && !r.o.length) return null;
+    const box = el("div", "rel");
+    [["Similar", r.s], ["Opposite", r.o]].forEach(([name, ws]) => {
+      if (!ws.length) return;
+      const line = el("div", "rel-line");
+      line.appendChild(el("span", "rel-h", name));
+      ws.forEach((w) => {
+        const b = btn("rel-chip", null, (e) => { e.stopPropagation(); openWord(w); });
+        b.append(el("b", null, w.p), el("span", null, w.e.split(/[;,(]/)[0].trim()));
+        line.appendChild(b);
+      });
+      box.appendChild(line);
+    });
+    return box;
+  }
+  // Look up a word or a phrase without leaving the card: the dictionary when it is on the device, else the word list
+  function lookupWords(raw) {
+    if (DICT.rows) return dictSearch(raw, "all").slice(0, 8).map(dictEntry);
+    const q = fold(raw.trim()), qp = q.replace(/[^a-z]/g, "").replace(/v/g, "u"), out = [];
+    const wb = new RegExp("(^|[^a-z])" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z])");
+    vocab().forEach((w, i) => {
+      const p = fold(w.p).replace(/[^a-z]/g, ""), e = fold(w.e);
+      const first = e.split(/[;,]/)[0].replace(/\([^)]*\)/g, "").replace(/^to /, "").trim();
+      const s = w.h === raw.trim() || (qp && p === qp) || first === q ? 100 : qp.length > 1 && p.startsWith(qp) ? 55 : wb.test(e) ? 50 : q.length > 2 && e.includes(q) ? 15 : 0;
+      if (s) out.push([s * 1e6 - i, w]);
+    });
+    return out.sort((a, b) => b[0] - a[0]).slice(0, 8).map((x) => Object.assign({}, x[1], { full: x[1].e }));
+  }
+  function lookupPhrases(raw) {
+    const q = fold(raw.trim()), out = [];
+    if (q.length < 3) return out;
+    const qp = q.replace(/[^a-z]/g, "");
+    for (let i = 0; i < ALL.length && out.length < 3; i++) {
+      const p = ALL[i];
+      if (fold(p.english).includes(q) || fold(p.pinyin).replace(/[^a-z]/g, "").includes(qp)) out.push(p);
+    }
+    return out;
+  }
+  let lookupLast = "";
+  function openLookup() {
+    const b = $("detailBody");
+    b.innerHTML = "";
+    const box = el("div", "search lookup"), inp = el("input"), info = el("p", "muted small lookup-info"), ul = el("ul", "list lookup-list"), ph = el("div", "mini-list");
+    box.innerHTML = ICON.search;
+    inp.type = "search"; inp.placeholder = "English or pinyin"; inp.value = lookupLast;
+    inp.setAttribute("autocomplete", "off"); inp.setAttribute("autocapitalize", "off"); inp.setAttribute("autocorrect", "off"); inp.spellcheck = false;
+    inp.setAttribute("aria-label", "Look up");
+    box.appendChild(inp);
+    let t = 0;
+    const run = () => {
+      const q = inp.value.trim();
+      lookupLast = q;
+      ul.innerHTML = ""; ph.innerHTML = "";
+      if (!q) { info.textContent = "Find any word or phrase. Your card stays where it is."; return; }
+      const ws = lookupWords(q), ps = lookupPhrases(q);
+      info.textContent = ws.length || ps.length ? "" : "Nothing found.";
+      ws.forEach((d) => ul.appendChild(dictRow(d)));
+      if (ps.length) { ph.appendChild(el("h2", "panel-h", "Phrases")); ps.forEach((p) => ph.appendChild(miniRow(p))); }
+    };
+    inp.oninput = () => { clearTimeout(t); t = setTimeout(run, 140); };
+    b.append(box, info, ul, ph);
+    if (!DICT.rows) { loadDict(DICT); const wait = setInterval(() => { if (!inp.isConnected || DICT.rows || DICT.failed) { clearInterval(wait); if (inp.isConnected && DICT.rows) run(); } }, 300); }
+    run();
+    openSheet("detailSheet");
+    inp.focus();
   }
 
   /* ---------------- dictionary: all of CC-CEDICT, searched on the device ---------------- */
