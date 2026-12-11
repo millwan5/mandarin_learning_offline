@@ -1132,7 +1132,7 @@
   // final mix: the files are all about equally loud, frequent ones are turned down here
   const SOUND_VOL = {
     tap: 0.34, pick: 0.36, flip: 0.45, open: 0.36, close: 0.36, next: 0.38, prev: 0.38, on: 0.45, off: 0.45, pair: 0.5,
-    ok: 0.65, bad: 0.55, start: 0.55, pet: 0.5, done: 0.72, perfect: 0.75, stage: 0.7, over: 0.6, goal: 0.8
+    ok: 0.6, bad: 0.45, start: 0.55, pet: 0.5, done: 0.72, perfect: 0.75, stage: 0.7, over: 0.5, goal: 0.8
   };
   // a small drift in pitch and level on each play, so repeats never sound machine-identical (never enough to sound like another note)
   const SOUND_VARY = { tap: 0.015, pick: 0.015, flip: 0.015, pair: 0.015, on: 0.015, off: 0.015, next: 0.015, prev: 0.015, open: 0.015, close: 0.015, ok: 0.015, bad: 0.015, pet: 0.015 };

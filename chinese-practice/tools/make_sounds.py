@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Render the app's sound effects into sounds/*.mp3.
 
-Every sound is synthesised here from scratch, and kept plain and dull on
-purpose: muted felt-mallet bars (the inharmonic modes of a real bar, with the
-upper ones strongly damped) for the musical cues, and one soft muted knock at
-slightly different pitches for taps and buttons. No sweeps, no slides, no
-sparkle. One key (C major, around C4 to C5), so the sounds work as a family.
+Every sound is synthesised here from scratch, in four families:
+- squish: a soft, rounded press (a quick low "blup" with a little wet texture) for taps,
+  chips, switches, sheets opening, pairs and petting the cat;
+- knock: one soft muted knock, like a fingertip on a small wooden box, for page turns,
+  card flips and sheets closing;
+- chime: small melodic bell notes in C major for right answers and good moments;
+- sad trumpet: a muted brass "wah wah" falling by semitones for a miss and for game over.
 
 Run inside chinese-practice:  python3 tools/make_sounds.py
 Needs numpy and ffmpeg with libmp3lame. The output is deterministic (seeded).
@@ -127,6 +129,53 @@ def knock(f, vel=1.0, length=0.06):
     return end_fade(vel * y, 15)
 
 
+def squish(f, vel=1.0, length=0.085, drop=0.45):
+    """A soft squishy press: a rounded low tone that sinks quickly in pitch, with a little wet texture."""
+    f *= 2 ** (rng.normal(0, 4) / 1200)
+    n = int(SR * length)
+    t = secs(n)
+    freq = f * (1 + drop * np.exp(-t / 0.011))
+    ph = 2 * math.pi * np.cumsum(freq) / SR
+    y = np.sin(ph) + 0.18 * np.sin(2 * ph)
+    y *= (1 - np.exp(-t / 0.004)) * np.exp(-t / 0.022)
+    wet = biquad(noise(n), "bp", f * 1.6, 2.5) * (1 - np.exp(-t / 0.003)) * np.exp(-t / 0.012)
+    y += 0.22 * wet / (np.max(np.abs(wet)) + 1e-12)
+    return end_fade(vel * y, 20)
+
+
+def chime(f, vel=1.0, tau=0.45):
+    """A small melodic bell: mostly harmonic partials, a soft strike and a gently ringing tail."""
+    f *= 2 ** (rng.normal(0, 2) / 1200)
+    n = int(SR * tau * 4)
+    t = secs(n)
+    y = np.zeros(n)
+    for r, a, d in ((1.0, 1.0, 1.0), (2.0, 0.32, 1.7), (3.0, 0.12, 2.6), (4.16, 0.07, 3.6), (5.43, 0.03, 5.0)):
+        y += a * np.sin(2 * math.pi * f * r * t + rng.uniform(0, 0.3)) * np.exp(-t / (tau / d))
+    y *= 1 - np.exp(-t / 0.0012)
+    m = int(SR * 0.004)
+    y[:m] += 0.06 * biquad(noise(m) * np.exp(-secs(m) / 0.0008), "hp", 3000, 0.7)
+    return end_fade(vel * y, 60)
+
+
+def trumpet(f, dur, vel=1.0, bend=0.0, vib=0.0):
+    """A muted brass note: harmonics that brighten as the note speaks, a breathy edge,
+    an optional sag in pitch at the end (bend, in semitones) and vibrato (depth in semitones)."""
+    f *= 2 ** (rng.normal(0, 3) / 1200)
+    n = int(SR * dur)
+    t = secs(n)
+    semis = bend * np.clip((t - dur * 0.45) / (dur * 0.55), 0, 1) ** 1.5
+    semis = semis + vib * np.sin(2 * math.pi * 5.2 * t) * np.clip((t - 0.12) / 0.15, 0, 1)
+    ph = 2 * math.pi * np.cumsum(f * 2 ** (semis / 12)) / SR
+    att = 1 - np.exp(-t / 0.03)
+    rel = np.clip((dur - t) / 0.08, 0, 1)
+    bright = 0.25 + 0.45 * att * rel  # the mute opens as the note speaks and closes at the end: the "wah"
+    y = np.zeros(n)
+    for k in range(1, 13):
+        y += (bright ** (k - 1)) / k ** 0.6 * np.sin(k * ph)
+    y += 0.03 * biquad(noise(n), "bp", f * 3, 1.0)
+    return end_fade(vel * y * att * rel, 30)
+
+
 # ---------------------------------------------------------------- mixing helpers
 def mix(parts, extra=0.0):
     """parts: list of (start seconds, signal). Adds a few ms of human looseness except on the first."""
@@ -210,95 +259,107 @@ def normalise(y):
 
 
 # ---------------------------------------------------------------- the sounds
-def tap_like(f, vel=1.0):
-    return finish(knock(f, vel), lp=2000, wet=0, trim_db=-36)
+def soft(f, vel=1.0):
+    return finish(squish(f, vel), lp=2600, wet=0, trim_db=-36)
+
+
+def dull(f, vel=1.0, length=0.06):
+    return finish(knock(f, vel, length), lp=1800, wet=0, trim_db=-36)
 
 
 def s_tap():
-    return tap_like(520)
+    return soft(300)
 
 
 def s_pick():
-    return tap_like(600)
+    return soft(340)
 
 
 def s_on():
-    return tap_like(640)
+    return soft(380)
 
 
 def s_off():
-    return tap_like(540)
+    return soft(270)
 
 
 def s_open():
-    return tap_like(580)
-
-
-def s_close():
-    return tap_like(490)
-
-
-def s_next():
-    return tap_like(560)
-
-
-def s_prev():
-    return tap_like(470)
-
-
-def s_flip():
-    return finish(knock(380, 1.0, 0.07), lp=1800, wet=0, trim_db=-36)
+    return soft(320)
 
 
 def s_pair():
-    return finish(mix([(0, knock(620)), (0.07, knock(700, 0.9))]), lp=2000, wet=0, trim_db=-36)
+    return finish(mix([(0, squish(340)), (0.07, squish(400, 0.9))]), lp=2600, wet=0, trim_db=-36)
 
 
 def s_pet():
-    return finish(mix([(0, knock(600)), (0.1, knock(600, 0.85))]), lp=2000, wet=0, trim_db=-36)
+    return finish(mix([(0, squish(260, 1.0, 0.11, 0.6)), (0.12, squish(300, 0.85, 0.11, 0.6))]), lp=2600, wet=0, trim_db=-36)
 
 
-def notes(seq, lp=2200, wet=0.04):
+def s_close():
+    return dull(490)
+
+
+def s_next():
+    return dull(560)
+
+
+def s_prev():
+    return dull(470)
+
+
+def s_flip():
+    return dull(380, 1.0, 0.07)
+
+
+def chimes(seq, lp=7000, wet=0.12, trim=-40):
     """seq: (start, note name or list of names struck together, velocity, decay)."""
     parts = []
     for start, names, vel, tau in seq:
         for n in (names if isinstance(names, list) else [names]):
-            parts.append((start, bar(hz(n), vel, tau=tau)))
-    return finish(mix(parts), lp=lp, drive=1.1, wet=wet, trim_db=-40)
+            parts.append((start, chime(hz(n), vel, tau=tau)))
+    return finish(mix(parts), lp=lp, drive=1.05, wet=wet, trim_db=trim)
 
 
 def s_ok():
-    return notes([(0, "G4", 0.85, 0.11), (0.09, "C5", 1.0, 0.13)])
-
-
-def s_bad():
-    return notes([(0, "G4", 0.75, 0.09), (0.12, "E4", 0.7, 0.12)], lp=1800)
+    return chimes([(0, "G5", 0.8, 0.16), (0.08, "C6", 1.0, 0.24)], trim=-34)
 
 
 def s_start():
-    return notes([(0, "C4", 0.75, 0.1), (0.1, "G4", 0.85, 0.15)])
+    return chimes([(0, "C5", 0.75, 0.16), (0.1, "G5", 0.85, 0.24)], trim=-34)
 
 
 def s_done():
-    return notes([(0, "C4", 0.8, 0.1), (0.12, "E4", 0.85, 0.1), (0.24, "G4", 0.95, 0.2)])
+    return chimes([(0, "C5", 0.8, 0.3), (0.11, "E5", 0.85, 0.3), (0.22, "G5", 0.95, 0.5)])
 
 
 def s_perfect():
-    return notes([(0, "C4", 0.8, 0.1), (0.11, "E4", 0.85, 0.1), (0.22, "G4", 0.9, 0.1), (0.33, "C5", 1.0, 0.22)])
+    return chimes([(0, "C5", 0.8, 0.3), (0.1, "E5", 0.85, 0.3), (0.2, "G5", 0.9, 0.3), (0.3, "C6", 1.0, 0.6)])
 
 
 def s_stage():
-    return notes([(0, "E4", 0.8, 0.1), (0.11, "G4", 0.9, 0.1), (0.22, "C5", 1.0, 0.2)])
+    return chimes([(0, "E5", 0.8, 0.3), (0.1, "G5", 0.9, 0.3), (0.2, "C6", 1.0, 0.5)])
 
 
 def s_goal():
-    # the biggest moment, still plain: three notes up, then a simple chord
-    return notes([(0, "C4", 0.8, 0.1), (0.12, "E4", 0.85, 0.1), (0.24, "G4", 0.9, 0.1),
-                  (0.38, ["E4", "C5"], 0.95, 0.22)])
+    return chimes([(0, "C5", 0.8, 0.3), (0.11, "E5", 0.85, 0.3), (0.22, "G5", 0.9, 0.3),
+                   (0.36, ["E5", "G5", "C6"], 0.9, 0.7)])
+
+
+def brass(seq, lp=3200):
+    """seq: (start, note name, length, velocity, bend in semitones, vibrato depth)."""
+    parts = [(st, trumpet(hz(n), d, v, b, vb)) for st, n, d, v, b, vb in seq]
+    return finish(mix(parts), lp=lp, drive=1.2, wet=0.1, trim_db=-42)
+
+
+def s_bad():
+    # a short sad "wah wah": two muted notes falling a semitone, the second sagging
+    return brass([(0, "D4", 0.2, 0.9, 0, 0), (0.22, "C#4", 0.38, 0.85, -0.6, 0.12)])
 
 
 def s_over():
-    return notes([(0, "C5", 0.7, 0.12), (0.16, "G4", 0.68, 0.12), (0.32, "E4", 0.7, 0.2)], lp=1800)
+    # the full sad trumpet: four notes falling by semitones, the last one long and wobbling
+    return brass([(0, "D4", 0.26, 0.9, 0, 0), (0.3, "C#4", 0.26, 0.88, 0, 0),
+                  (0.6, "C4", 0.26, 0.86, 0, 0), (0.9, "B3", 0.85, 0.85, -0.5, 0.35)])
 
 
 SOUNDS = {
