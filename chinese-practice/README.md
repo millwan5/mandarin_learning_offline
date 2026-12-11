@@ -19,7 +19,7 @@ Offline-first PWA for speaking everyday Mandarin. Plain HTML, CSS and JavaScript
 
 Four tabs, plus Settings behind the gear icon:
 
-- **Today.** One card with the cat, your minutes today against your goal, what is up next and one Start button. Start runs a mix of reviews and new cards, then a short quiz on those phrases. Below it: this week at a glance, your phrase and word totals, and a shortcut to what you missed lately or saved.
+- **Today.** One card with the cat, your minutes today against your goal, what is up next and one Start button. Start runs a mix of reviews and new cards, then a short quiz on those phrases. Below it: this week at a glance, your level (points for every phrase, word and pattern you learn), and a shortcut to what you missed lately or want to learn.
 - **Practice.** Flashcards (Learn new, Review or Mix), Quiz, Climb, Patterns, Dialogues, Which one? and Struggles. Which one? trains near-synonyms (bù or méi, when to add dōu) and explains every answer. The filter (everything, saved, learned or struggles, plus topic and level) applies to Flashcards, Quiz and Climb.
 - **Library.** My phrases (every card you have got right, newest first), My words (the vocabulary inside them) and All. Tap anything to see it again with its tip, pattern, words and audio. The + button adds your own phrase.
 
@@ -28,13 +28,13 @@ How the pieces work:
 - **Pinyin first.** Pinyin is the main text everywhere, with characters small underneath (they can be hidden in Settings). Syllables are coloured by tone (can be turned off).
 - **Flashcards in sessions of 10.** See the English, say it out loud, tap to flip. Got it / Missed it. Each card has Listen and Slow audio, a memory tip, its sentence pattern and a word-by-word line that gives the meaning of every piece of the sentence. The top of the screen shows one segment per card: green for got it, red for coming back. Phrases you know well sometimes come back with one word left out to fill in. Tap an underlined bú, yí or yì to see why the tone changed.
 - **Spaced repetition.** Leitner boxes 1 to 5 (today, 1, 3, 7, 14 days). A miss sends the card back to box 1 and re-shows it a few cards later.
-- **Words.** A tab with about 4,000 everyday words, most useful first. New words get an intro card, then multiple choice both ways, then typed answers (pinyin without tone marks, or English) as they stick. "I already know this" skips a word and checks it once two weeks later. Words tapped on a flashcard are queued as unsure. Word Rush is a 60 second quick-fire game with a saved best score.
+- **Words.** A tab with about 4,000 everyday words, most useful first. A new word gets an intro card; after that you see the English and type the pinyin (no tone marks needed, small typos are forgiven). "I already know this" skips a word and checks it once two weeks later. Words you pick on a flashcard go on your To learn list and leave it after 3 right answers. Word Rush is a 60 second quick-fire game with combos, medals and a saved best score.
 - **Climb.** An arcade round: build each phrase from tiles for a score. Three lives. Every 4 right answers moves you up a stage: longer phrases, then a timer, decoy tiles and complex sentences. Your best score and stage are saved.
 - **Quiz rounds.** Each round mixes fill the blank, word order (one clause at a time for long sentences) and matching words. A missed question comes back once at the end of the round.
 - **Patterns.** 163 sentence patterns in 9 families, the most useful first. Each pattern has its own page: the formula with its slots, a memory hook, a common mistake to avoid and three examples with audio. Practise runs a short drill (pick the pattern, fill it in, build it, say it out loud). A pattern is Known after three clean rounds and comes back for review. Save a pattern with the bookmark to keep it under My patterns.
 - **Dialogues.** The app speaks one side. You say the other out loud, then check. Roles can be swapped.
 - **Struggles.** The phrases and words you missed lately, ranked by how recent the misses are, with a history of your sessions, practise buttons and plain-text copy.
-- **Saved.** Tap the bookmark on a card, or Save on any phrase or word, then practise only those from the Practice filter or the Words tab.
+- **Saved and To learn.** Tap the bookmark on a card to save a phrase, then practise only those from the Practice filter. Words go on the To learn list instead, practised from the Words tab. On a flashcard, tap a bar at the top to go back to a card you marked wrong by mistake.
 - **Daily goal** of 10, 15 or 20 minutes, with a streak counter.
 - **Light day.** Twice a week you can do just 5 cards from the Today card and keep your streak.
 - **Backup.** JSON export and import in Settings.

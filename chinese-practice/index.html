@@ -56,10 +56,12 @@
 
       <button class="week" id="weekStrip" aria-label="This week. Tap for the last 4 weeks"></button>
 
-      <div class="tiles-2" data-stagger>
-        <button class="stat-btn" id="tilePhrases"><span class="stat-k">Phrases</span><b id="statPhrases">0</b><span id="statPhrasesOf"></span><div class="progress thin"><div id="statPhrasesFill"></div></div></button>
-        <button class="stat-btn" id="tileWords"><span class="stat-k">Words</span><b id="statWords">0</b><span id="statWordsOf"></span><div class="progress thin"><div id="statWordsFill"></div></div></button>
-      </div>
+      <!-- the level: one number for overall progress (points from phrases, words and patterns) -->
+      <button class="lv-card" id="levelCard" aria-haspopup="dialog">
+        <span class="lv-top"><b id="lvTitle"></b><span id="lvLeft"></span></span>
+        <span class="progress thin"><span id="lvFill"></span></span>
+        <span class="lv-parts" id="lvParts"></span>
+      </button>
 
       <button class="nudge" id="nudge" hidden></button>
     </section>
@@ -97,8 +99,9 @@
     <!-- All words: browse and search -->
     <section id="view-wordlist" class="view" aria-label="All words">
       <div class="subhead"><button class="icon-btn ghost" data-back="words" aria-label="Back"></button><h1>All words</h1></div>
+      <p class="sub-note">Every word in the course. Tap one to hear it or add it to To learn.</p>
       <div class="seg" id="wordSeg">
-        <button class="seg-btn" data-wlist="new">To learn</button>
+        <button class="seg-btn" data-wlist="new">New</button>
         <button class="seg-btn" data-wlist="learning">Learning</button>
         <button class="seg-btn" data-wlist="known">Known</button>
       </div>
@@ -154,6 +157,7 @@
     <!-- Patterns -->
     <section id="view-patterns" class="view" aria-label="Patterns">
       <div class="subhead"><button class="icon-btn ghost" data-back="practice" aria-label="Back"></button><h1>Patterns</h1></div>
+      <p class="sub-note">Sentence shapes you can reuse with your own words.</p>
       <div class="pat-hero" id="patHero"></div>
       <div id="patFamilies"></div>
     </section>
@@ -167,12 +171,14 @@
     <!-- Dialogues -->
     <section id="view-dialogues" class="view" aria-label="Dialogues">
       <div class="subhead"><button class="icon-btn ghost" data-back="practice" aria-label="Back"></button><h1>Dialogues</h1></div>
+      <p class="sub-note">The app speaks one side. You say the other.</p>
       <ul class="list" id="dialogueList" data-stagger></ul>
     </section>
 
     <!-- Struggles: what you keep missing, and your session history -->
     <section id="view-trouble" class="view" aria-label="Struggles">
       <div class="subhead"><button class="icon-btn ghost" data-back="practice" aria-label="Back"></button><h1>Struggles</h1></div>
+      <p class="sub-note">What you keep missing, most recent misses first.</p>
       <div class="seg" id="troubleSeg">
         <button class="seg-btn" data-tk="p">Phrases</button>
         <button class="seg-btn" data-tk="w">Words</button>
@@ -243,6 +249,7 @@
         <div class="card-status">
           <span class="card-pos" id="cardPos"></span>
           <span class="retry-pill" id="retryPill" hidden></span>
+          <button class="back-now" id="backNow" hidden>Return to my card</button>
         </div>
         <div class="card-stage">
           <div class="card" id="card" role="button" tabindex="0" aria-label="Flashcard. Tap to reveal.">
