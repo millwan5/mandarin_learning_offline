@@ -4793,7 +4793,8 @@
   let currentView = "today";
   const TAB_ORDER = ["today", "practice", "words", "library"];
   // screens slide the way an app does: tabs sideways, sub-pages push in, a session rises from the bottom
-  function show(view) {
+  // quiet: the page was already drawn and slid into place by a swipe, so nothing is redrawn or replayed
+  function show(view, quiet) {
     const prev = currentView;
     let enter = "fade";
     if (view === "run") enter = "up";
@@ -4817,19 +4818,21 @@
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === tab));
     document.body.classList.toggle("in-run", view === "run");
     document.body.classList.toggle("sub", !!(active && active.querySelector(".subhead"))); // sub-pages hide the streak and settings
-    if (RENDER[view]) RENDER[view]();
+    if (quiet) enter = "none";
+    else if (RENDER[view]) RENDER[view]();
     if (active) {
       active.dataset.enter = enter;
       void active.offsetWidth; // restart the entrance animation
       active.classList.add("active");
-      stagger(active);
+      if (!quiet) stagger(active);
     }
     window.scrollTo(0, 0);
   }
-  // Swipe sideways to move between sections: Today, Practice, Words, My library, Dictionary. The page follows
-  // the finger, turns on a long drag or a quick flick, and springs back otherwise (it only gives a little at
-  // either end). On a sub-page a swipe to the right goes back. Sideways strips, paged lists and fields keep
-  // their own gestures.
+  // Swipe sideways to move between sections: Today, Practice, Words, My library, Dictionary. The sections
+  // behave like pages lying side by side: the next one is drawn beside the current one as soon as the drag
+  // starts, both follow the finger, and on release both glide to rest at the speed the finger had. Nothing
+  // fades or pops. At either end the page only gives a little. On a sub-page a swipe to the right brings the
+  // page behind it back in the same way. Sideways strips, paged lists and fields keep their own gestures.
   const SWIPE_ORDER = ["today", "practice", "words", "library", "dict"];
   function swipeTarget(dir) {
     if (document.body.classList.contains("in-run")) return null;
@@ -4840,51 +4843,94 @@
     return b ? b.dataset.back : null;
   }
   function initTabSwipe() {
-    const main = document; // the whole screen, so the empty space under a short page swipes too
-    let id = null, sx = 0, sy = 0, dx = 0, t0 = 0, drag = false, view = null;
+    let id = null, sx = 0, sy = 0, dx = 0, drag = false, busy = false, view = null, peek = null, peekTo = null;
+    let lx = 0, lt = 0, vx = 0; // finger speed, px per ms
     const own = ".nv-strip:not(.fill), .chips.scroll, .list.paged, input, textarea, select, .seg, .card, .mascot, .tabbar, .sheet, .update, .goal-pop";
-    main.addEventListener("pointerdown", (e) => {
+    const GAP = 12; // a sliver of space between two pages
+    const span = () => window.innerWidth + GAP;
+    const dropPeek = () => {
+      if (!peek) return;
+      peek.classList.remove("peek", "sliding");
+      ["transform", "top", "left", "width"].forEach((k) => { peek.style[k] = ""; });
+      peek = null; peekTo = null;
+    };
+    // draw the neighbouring page and lay it beside the current one
+    const setPeek = (to) => {
+      if (to === peekTo) return;
+      dropPeek();
+      const n = to && $("view-" + to);
+      if (!n) return;
+      if (RENDER[to]) RENDER[to]();
+      n.querySelectorAll(".rise").forEach((x) => x.classList.remove("rise")); // no entrance replay: the page is already there
+      n.style.top = view.offsetTop + window.scrollY + "px"; // level with the top of the screen, wherever this page is scrolled to
+      n.style.left = view.offsetLeft + "px";
+      n.style.width = view.offsetWidth + "px";
+      n.classList.add("peek");
+      peek = n; peekTo = to;
+    };
+    const place = (x, dir) => {
+      view.style.transform = "translateX(" + x + "px)";
+      if (peek) peek.style.transform = "translateX(" + (x + dir * span()) + "px)";
+    };
+    document.addEventListener("pointerdown", (e) => {
       id = null;
-      if (document.body.classList.contains("in-run") || !$("backdrop").hidden || (e.target.closest && e.target.closest(own))) return;
-      id = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; t0 = performance.now(); drag = false;
+      if (busy || document.body.classList.contains("in-run") || !$("backdrop").hidden || (e.target.closest && e.target.closest(own))) return;
+      id = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; drag = false;
+      lx = sx; lt = performance.now(); vx = 0;
       view = document.querySelector(".view.active");
     });
-    main.addEventListener("pointermove", (e) => {
+    document.addEventListener("pointermove", (e) => {
       if (e.pointerId !== id || !view) return;
-      dx = e.clientX - sx;
+      const now = performance.now();
+      if (now - lt > 0) { vx = vx * 0.6 + ((e.clientX - lx) / (now - lt)) * 0.4; lx = e.clientX; lt = now; }
       if (!drag) {
-        if (Math.abs(dx) < 18 || Math.abs(dx) < Math.abs(e.clientY - sy) * 1.7) return;
+        const d = e.clientX - sx;
+        if (Math.abs(d) < 10 || Math.abs(d) < Math.abs(e.clientY - sy) * 1.5) return;
         drag = true;
+        sx = e.clientX; // start from here, so the page does not jump by the distance it took to be sure
         view.classList.add("swiping");
+        document.documentElement.classList.add("swipe-on");
       }
-      const k = swipeTarget(dx < 0 ? 1 : -1) ? 1 : 0.2;
-      view.style.transform = "translateX(" + dx * k + "px)";
-      view.style.opacity = String(Math.max(0.35, 1 - Math.abs(dx * k) / 420));
+      dx = e.clientX - sx;
+      const dir = dx < 0 ? 1 : -1, to = swipeTarget(dir);
+      setPeek(to);
+      place(to ? dx : dx * 0.18, dir);
     });
     const end = (e) => {
       if (e.pointerId !== id) return;
       id = null;
       if (!drag || !view) return;
       drag = false;
-      const v = view, dir = dx < 0 ? 1 : -1, to = swipeTarget(dir);
+      const v = view, dir = dx < 0 ? 1 : -1, to = peekTo, n = peek;
       const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
-      main.addEventListener("click", eat, true);
-      setTimeout(() => main.removeEventListener("click", eat, true), 60);
-      const flick = Math.abs(dx) > 34 && performance.now() - t0 < 260;
-      v.classList.remove("swiping");
-      if (e.type === "pointerup" && to && (Math.abs(dx) > 84 || flick)) {
-        v.style.transform = ""; v.style.opacity = "";
+      document.addEventListener("click", eat, true);
+      setTimeout(() => document.removeEventListener("click", eat, true), 60);
+      if (performance.now() - lt > 90) vx = 0; // the finger stopped before lifting
+      const w = span(), flick = Math.abs(vx) > 0.35 && vx * dir < 0;
+      const go = e.type === "pointerup" && !!to && (flick || Math.abs(dx) > w * 0.4) && !(Math.abs(vx) > 0.35 && vx * dir > 0);
+      // glide the rest of the way: faster after a quick flick, never slower than a comfortable slide
+      const left = go ? w - Math.abs(dx) : Math.abs(to ? dx : dx * 0.18);
+      const ms = Math.round(Math.max(170, Math.min(340, left / Math.max(Math.abs(vx), 1.1))));
+      busy = true;
+      [v, n].forEach((x) => { if (x) { x.style.transitionDuration = ms + "ms"; x.classList.add("sliding"); } });
+      void v.offsetWidth;
+      v.style.transform = "translateX(" + (go ? -dir * w : 0) + "px)";
+      if (n) n.style.transform = "translateX(" + (go ? 0 : dir * w) + "px)";
+      if (go) {
         buzz(6); sfx("next");
         if (to === "library" || to === "dict") { state.settings.libTop = to; save(); }
-        show(to);
-        return;
       }
-      v.classList.add("swipe-back"); // spring home
-      v.style.transform = ""; v.style.opacity = "";
-      setTimeout(() => v.classList.remove("swipe-back"), 380);
+      setTimeout(() => {
+        [v, n].forEach((x) => { if (x) { x.classList.remove("sliding", "swiping"); x.style.transitionDuration = ""; } });
+        v.style.transform = "";
+        dropPeek();
+        document.documentElement.classList.remove("swipe-on");
+        if (go) show(to, true);
+        busy = false;
+      }, ms + 20);
     };
-    main.addEventListener("pointerup", end);
-    main.addEventListener("pointercancel", end);
+    document.addEventListener("pointerup", end);
+    document.addEventListener("pointercancel", end);
   }
   function refreshAll() {
     reindex(); renderFilter(); renderGoal(); renderSwitches(); applyTheme();

@@ -1209,8 +1209,11 @@ button.pseg:active { transform: scaleY(1.5); }
 
 /* ---- swipe between sections, a level card that stands out, a settings button that looks like a button ---- */
 html, body, main { touch-action: pan-y; }
-.view.swiping { animation: none !important; transition: none; will-change: transform; }
-.view.swipe-back { animation: none !important; transition: transform .36s cubic-bezier(.2, 1.3, .35, 1), opacity .25s ease; }
+.view.swiping, .view.peek { animation: none !important; transition: none; will-change: transform; }
+.view.peek { display: block; position: absolute; margin: 0; }
+.view.sliding { transition: transform .3s cubic-bezier(.22, .72, .2, 1); }
+.view.active[data-enter="none"] { animation: none; }
+html.swipe-on, html.swipe-on body { overflow-x: clip; }
 #btnSettings { width: 42px; height: 42px; border-radius: 13px; color: var(--text); box-shadow: 0 3px 0 var(--line); transition: transform .06s, box-shadow .06s, background .15s; }
 #btnSettings svg { transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
 #btnSettings:active { transform: translateY(3px); box-shadow: none; background: color-mix(in srgb, var(--line) 40%, var(--surface)); }
@@ -1222,3 +1225,8 @@ html, body, main { touch-action: pan-y; }
 .lv-body { display: grid; gap: 8px; min-width: 0; }
 .lv-card .chev { color: var(--muted); display: grid; }
 .lv-card .chev svg { width: 20px; height: 20px; }
+/* side-by-side pages: a page keeps its children's margins inside itself, so a page laid beside the current one
+   sits at exactly the height it will have once it is the current one */
+.view.active, .view.peek { display: flow-root; }
+/* the streak and settings stay put while page titles slide underneath them */
+html.swipe-on .topbar { background: var(--bg); box-shadow: -14px 0 10px var(--bg); border-radius: 12px; }
