@@ -4986,6 +4986,7 @@
     const b = document.querySelector("#view-" + currentView + " .subhead [data-back]");
     return b ? b.dataset.back : null;
   }
+  let slideTo = () => false;
   function initTabSwipe() {
     let id = null, sx = 0, sy = 0, dx = 0, drag = false, busy = false, view = null, peek = null, peekTo = null;
     let lx = 0, lt = 0, vx = 0; // finger speed, px per ms
@@ -5052,9 +5053,13 @@
       if (performance.now() - lt > 90) vx = 0; // the finger stopped before lifting
       const w = span(), flick = Math.abs(vx) > 0.35 && vx * dir < 0;
       const go = e.type === "pointerup" && !!to && (flick || Math.abs(dx) > w * 0.4) && !(Math.abs(vx) > 0.35 && vx * dir > 0);
-      // glide the rest of the way: faster after a quick flick, never slower than a comfortable slide
+      // glide the rest of the way, unhurried: a full page takes about half a second, a quick flick a little less
       const left = go ? w - Math.abs(dx) : Math.abs(to ? dx : dx * 0.18);
-      const ms = Math.round(Math.max(170, Math.min(340, left / Math.max(Math.abs(vx), 1.1))));
+      const quick = Math.min(1, Math.abs(vx) / 2); // 0 for a slow drag, 1 for a hard flick
+      settle(v, n, to, dir, go, Math.round((go ? 300 + 280 * (left / w) : 260 + 200 * (left / w)) * (1 - 0.22 * quick)));
+    };
+    const settle = (v, n, to, dir, go, ms) => {
+      const w = span();
       busy = true;
       [v, n].forEach((x) => { if (x) { x.style.transitionDuration = ms + "ms"; x.classList.add("sliding"); } });
       void v.offsetWidth;
@@ -5072,6 +5077,21 @@
         if (go) show(to, true);
         busy = false;
       }, ms + 20);
+    };
+    // a tap on a tab moves the pages the same way, so it looks like one strip of pages however you get there
+    slideTo = (to) => {
+      const a = SWIPE_ORDER.indexOf(currentView), b = SWIPE_ORDER.indexOf(to);
+      if (busy || reduceMotion || a < 0 || b < 0 || a === b || !$("backdrop").hidden) return false;
+      view = document.querySelector(".view.active");
+      const dir = b > a ? 1 : -1;
+      setPeek(to);
+      if (!peek) return false;
+      view.classList.add("swiping");
+      document.documentElement.classList.add("swipe-on");
+      place(0, dir);
+      void view.offsetWidth;
+      settle(view, peek, to, dir, true, 520);
+      return true;
     };
     document.addEventListener("pointerup", end);
     document.addEventListener("pointercancel", end);
@@ -5308,7 +5328,7 @@
     CATEGORIES.forEach((c) => { const o = el("option", null, c); o.value = c; $("addCategory").appendChild(o); });
     fillListen($("cardListen"), () => (current ? current.hanzi : ""));
 
-    document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { buzz(6); if (!t.classList.contains("active")) sfx("tap"); show(t.dataset.view === "library" && state.settings.libTop === "dict" ? "dict" : t.dataset.view); }));
+    document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { buzz(6); const to = t.dataset.view === "library" && state.settings.libTop === "dict" ? "dict" : t.dataset.view; if (!slideTo(to)) { if (!t.classList.contains("active")) sfx("tap"); show(to); } }));
     document.querySelectorAll(".lib-top .seg-btn").forEach((b) => (b.onclick = () => { state.settings.libTop = b.dataset.top; save(); sfx("pick"); show(b.dataset.top); }));
     document.querySelectorAll("#themeSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.theme = b.dataset.theme; save(); sfx("pick"); applyTheme(); renderSwitches(); }));
     if (darkQuery) { const f = () => applyTheme(); if (darkQuery.addEventListener) darkQuery.addEventListener("change", f); else if (darkQuery.addListener) darkQuery.addListener(f); }

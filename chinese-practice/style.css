@@ -1211,7 +1211,7 @@ button.pseg:active { transform: scaleY(1.5); }
 html, body, main { touch-action: pan-y; }
 .view.swiping, .view.peek { animation: none !important; transition: none; will-change: transform; }
 .view.peek { display: block; position: absolute; margin: 0; }
-.view.sliding { transition: transform .3s cubic-bezier(.22, .72, .2, 1); }
+.view.sliding { transition: transform .5s cubic-bezier(.3, .7, .25, 1); }
 .view.active[data-enter="none"] { animation: none; }
 html.swipe-on, html.swipe-on body { overflow-x: clip; }
 #btnSettings { width: 42px; height: 42px; border-radius: 13px; color: var(--text); box-shadow: 0 3px 0 var(--line); transition: transform .06s, box-shadow .06s, background .15s; }
