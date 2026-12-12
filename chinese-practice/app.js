@@ -3314,7 +3314,11 @@
   }
   // one question: the prompt and the four answers, not yet on the page
   function gameAsk(r, done) {
-    const w = rushPick(r);
+    let w = rushPick(r);
+    if (r.deck) { // a fight uses the words shown before it, never the same one twice within four questions
+      const last = r.recent.slice(-4), pool = r.deck.filter((x) => !last.includes(x));
+      w = pool[Math.floor(Math.random() * pool.length)];
+    }
     r.recent.push(w);
     if (r.recent.length > 10) r.recent.shift();
     const dir = r.level >= 2 && Math.random() < 0.5 ? "en2zh" : "zh2en";
@@ -3586,6 +3590,24 @@
     ["Stun", "A right answer knocks the rival's attack back", (r) => { r.stun += 0.25; }]
   ];
   function duelAnim(node, cls) { if (reduceMotion) return; node.classList.remove("hit", "hurt"); void node.offsetWidth; node.classList.add(cls); }
+  // something thrown across the arena; what it does happens when it lands
+  function duelShot(r, from, to, cls, done) {
+    const land = () => { if (rush === r) done(); };
+    if (reduceMotion) return land();
+    const a = r.arena.getBoundingClientRect(), f = from.getBoundingClientRect(), t = to.getBoundingClientRect();
+    const s = el("i", "duel-shot" + cls), x = f.left + f.width / 2, dx = t.left + t.width / 2 - x;
+    s.style.left = x - a.left - 13 + "px";
+    r.arena.appendChild(s);
+    const an = s.animate([{ transform: "translateX(0) scale(.5) rotate(0deg)" }, { transform: "translateX(" + dx + "px) scale(1) rotate(" + (dx > 0 ? 540 : -540) + "deg)" }], { duration: 260, easing: "cubic-bezier(.4, 0, .9, .7)" });
+    an.onfinish = () => { s.remove(); land(); };
+  }
+  // new words for the fight, ones not in it yet
+  function duelWords(r, n) {
+    const out = [];
+    for (let i = 0; i < 80 && out.length < n; i++) { const w = rushPick(r); if (!r.deck.includes(w) && !out.includes(w)) out.push(w); }
+    r.deck.push(...out);
+    return out;
+  }
   function duelBars(r) {
     r.meBar.style.width = Math.max(0, r.hp / r.max) * 100 + "%";
     r.meNum.textContent = Math.max(0, Math.ceil(r.hp));
@@ -3633,7 +3655,9 @@
     r.meEl.innerHTML = mascot("happy", 76);
     r.cat = r.meEl;
     r.foeEl = el("div", "duel-cat foe");
-    arena.append(r.meEl, r.foeEl);
+    arena.append(el("i", "duel-far"), el("i", "duel-ground"), r.meEl, r.foeEl);
+    r.arena = arena;
+    r.deck = [];
     scene.append(bars, arena);
     r.box.append(scene, r.stage);
     mkMount(r.meEl.firstElementChild, "enter");
@@ -3649,18 +3673,27 @@
       }
       requestAnimationFrame(frame);
     };
-    rushCount(r, () => { r.last = performance.now(); duelAsk(); requestAnimationFrame(frame); });
+    // the words of this fight and what they mean, before anything starts
+    const list = el("div", "words");
+    list.appendChild(wordChips(duelWords(r, 10)));
+    r.stage.append(el("div", "duel-won", "Your words for this fight"), list,
+      btn("btn btn-primary wide big duel-go", "Fight", () => { if (rush === r) rushCount(r, () => { r.last = performance.now(); duelAsk(); requestAnimationFrame(frame); }); }));
   }
   function duelStrike(r) {
     r.charge = 0;
+    const block = r.guard, dmg = r.foeDmg;
+    r.guard = false;
+    if (!block) r.hp -= dmg;
+    const dead = r.hp <= 0;
     duelAnim(r.foeEl, "hit");
-    if (r.guard) { r.guard = false; sfx("pick"); rushBanner(r, "Blocked"); return; }
-    r.hp -= r.foeDmg;
-    setTimeout(() => { if (rush === r) duelAnim(r.meEl, "hurt"); }, 120);
-    rushFloat("-" + r.foeDmg, r.meEl, "bad");
-    sfx(r.hp > 0 ? "bad" : "over");
-    gameFlash();
-    duelBars(r);
+    duelShot(r, r.foeEl, r.meEl, " foe", () => {
+      if (block) { sfx("pick"); rushBanner(r, "Blocked"); return; }
+      duelAnim(r.meEl, "hurt");
+      rushFloat("-" + dmg, r.meEl, "bad");
+      sfx(dead ? "over" : "bad");
+      gameFlash();
+      duelBars(r);
+    });
   }
   function duelAsk() {
     const r = rush;
@@ -3683,13 +3716,16 @@
       r.foeHp -= d;
       r.hp = Math.min(r.max, r.hp + r.leech);
       r.charge = Math.max(0, r.charge - r.stun);
+      const dead = r.foeHp <= 0;
       duelAnim(r.meEl, "hit");
-      setTimeout(() => { if (rush === r && r.foeHp > 0) duelAnim(r.foeEl, "hurt"); }, 120);
-      rushFloat("-" + d, r.foeEl);
-      if (crit) { sfx("stage"); rushBanner(r, "Double hit"); } else sfx("pair");
-      duelBars(r);
-      if (r.foeHp <= 0) return duelWin(r);
-      setTimeout(() => { if (rush === r) duelAsk(); }, 260);
+      duelShot(r, r.meEl, r.foeEl, crit ? " big" : "", () => {
+        rushFloat("-" + d, r.foeEl);
+        spark(r.foeEl, ["#ff9a2e", "#ffd27a", "#ffffff"]);
+        if (crit) { sfx("stage"); rushBanner(r, "Double hit"); } else sfx("pair");
+        duelBars(r);
+        if (dead) duelWin(r); else duelAnim(r.foeEl, "hurt");
+      });
+      if (!dead) setTimeout(() => { if (rush === r) duelAsk(); }, 320);
     });
     st.innerHTML = "";
     st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in");
@@ -3718,13 +3754,27 @@
           r.owned.forEach((x) => { count[x] = (count[x] || 0) + 1; });
           r.powers.textContent = Object.keys(count).map((x) => x + (count[x] > 1 ? " ×" + count[x] : "")).join(" · ");
           sfx("ok");
-          duelFoe(r);
-          duelAsk();
+          // run on to the next rival
+          st.innerHTML = "";
+          st.appendChild(el("div", "duel-next", "Round " + (r.round + 1)));
+          r.foeEl.className = "duel-cat foe";
+          r.foeEl.innerHTML = "";
+          r.arena.classList.add("running");
+          r.meEl.classList.add("run");
+          setTimeout(() => {
+            if (rush !== r) return;
+            r.arena.classList.remove("running");
+            r.meEl.classList.remove("run");
+            duelFoe(r);
+            setTimeout(() => { if (rush === r) duelAsk(); }, 500);
+          }, reduceMotion ? 0 : 1400);
         });
         b.append(el("b", null, p[0]), el("span", null, p[1]));
         pick.appendChild(b);
       });
       st.appendChild(pick);
+      const fresh = duelWords(r, 2);
+      if (fresh.length) { const d = el("div", "words"); d.appendChild(wordChips(fresh)); st.append(el("div", "duel-new", "New words next round"), d); }
     }, 900);
   }
   function duelOver() {
