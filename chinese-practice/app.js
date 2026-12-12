@@ -815,7 +815,7 @@
     if (typeof out.settings.wtopic !== "string") out.settings.wtopic = "";
     if (![1, 2, 3, 4].includes(out.settings.wlevel)) out.settings.wlevel = 1;
     if (!["new", "learning", "known"].includes(out.settings.wlist)) out.settings.wlist = "new";
-    if (isObj(s.game)) ["best", "stage", "plays", "rush", "race", "drop"].forEach((k) => { if (Number.isFinite(s.game[k]) && s.game[k] > 0) out.game[k] = Math.floor(s.game[k]); });
+    if (isObj(s.game)) ["best", "stage", "plays", "rush", "race", "drop", "duel"].forEach((k) => { if (Number.isFinite(s.game[k]) && s.game[k] > 0) out.game[k] = Math.floor(s.game[k]); });
     if (isObj(s.game) && Array.isArray(s.game.ghost)) out.game.ghost = s.game.ghost.filter((x) => Number.isFinite(x) && x >= 0).slice(0, 12);
     if (out.settings.filter !== "all" && !CATEGORIES.includes(out.settings.filter)) out.settings.filter = "all";
     if (![0, 1, 2, 3].includes(out.settings.level)) out.settings.level = 0;
@@ -3083,7 +3083,7 @@
   function rushMedal(score) { const m = RUSH_MEDALS.find((x) => score >= x[0]); return m ? m[1] : ""; }
   function rushClean() {
     $("runCount").classList.remove("low");
-    $("runFill").parentNode.classList.remove("timer", "low");
+    $("runFill").parentNode.classList.remove("timer", "low", "off");
     document.querySelectorAll(".rush-float").forEach((n) => n.remove());
   }
   // a number that floats up from a spot on the screen and fades
@@ -3573,6 +3573,173 @@
       again: "Play again", fn: startDrop
     });
   }
+  // Duel: a right answer hits the rival; the rival charges up and hits back. Win a round, pick a power.
+  // name, what it does, effect, true when it can be owned only once
+  const POWERS = [
+    ["Sharp claws", "+4 damage on every hit", (r) => { r.dmg += 4; }],
+    ["Thick fur", "+30 health, filled up", (r) => { r.max += 30; r.hp += 30; }],
+    ["Fish snack", "Heal 50 health now", (r) => { r.hp = Math.min(r.max, r.hp + 50); }],
+    ["Quick paws", "The rival attacks 15% slower", (r) => { r.slow *= 1.15; }],
+    ["Shield", "Blocks the first hit of every round", (r) => { r.shield = true; }, true],
+    ["Combo claws", "Every third hit in a row lands double", (r) => { r.crit = true; }, true],
+    ["Bite back", "Heal 3 health on every hit", (r) => { r.leech += 3; }],
+    ["Stun", "A right answer knocks the rival's attack back", (r) => { r.stun += 0.25; }]
+  ];
+  function duelAnim(node, cls) { if (reduceMotion) return; node.classList.remove("hit", "hurt"); void node.offsetWidth; node.classList.add(cls); }
+  function duelBars(r) {
+    r.meBar.style.width = Math.max(0, r.hp / r.max) * 100 + "%";
+    r.meNum.textContent = Math.max(0, Math.ceil(r.hp));
+    r.foeBar.style.width = Math.max(0, r.foeHp / r.foeMax) * 100 + "%";
+    r.foeNum.textContent = Math.max(0, Math.ceil(r.foeHp));
+  }
+  function duelFoe(r) {
+    const n = ++r.round, rv = RIVALS[(n - 1) % RIVALS.length];
+    r.foeMax = r.foeHp = 50 + 20 * (n - 1);
+    r.foeT = Math.max(3, 6.5 - 0.35 * (n - 1)) * 1000;
+    r.foeDmg = 12 + 2 * (n - 1);
+    r.guard = !!r.shield;
+    r.charge = 0;
+    r.level = n - 1;
+    r.foeName.textContent = rv[0];
+    r.foeEl.className = "duel-cat foe in";
+    r.foeEl.innerHTML = mascot("happy", 76);
+    r.foeEl.firstElementChild.style.filter = "hue-rotate(" + rv[2] + "deg)";
+    $("runCount").textContent = "Round " + n;
+    duelBars(r);
+  }
+  function startDuel() {
+    if (vocab().length < 8) { toast("Not enough words"); return; }
+    const r = gameStart("duel", { hp: 100, max: 100, dmg: 12, slow: 1, leech: 0, stun: 0, round: 0, won: 0, charge: 0, last: 0, owned: [] });
+    $("runFill").parentNode.classList.add("off");
+    const scene = el("div", "duel"), bars = el("div", "duel-bars"), arena = el("div", "duel-arena");
+    const side = (name, foe) => {
+      const d = el("div", "duel-side" + (foe ? " foe" : "")), top = el("div", "duel-top"), nm = el("b", null, name), num = el("span"), hp = el("div", "duel-hp"), fill = el("i");
+      top.append(nm, num);
+      hp.appendChild(fill);
+      d.append(top, hp);
+      bars.appendChild(d);
+      return [d, nm, num, fill];
+    };
+    const a = side("You"), b = side("", true);
+    r.meNum = a[2]; r.meBar = a[3];
+    r.foeName = b[1]; r.foeNum = b[2]; r.foeBar = b[3];
+    r.powers = el("div", "duel-powers");
+    a[0].appendChild(r.powers);
+    const ch = el("div", "duel-charge");
+    r.chargeEl = el("i");
+    ch.appendChild(r.chargeEl);
+    b[0].appendChild(ch);
+    r.meEl = el("div", "duel-cat me");
+    r.meEl.innerHTML = mascot("happy", 76);
+    r.cat = r.meEl;
+    r.foeEl = el("div", "duel-cat foe");
+    arena.append(r.meEl, r.foeEl);
+    scene.append(bars, arena);
+    r.box.append(scene, r.stage);
+    mkMount(r.meEl.firstElementChild, "enter");
+    duelFoe(r);
+    const frame = (now) => {
+      if (rush !== r) return;
+      if (!r.lock && r.foeHp > 0) r.charge += Math.min(now - r.last, 200) / (r.foeT * r.slow);
+      r.last = now;
+      r.chargeEl.style.transform = "scaleX(" + Math.min(1, r.charge) + ")";
+      if (r.charge >= 1) {
+        duelStrike(r);
+        if (r.hp <= 0) { r.lock = true; setTimeout(() => { if (rush === r) duelOver(); }, 800); }
+      }
+      requestAnimationFrame(frame);
+    };
+    rushCount(r, () => { r.last = performance.now(); duelAsk(); requestAnimationFrame(frame); });
+  }
+  function duelStrike(r) {
+    r.charge = 0;
+    duelAnim(r.foeEl, "hit");
+    if (r.guard) { r.guard = false; sfx("pick"); rushBanner(r, "Blocked"); return; }
+    r.hp -= r.foeDmg;
+    setTimeout(() => { if (rush === r) duelAnim(r.meEl, "hurt"); }, 120);
+    rushFloat("-" + r.foeDmg, r.meEl, "bad");
+    sfx(r.hp > 0 ? "bad" : "over");
+    gameFlash();
+    duelBars(r);
+  }
+  function duelAsk() {
+    const r = rush;
+    if (!r) return;
+    r.lock = false;
+    const st = r.stage;
+    const q = gameAsk(r, (ok, hit) => {
+      r.lock = true;
+      if (!ok) { // a wrong answer lets the rival strike at once
+        r.streak = 0;
+        gameShake(st);
+        duelStrike(r);
+        setTimeout(() => { if (rush === r) { if (r.hp > 0) duelAsk(); else duelOver(); } }, 1100);
+        return;
+      }
+      r.right++;
+      r.streak++;
+      r.top = Math.max(r.top, r.streak);
+      const crit = r.crit && r.streak % 3 === 0, d = r.dmg * (crit ? 2 : 1);
+      r.foeHp -= d;
+      r.hp = Math.min(r.max, r.hp + r.leech);
+      r.charge = Math.max(0, r.charge - r.stun);
+      duelAnim(r.meEl, "hit");
+      setTimeout(() => { if (rush === r && r.foeHp > 0) duelAnim(r.foeEl, "hurt"); }, 120);
+      rushFloat("-" + d, r.foeEl);
+      if (crit) { sfx("stage"); rushBanner(r, "Double hit"); } else sfx("pair");
+      duelBars(r);
+      if (r.foeHp <= 0) return duelWin(r);
+      setTimeout(() => { if (rush === r) duelAsk(); }, 260);
+    });
+    st.innerHTML = "";
+    st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in");
+    st.append(q.prompt, q.grid);
+  }
+  function duelWin(r) {
+    r.won++;
+    r.hp = Math.min(r.max, r.hp + 15);
+    r.foeEl.classList.add("ko");
+    sfx("done");
+    spark(r.foeEl, ["#ffc233", "#ffffff", "#ff5d6c"]);
+    duelBars(r);
+    setTimeout(() => {
+      if (rush !== r) return;
+      const st = r.stage, pick = el("div", "options pats");
+      st.innerHTML = "";
+      st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in");
+      st.appendChild(el("div", "duel-won", "Round " + r.round + " won. Pick a power."));
+      shuffle(POWERS.filter((p) => !(p[3] && r.owned.includes(p[0])))).slice(0, 3).forEach((p) => {
+        const b = btn("opt", null, () => {
+          if (rush !== r || pick.dataset.done) return;
+          pick.dataset.done = "1";
+          p[2](r);
+          r.owned.push(p[0]);
+          const count = {};
+          r.owned.forEach((x) => { count[x] = (count[x] || 0) + 1; });
+          r.powers.textContent = Object.keys(count).map((x) => x + (count[x] > 1 ? " ×" + count[x] : "")).join(" · ");
+          sfx("ok");
+          duelFoe(r);
+          duelAsk();
+        });
+        b.append(el("b", null, p[0]), el("span", null, p[1]));
+        pick.appendChild(b);
+      });
+      st.appendChild(pick);
+    }, 900);
+  }
+  function duelOver() {
+    const r = rush;
+    if (!r) return;
+    const rec = state.game, before = rec.duel || 0, best = r.won > before;
+    if (best) rec.duel = r.won;
+    gameEnd(r, {
+      title: "Knocked out",
+      text: "Round " + r.round + ". " + (best ? "New best: " + plural(r.won, "round") + " won." : before ? "Your best is " + plural(before, "round") + " won." : "Win a round to set a best."),
+      win: best, big: best,
+      tiles: [["Rounds won", String(r.won), "gold"], ["Right", String(r.right), "blue"], ["Best", String(rec.duel || 0), "green"]],
+      again: "Fight again", fn: startDuel
+    });
+  }
   function bestLine(score, medals) {
     if (!score) return "";
     const m = medals.find((x) => score >= x[0]);
@@ -3587,7 +3754,8 @@
     box.append(
       modeRow("rush", "Sprint", bestLine(g.rush, RUSH_MEDALS) || "60 seconds against your best run", go(startRush)),
       modeRow("trouble", "Race", beaten >= RIVALS.length ? "All " + RIVALS.length + " rivals beaten" : "Rival " + (beaten + 1) + " of " + RIVALS.length + ": " + raceNext()[0] + ", the " + raceNext()[1].toLowerCase(), go(startRace)),
-      modeRow("heart", "Drop", bestLine(g.drop, DROP_MEDALS) || "Catch each word before it lands", go(startDrop))
+      modeRow("heart", "Drop", bestLine(g.drop, DROP_MEDALS) || "Catch each word before it lands", go(startDrop)),
+      modeRow("game", "Duel", g.duel ? "Best: " + plural(g.duel, "round") + " won" : "Fight rivals and win powers", go(startDuel))
     );
     openSheet("cardSheet");
   }
@@ -5006,7 +5174,7 @@
     words: "See the English, type the pinyin. Small typos are forgiven.",
     say: "See the English, say it out loud, then check yourself. No typing.",
     link: "The words that join ideas: but, so, actually, anyway.",
-    rush: "Three games on the same words. Each one keeps score.",
+    rush: "Four games on the same words. Each one keeps score.",
     learn: "Words you picked. Each one leaves the list after " + LEARN_RUNS + " right answers."
   };
   // an activity that starts straight away gets a small sheet first: its name, one line, Start
@@ -5519,7 +5687,7 @@
       ["practice", "#modeList .nv-row", "Whatever you get wrong is collected here, so you can go over it again."],
       ["practice", "#filterBtn", "If you only want one topic or one level, pick it here."],
       ["words", "#wordModes .nv-hero", "This is where you learn single words. You see the English and type the pinyin. Don't worry about small typos."],
-      ["words", "#wordModes .nv-strip", "Say it is the same practice without typing. Linking words covers words like \"although\" and \"anyway\". Word Rush has three quick games."],
+      ["words", "#wordModes .nv-strip", "Say it is the same practice without typing. Linking words covers words like \"although\" and \"anyway\". Word Rush has four quick games."],
       ["words", "#wordModes .nv-cells", "Words you pick on a flashcard wait in To learn. Once you know a word well, it leaves the list by itself."],
       ["library", ".tab[data-view=library]", "The Library keeps everything you have learned and saved. You can add your own phrases there too."],
       ["dict", "#view-dict .search", "There is also a full dictionary. Search in English or pinyin, for single words or whole sentences."],
