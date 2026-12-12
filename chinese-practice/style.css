@@ -1386,29 +1386,59 @@ body.arcade .actions { background: transparent; }
 /* ---- Duel: a real-time battle. Health bars, the arena with its scenery, the two fighters, a canvas for every effect ---- */
 .progress.off { visibility: hidden; }
 .duel { margin-bottom: 6px; }
-.duel-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.duel-top { display: flex; justify-content: space-between; align-items: baseline; font-weight: 800; }
+.duel-bars { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.duel-top { display: flex; gap: 6px; align-items: center; font-weight: 800; }
+.duel-top b { margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.duel-side.foe .duel-top b { margin: 0 0 0 auto; }
 .duel-top span { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
 .duel-side.foe .duel-top { flex-direction: row-reverse; }
-.duel-hp { height: 16px; border-radius: 8px; background: rgba(0, 0, 0, .4); border: 2px solid var(--line); overflow: hidden; }
-.duel-hp i { display: block; height: 100%; width: 100%; border-radius: 6px; background: linear-gradient(#5cf0b4, #1fb57c); transition: width .25s cubic-bezier(.2, .9, .3, 1); }
+.duel-hp { position: relative; height: 16px; border-radius: 8px; background: rgba(0, 0, 0, .4); border: 2px solid var(--line); overflow: hidden; }
+.duel-hp b { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; border-radius: 6px; background: #fff; opacity: .8; transition: width .55s .3s ease-out; }
+.duel-side.foe .duel-hp b { left: auto; right: 0; }
+.duel-hp i { position: relative; display: block; height: 100%; width: 100%; border-radius: 6px; background: linear-gradient(#5cf0b4, #1fb57c); transition: width .25s cubic-bezier(.2, .9, .3, 1); }
 .duel-side.foe .duel-hp i { background: linear-gradient(#ff8a94, #e23a4d); margin-left: auto; }
 .duel-energy { margin-top: 5px; }
 .duel-powers { height: 1.2em; margin-top: 3px; font-size: .7rem; font-weight: 700; color: var(--gold-text); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.duel-arena { position: relative; overflow: hidden; height: 250px; margin-top: 4px; border: 2px solid var(--line); border-radius: 20px;
-  background: radial-gradient(circle at 80% 46px, #ffe9b8 0 16px, rgba(255, 233, 184, .22) 17px 30px, transparent 31px), radial-gradient(circle at 16% 18%, #fff 0 1.2px, transparent 1.7px), radial-gradient(circle at 44% 10%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 62% 30%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 30% 38%, #fff 0 1.2px, transparent 1.7px), linear-gradient(#120c36 0, #33206f 60%, #6a3a8f 100%); }
+.duel-arena { position: relative; overflow: hidden; height: 250px; margin-top: 4px; border: 2px solid var(--line); border-radius: 20px; --sky: linear-gradient(#120c36 0, #33206f 60%, #6a3a8f 100%);
+  background: radial-gradient(circle at 80% 46px, #ffe9b8 0 16px, rgba(255, 233, 184, .22) 17px 30px, transparent 31px), radial-gradient(circle at 16% 18%, #fff 0 1.2px, transparent 1.7px), radial-gradient(circle at 44% 10%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 62% 30%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 30% 38%, #fff 0 1.2px, transparent 1.7px), var(--sky); }
 .duel-arena.shake2 { animation: duelShake .26s linear both; }
+.duel-arena.zoom { animation: duelZoom .75s ease-out both; }
+.duel-arena.zoom.shake2 { animation: duelShake .26s linear both, duelZoom .75s ease-out both; }
 @keyframes duelShake { 0%, 100% { transform: none; } 15% { transform: translate(-6px, 3px); } 30% { transform: translate(5px, -4px); } 45% { transform: translate(-4px, -2px); } 60% { transform: translate(4px, 3px); } 80% { transform: translate(-2px, 1px); } }
-.duel-far, .duel-mid, .duel-ground { position: absolute; left: 0; }
-.duel-far { bottom: 20px; width: calc(100% + 200px); height: 90px; opacity: .55; background: radial-gradient(ellipse 90px 80px at 70px 100%, #2b1f6a 98%, transparent) 0 0 / 200px 100% repeat-x, radial-gradient(ellipse 60px 46px at 160px 100%, #251a5c 98%, transparent) 0 0 / 200px 100% repeat-x; }
-.duel-mid { bottom: 20px; width: calc(100% + 120px); height: 44px; background: radial-gradient(ellipse 34px 30px at 30px 100%, #1e6b4a 98%, transparent) 0 0 / 120px 100% repeat-x, radial-gradient(ellipse 22px 18px at 86px 100%, #185a3e 98%, transparent) 0 0 / 120px 100% repeat-x; }
-.duel-ground { bottom: 0; width: calc(100% + 48px); height: 20px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .16) 0 24px, transparent 24px 48px) 0 0 / 100% 4px no-repeat, linear-gradient(#3b2a1c, #241810); }
+@keyframes duelZoom { 0%, 100% { scale: 1; } 22% { scale: 1.07; } }
+.duel-far, .duel-mid, .duel-ground { position: absolute; left: 0; background-repeat: repeat-x; }
+.duel-far { bottom: 20px; width: calc(100% + 200px); height: 90px; opacity: .8; background-size: 200px 90px; }
+.duel-mid { bottom: 20px; width: calc(100% + 120px); height: 60px; background-size: 120px 60px; }
+.duel-ground { bottom: 0; width: calc(100% + 48px); height: 24px; background-size: 48px 24px; }
+.duel-arena.z0 .duel-far { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='90' viewBox='0 0 200 90'%3E%3Cpath fill='%232c2674' d='M0 90V52C30 30 60 26 90 44C120 20 160 18 200 52V90Z'/%3E%3Cpath fill='%23231d62' d='M0 90V70C40 50 80 56 110 68C140 52 170 54 200 70V90Z'/%3E%3C/svg%3E"); }
+.duel-arena.z0 .duel-mid { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Cpath stroke='%231f7a4c' stroke-width='5' d='M20 60V4M52 60V16M96 60V0'/%3E%3Cpath stroke='%23145a36' stroke-width='2' d='M17 22h6M17 42h6M49 34h6M93 18h6M93 40h6'/%3E%3Cpath fill='%232fa063' d='M20 14q14-10 26-4q-14 8-26 4zM96 10q-14-10-26-4q14 8 26 4zM52 24q12-8 22-2q-12 6-22 2zM96 30q12-8 20-2q-10 6-20 2z'/%3E%3Cpath fill='%2318603e' d='M0 60q14-16 30 0zM64 60q12-12 26 0z'/%3E%3C/svg%3E"); }
+.duel-arena.z0 .duel-ground { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24' viewBox='0 0 48 24'%3E%3Crect y='8' width='48' height='16' fill='%232c2018'/%3E%3Crect y='4' width='48' height='5' fill='%234f8a3e'/%3E%3Cpath fill='%2377b653' d='M4 5l2-5 2 5zM11 5l1-3 2 3zM30 5l2-4 2 4zM40 5l1-3 1 3z'/%3E%3Cellipse cx='20' cy='15' rx='5' ry='2.5' fill='%23463628'/%3E%3Cellipse cx='40' cy='19' rx='3' ry='1.5' fill='%23463628'/%3E%3C/svg%3E"); }
+.duel-arena.z1 { --sky: linear-gradient(#1a0f3d 0, #4a2470 55%, #a04a7a 100%); }
+.duel-arena.z1 .duel-far { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='90' viewBox='0 0 200 90'%3E%3Cpath fill='%232a1f5e' d='M0 90V52h28V40l12-9 12 9v12h26V32h12l8-11 8 11h12v20h30V44h16l12-10 12 10v8h12V90Z'/%3E%3Cg fill='%23ffcf6a'%3E%3Crect x='8' y='62' width='6' height='8'/%3E%3Crect x='36' y='50' width='7' height='7'/%3E%3Crect x='86' y='42' width='6' height='8'/%3E%3Crect x='104' y='42' width='6' height='8'/%3E%3Crect x='88' y='62' width='6' height='8'/%3E%3Crect x='150' y='58' width='7' height='7'/%3E%3Crect x='176' y='54' width='6' height='8'/%3E%3Crect x='124' y='66' width='6' height='8'/%3E%3C/g%3E%3C/svg%3E"); }
+.duel-arena.z1 .duel-mid { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Cpath d='M0 10Q30 24 60 10Q90 24 120 10' stroke='%2357407a' stroke-width='1.5' fill='none'/%3E%3Cg fill='%23e8443a'%3E%3Cellipse cx='30' cy='26' rx='7' ry='8'/%3E%3Cellipse cx='90' cy='26' rx='7' ry='8'/%3E%3C/g%3E%3Cg fill='%23ffd36a'%3E%3Crect x='27' y='16' width='6' height='2.5'/%3E%3Crect x='87' y='16' width='6' height='2.5'/%3E%3Crect x='27' y='33' width='6' height='2.5'/%3E%3Crect x='87' y='33' width='6' height='2.5'/%3E%3C/g%3E%3Cpath fill='%23b83a4a' d='M44 42h34l6 8H38z'/%3E%3Cpath fill='%23f2e2c4' d='M50 42h6l-1 8h-7zM62 42h6l1 8h-7z'/%3E%3Crect x='42' y='50' width='38' height='10' fill='%2324153f'/%3E%3C/svg%3E"); }
+.duel-arena.z1 .duel-ground { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24' viewBox='0 0 48 24'%3E%3Crect y='8' width='48' height='16' fill='%232b2545'/%3E%3Crect y='4' width='48' height='5' fill='%236a6390'/%3E%3Cpath fill='%238a83b0' d='M4 5l2-5 2 5zM11 5l1-3 2 3zM30 5l2-4 2 4zM40 5l1-3 1 3z'/%3E%3Cellipse cx='20' cy='15' rx='5' ry='2.5' fill='%23443c66'/%3E%3Cellipse cx='40' cy='19' rx='3' ry='1.5' fill='%23443c66'/%3E%3C/svg%3E"); }
+.duel-arena.z2 { --sky: linear-gradient(#081a3a 0, #1f4a80 60%, #5f8fc0 100%); }
+.duel-arena.z2 .duel-far { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='90' viewBox='0 0 200 90'%3E%3Cpath fill='%233a3a8a' d='M0 90V60L35 14 60 48 95 6 135 56 160 30 200 60V90Z'/%3E%3Cpath fill='%23dfe6ff' d='M35 14l-10 13 6-2 4 6 5-7 6 5zM95 6l-11 15 7-3 4 7 6-8 7 5zM160 30l-7 9 5-1 3 4 4-5 4 3z'/%3E%3Cpath fill='%232a2a70' d='M0 90V76C40 62 70 70 100 78C130 64 170 66 200 76V90Z'/%3E%3C/svg%3E"); }
+.duel-arena.z2 .duel-mid { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Cpath fill='%231c4f5e' d='M20 60V50H8L18 38H11L20 26H14L24 10L34 26H28L37 38H30L40 50H28V60Z M84 60V52H76L83 43H78L88 28L98 43H93L100 52H92V60Z'/%3E%3Cpath fill='%23dfe6ff' d='M24 10l-5 8 5-2 5 2zM88 28l-4 6 4-1 4 1z'/%3E%3C/svg%3E"); }
+.duel-arena.z2 .duel-ground { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24' viewBox='0 0 48 24'%3E%3Crect y='8' width='48' height='16' fill='%2339426a'/%3E%3Crect y='4' width='48' height='5' fill='%23dfe6ff'/%3E%3Cpath fill='%23ffffff' d='M4 5l2-5 2 5zM11 5l1-3 2 3zM30 5l2-4 2 4zM40 5l1-3 1 3z'/%3E%3Cellipse cx='20' cy='15' rx='5' ry='2.5' fill='%2356608c'/%3E%3Cellipse cx='40' cy='19' rx='3' ry='1.5' fill='%2356608c'/%3E%3C/svg%3E"); }
+.duel-arena.z3 { --sky: linear-gradient(#1a0612 0, #5a1424 55%, #c2452a 100%); }
+.duel-arena.z3 .duel-far { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='90' viewBox='0 0 200 90'%3E%3Cpath fill='%232c1238' d='M0 90V72h56V60h-9l9-11h88l9 11h-9v12h56v18Z M68 49V40h-7l7-10h64l7 10h-7v9Z M82 30V22h-6l6-9h36l6 9h-6v8Z'/%3E%3Cg fill='%23ff7a4a'%3E%3Crect x='70' y='62' width='8' height='10'/%3E%3Crect x='96' y='62' width='8' height='10'/%3E%3Crect x='122' y='62' width='8' height='10'/%3E%3Crect x='84' y='40' width='7' height='8'/%3E%3Crect x='109' y='40' width='7' height='8'/%3E%3C/g%3E%3C/svg%3E"); }
+.duel-arena.z3 .duel-mid { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Cpath fill='%233a1a2e' d='M22 60V20h-4v-6h16v6h-4v40Z M88 60V20h-4v-6h16v6h-4v40Z'/%3E%3Cpath fill='%23ff9a2e' d='M26 13q-7-6 0-13q7 7 0 13zM92 13q-7-6 0-13q7 7 0 13z'/%3E%3Cpath fill='%23ffe08a' d='M26 13q-3-3 0-7q3 4 0 7zM92 13q-3-3 0-7q3 4 0 7z'/%3E%3C/svg%3E"); }
+.duel-arena.z3 .duel-ground { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24' viewBox='0 0 48 24'%3E%3Crect y='8' width='48' height='16' fill='%232a0f18'/%3E%3Crect y='4' width='48' height='5' fill='%237a2a2a'/%3E%3Cpath fill='%23b8482e' d='M4 5l2-5 2 5zM11 5l1-3 2 3zM30 5l2-4 2 4zM40 5l1-3 1 3z'/%3E%3Cellipse cx='20' cy='15' rx='5' ry='2.5' fill='%234a1c26'/%3E%3Cellipse cx='40' cy='19' rx='3' ry='1.5' fill='%234a1c26'/%3E%3C/svg%3E"); }
 .duel-arena.running .duel-ground { animation: duelGround .2s linear infinite; }
 .duel-arena.running .duel-mid { animation: duelMid .7s linear infinite; }
 .duel-arena.running .duel-far { animation: duelFar 2.4s linear infinite; }
 @keyframes duelGround { to { transform: translateX(-48px); } }
 @keyframes duelMid { to { transform: translateX(-120px); } }
 @keyframes duelFar { to { transform: translateX(-200px); } }
+.duel-intro { position: absolute; left: -10%; right: -10%; top: 62px; z-index: 4; padding: 7px 0; text-align: center; color: #fff; background: linear-gradient(90deg, transparent, rgba(12, 6, 40, .86) 18%, rgba(12, 6, 40, .86) 82%, transparent); transform: skewY(-3deg); animation: duelIntro 1.7s cubic-bezier(.2, .9, .3, 1) both; pointer-events: none; }
+.duel-intro b { display: block; font-size: 1.5rem; line-height: 1.1; color: var(--gold); text-shadow: 0 3px 0 #7a3b00; }
+.duel-intro span { font-size: .8rem; font-weight: 700; opacity: .85; }
+.duel-intro.boss { background: linear-gradient(90deg, transparent, rgba(110, 8, 24, .9) 18%, rgba(110, 8, 24, .9) 82%, transparent); }
+@keyframes duelIntro { 0% { transform: translateX(105%) skewY(-3deg); } 18%, 78% { transform: translateX(0) skewY(-3deg); opacity: 1; } 100% { transform: translateX(-105%) skewY(-3deg); opacity: 0; } }
+.duel-face { flex: none; width: 30px; height: 30px; margin: -6px 0; }
+.duel-face .mascot { margin: 0; }
+.duel-side.foe .duel-face .mascot { transform: scaleX(-1); }
 .duel-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 .duel-cat { position: absolute; bottom: 20px; width: 76px; height: 76px; z-index: 2; }
 .duel-cat .mascot { margin: 0; }
@@ -1429,4 +1459,4 @@ body.arcade .duel + .rush-stage .options:not(.pats) .opt { min-height: 60px; }
 .duel-next { display: grid; place-items: center; height: 200px; font-size: 3rem; font-weight: 800; color: var(--gold); text-shadow: 0 5px 0 #7a3b00, 0 0 34px rgba(255, 194, 51, .7); animation: rushCount 1.4s cubic-bezier(.3, 1.5, .5, 1) both; }
 .duel-new { text-align: center; font-weight: 800; color: var(--muted); margin: 12px 0 6px; font-size: .9rem; }
 .duel-go { margin-top: 12px; }
-@media (prefers-reduced-motion: reduce) { .duel-arena.shake2, .duel-arena.running i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .duel-arena.shake2, .duel-arena.zoom, .duel-arena.running i, .duel-intro { animation: none; } }

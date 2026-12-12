@@ -222,10 +222,10 @@
     });
     return [Math.floor(x0), Math.floor(y0), Math.ceil(x1 - x0), Math.ceil(y1 - y0)];
   }
-  function mascot(mood, size) {
+  function mascot(mood, size, shapes) {
     const pc = (v, o) => ((o + v * MK_S) / 1.2).toFixed(3) + "%";
     const runs = [];
-    MASCOT.forEach((s) => {
+    (shapes || MASCOT).forEach((s) => {
       const name = s.k ? "pupil" + s.g.slice(-1) : s.g || "art", last = runs[runs.length - 1];
       if (last && last.name === name) last.list.push(s); else runs.push({ name, m: s.m || "", list: [s] });
     });
@@ -1121,15 +1121,15 @@
   const SOUND_FILES = {
     ok: "ok", bad: "bad", done: "done", goal: "goal", pair: "pair", flip: "flip", tap: "tap", pick: "pick",
     open: "open", close: "close", on: "on", off: "off", start: "start", stage: "stage", next: "next", prev: "prev",
-    perfect: "perfect", over: "over", pet: "pet"
+    perfect: "perfect", over: "over", pet: "pet", hit: "hit", slam: "slam", parry: "parry", warn: "warn"
   };
   // final mix: the files are all about equally loud, frequent ones are turned down here
   const SOUND_VOL = {
     tap: 0.34, pick: 0.36, flip: 0.45, open: 0.36, close: 0.36, next: 0.38, prev: 0.38, on: 0.45, off: 0.45, pair: 0.5,
-    ok: 0.6, bad: 0.45, start: 0.55, pet: 0.5, done: 0.72, perfect: 0.75, stage: 0.7, over: 0.5, goal: 0.8
+    ok: 0.6, bad: 0.45, start: 0.55, pet: 0.5, done: 0.72, perfect: 0.75, stage: 0.7, over: 0.5, goal: 0.8, hit: 0.34, slam: 0.6, parry: 0.65, warn: 0.5
   };
   // a small drift in pitch and level on each play, so repeats never sound machine-identical (never enough to sound like another note)
-  const SOUND_VARY = { tap: 0.015, pick: 0.015, flip: 0.015, pair: 0.015, on: 0.015, off: 0.015, next: 0.015, prev: 0.015, open: 0.015, close: 0.015, ok: 0.015, bad: 0.015, pet: 0.015 };
+  const SOUND_VARY = { hit: 0.04, slam: 0.03, tap: 0.015, pick: 0.015, flip: 0.015, pair: 0.015, on: 0.015, off: 0.015, next: 0.015, prev: 0.015, open: 0.015, close: 0.015, ok: 0.015, bad: 0.015, pet: 0.015 };
   const SBUF = {}, SOFF = {}, SWAIT = {};
   function audioCtx() {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -3653,6 +3653,13 @@
       hop: (t) => ({ y: jump(t, 0, 760, 900).y, x: -500 * MK_E.o(Math.min(1, t / 900)), r: -200 * Math.min(1, t / 760) }),
       eyeL: (t) => ({ sy: 0.15 }), eyeR: (t) => ({ sy: 0.15 }), earL: (t) => ({ r: -26 }), earR: (t) => ({ r: 26 })
     } }),
+    fWin: () => ({ d: 1400, t: smile({ // two jumps, the arm waving, eyes closed in a smile
+      hop: (t) => ({ y: jump(t, 160, 420, 520).y + jump(t, 760, 360, 360).y }),
+      body: (t) => sq(jump(t, 160, 420, 520).sy * jump(t, 760, 360, 360).sy),
+      arm: (t) => ({ r: -34 * win(t, 120, 260, 1100, 1300) + 16 * Math.sin(2 * Math.PI * t / 190) * win(t, 200, 300, 1050, 1200) }),
+      earL: (t) => ({ r: 12 * win(t, 120, 260, 1100, 1300) }), earR: (t) => ({ r: -12 * win(t, 120, 260, 1100, 1300) }),
+      tail: (t) => ({ r: 26 * Math.sin(2 * Math.PI * t / 260) * win(t, 100, 250, 1100, 1300) })
+    }, 100, 240, 1150, 1350) }),
     fRun: () => {
       const w = (t) => win(t, 0, 150, 1250, 1400);
       return { d: 1400, t: {
@@ -3706,8 +3713,14 @@
   function duelBurst(r, x, y, col, n, sp) {
     const parts = [];
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = (0.4 + Math.random()) * (sp || 0.16); parts.push([Math.cos(a) * v, Math.sin(a) * v - 0.05, 2 + Math.random() * 3]); }
-    r.fx.push({ k: "burst", x, y, parts, col, age: 0, life: 380 });
+    r.fx.push({ k: "burst", x, y, parts, col, age: 0, life: 420 });
+    r.fx.push({ k: "star", x, y, col, size: n > 8 ? 34 : 20, rot: Math.random() * 1.5, age: 0, life: n > 8 ? 190 : 140 });
   }
+  function duelDust(r, x, n, dir) {
+    for (let i = 0; i < n; i++) r.fx.push({ k: "dust", x: x + (Math.random() - 0.5) * 20, y: DUEL_H - 22 - Math.random() * 6, vx: ((dir || 0) + (Math.random() - 0.5)) * 0.09, size: 6 + Math.random() * 7, age: 0, life: 380 + Math.random() * 260 });
+  }
+  function duelLines(r, x0, x1) { const G = duelGeo(r); r.fx.push({ k: "lines", x0, x1, y: G.y, age: 0, life: 280 }); duelDust(r, x0, 3, x0 < x1 ? -1 : 1); }
+  function duelZoom(r) { if (reduceMotion) return; r.arena.classList.remove("zoom"); void r.arena.offsetWidth; r.arena.classList.add("zoom"); }
   function duelNum(r, x, y, text, col, big) { r.fx.push({ k: "num", x: x + (Math.random() - 0.5) * 24, y, text, col, big, age: 0, life: 750 }); }
   function duelShot(r, o) {
     const G = duelGeo(r), toFoe = o.to === "foe", sx = toFoe ? G.mx + 24 : G.fx - 24, tx = toFoe ? G.fx : G.mx;
@@ -3726,10 +3739,12 @@
     r.foeHp -= d;
     duelNum(r, G.fx, G.y - 44, "-" + d, big ? "#ffd24a" : "#ffffff", big);
     duelBurst(r, G.fx, G.y, big ? "#ffc233" : "#ff9a2e", big ? 14 : 6, big ? 0.24 : 0.14);
+    r.fx.push({ k: "glow", x: G.fx, y: G.y, age: 0, life: 130 });
+    if (big) { duelDust(r, G.fx, 4, 1); sfx("slam"); } else if (d >= 4) sfx("hit");
     if (!r.f.wind) duelAct(r.foeEl, "fHurt");
     if (big) duelShake(r, true);
     duelBars(r);
-    if (r.foeHp <= 0) duelWin(r);
+    if (r.foeHp <= 0) { if (!reduceMotion) r.slow = 380; duelWin(r); }
   }
   function duelHitMe(r, d, big) {
     if (!r.live) return;
@@ -3746,6 +3761,8 @@
     r.hp -= d;
     duelNum(r, G.mx, G.y - 44, "-" + d, "#ff8a94", big);
     duelBurst(r, G.mx, G.y, "#ff5d6c", big ? 14 : 5, big ? 0.24 : 0.13);
+    r.fx.push({ k: "glow", x: G.mx, y: G.y, age: 0, life: 130 });
+    if (big) duelDust(r, G.mx, 4, -1); else sfx("hit");
     if (r.dizzy <= 0) duelAct(r.meEl, "fHurt");
     if (big) { duelShake(r, true); gameFlash(); sfx(r.hp > 0 ? "bad" : "over"); }
     duelBars(r);
@@ -3759,9 +3776,9 @@
     }
   }
   function duelBars(r) {
-    r.meBar.style.width = Math.max(0, r.hp / r.max) * 100 + "%";
+    r.meBar.style.width = r.meBar.previousSibling.style.width = Math.max(0, r.hp / r.max) * 100 + "%";
     r.meNum.textContent = Math.max(0, Math.ceil(r.hp));
-    r.foeBar.style.width = Math.max(0, r.foeHp / r.foeMax) * 100 + "%";
+    r.foeBar.style.width = r.foeBar.previousSibling.style.width = Math.max(0, r.foeHp / r.foeMax) * 100 + "%";
     r.foeNum.textContent = Math.max(0, Math.ceil(r.foeHp));
     [...r.pips.children].forEach((p, i) => p.classList.toggle("on", i < r.energy));
   }
@@ -3781,8 +3798,14 @@
     r.level = n - 1;
     r.foeName.textContent = rv[0] + (boss ? " · boss" : "");
     r.foeEl.className = "duel-cat foe in" + (boss ? " boss" : "");
-    r.foeEl.innerHTML = mascot("happy", 76);
-    r.foeEl.firstElementChild.style.filter = "hue-rotate(" + rv[2] + "deg)";
+    r.foeEl.innerHTML = mascot("happy", 76, FIGHTERS[i]);
+    r.foeFace.innerHTML = mascot("happy", 30, FIGHTERS[i]);
+    ["z0", "z1", "z2", "z3"].forEach((z) => r.arena.classList.remove(z));
+    r.arena.classList.add("z" + Math.floor((n - 1) / 2) % 4);
+    const strip = el("div", "duel-intro" + (boss ? " boss" : ""));
+    strip.append(el("b", null, rv[0]), el("span", null, (boss ? "Boss · " : "") + rv[1]));
+    r.arena.appendChild(strip);
+    setTimeout(() => strip.remove(), 1700);
     mkMount(r.foeEl.firstElementChild);
     $("runCount").textContent = "Round " + n;
     duelBars(r);
@@ -3798,18 +3821,20 @@
     const f = r.f, G = duelGeo(r), kind = f.mv.h[0], dmg = f.mv.h[1] * f.mul, reach = -(G.fx - G.mx - 46);
     duelAct(r.foeEl, kind === "slam" ? "fBarrage" : "fHeavy");
     if (kind === "shell") duelShot(r, { to: "me", shape: "shell", path: "roll", dmg, size: 20, speed: 0.3, big: true });
-    else if (kind === "slam") duelAfter(r, 560, () => { duelShake(r); r.fx.push({ k: "ring", x: G.fx, y: G.g, r0: 10, r1: 90, col: "#ffffff", w: 4, age: 0, life: 350 }); duelShot(r, { to: "me", shape: "shock", path: "roll", dmg, size: 22, speed: 0.36, big: true, spin: 0 }); });
+    else if (kind === "slam") duelAfter(r, 560, () => { duelShake(r); duelDust(r, G.fx, 8, 0); r.fx.push({ k: "ring", x: G.fx, y: G.g, r0: 10, r1: 90, col: "#ffffff", w: 4, age: 0, life: 350 }); duelShot(r, { to: "me", shape: "shock", path: "roll", dmg, size: 22, speed: 0.36, big: true, spin: 0 }); });
     else if (kind === "rain") for (let k = 0; k < 5; k++) duelAfter(r, k * 150, () => duelShot(r, { to: "me", shape: "carrot", path: "drop", dmg: dmg / 5, size: 13, big: k === 4, spin: 0 }));
     else if (kind === "fan") [40, 90, 140].forEach((h, k) => duelShot(r, { to: "me", shape: "banana", path: "arc", dmg: dmg / 3, size: 13, h, speed: 0.34 - k * 0.05, big: k === 2 }));
-    else if (kind === "charge") { duelDash(r.foeEl, [[reach, 0, 300], [reach, 0, 380], [0, 0, 760]]); duelAfter(r, 300, () => { duelBurst(r, G.mx + 30, G.g, "#d9c8a0", 10, 0.2); duelHitMe(r, dmg, true); }); }
+    else if (kind === "charge") { duelLines(r, G.fx, G.mx + 40); duelDash(r.foeEl, [[reach, 0, 300], [reach, 0, 380], [0, 0, 760]]); duelAfter(r, 300, () => { duelBurst(r, G.mx + 30, G.g, "#d9c8a0", 10, 0.2); duelHitMe(r, dmg, true); }); }
     else if (kind === "pounce") {
       duelDash(r.foeEl, [[reach / 2, -70, 170], [reach, 0, 320], [reach, 0, 620], [0, 0, 900]]);
+      duelLines(r, G.fx, G.mx + 40);
       for (let k = 0; k < 3; k++) duelAfter(r, 330 + k * 90, () => { r.fx.push({ k: "slash", x: G.mx, y: G.y, a: -0.8 + k * 0.8, col: "#ffb347", age: 0, life: 220 }); duelHitMe(r, dmg / 3, k === 2); });
     } else if (kind === "dive") {
       duelDash(r.foeEl, [[reach / 3, -130, 320], [reach, 0, 540], [reach / 2, -60, 760], [0, 0, 1000]]);
-      duelAfter(r, 540, () => { duelBurst(r, G.mx, G.y, "#cfe8ff", 14, 0.22); duelHitMe(r, dmg, true); });
+      duelAfter(r, 540, () => { duelBurst(r, G.mx, G.y, "#cfe8ff", 14, 0.22); duelDust(r, G.mx, 6, 0); duelHitMe(r, dmg, true); });
     } else if (kind === "breath") {
       r.fx.push({ k: "beam", from: "foe", col: "#ff5a1f", core: "#ffe08a", age: 0, life: 800 });
+      duelZoom(r);
       for (let k = 0; k < 3; k++) duelAfter(r, 150 + k * 250, () => duelHitMe(r, dmg / 3, k === 2));
     }
   }
@@ -3827,7 +3852,10 @@
       f.stagger = 2000 + r.stun;
       duelAct(r.foeEl, "fStagger");
       rushBanner(r, "Parry");
-      r.fx.push({ k: "ring", x: G.fx, y: G.y, r0: 16, r1: 70, col: "#7fd4ff", w: 5, age: 0, life: 320 });
+      r.fx.push({ k: "ring", x: G.fx, y: G.y, r0: 16, r1: 80, col: "#7fd4ff", w: 6, age: 0, life: 360 });
+      r.fx.push({ k: "star", x: G.fx - 26, y: G.y - 6, col: "#7fd4ff", size: 46, rot: 0.4, age: 0, life: 260 });
+      if (!reduceMotion) r.slow = 160;
+      sfx("parry");
     }
     r.hp = Math.min(r.max, r.hp + r.leech);
     if (r.burnOn) r.burn = 3000;
@@ -3836,7 +3864,8 @@
       duelAct(r.meEl, "fCast");
       rushBanner(r, "Citrus beam");
       sfx("perfect");
-      duelAfter(r, 300, () => { r.fx.push({ k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 650 }); duelShake(r); });
+      r.fx.push({ k: "charge", x: G.mx + 30, y: G.y - 12, age: 0, life: 300 });
+      duelAfter(r, 300, () => { r.fx.push({ k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 }); duelShake(r); duelZoom(r); });
       duelAfter(r, 420, () => duelHitFoe(r, 45 * r.pow * crit, true));
     } else if (r.streak % 3 === 0) {
       duelAct(r.meEl, "fBarrage");
@@ -3845,7 +3874,8 @@
     } else {
       const reach = G.fx - G.mx - 46;
       duelAct(r.meEl, "fSlash");
-      duelDash(r.meEl, [[reach, 0, 150], [reach, 0, 450], [0, 0, 680]]);
+      duelDash(r.meEl, [[-14, 0, 70], [reach, 0, 190], [reach, 0, 470], [0, 0, 700]]);
+      duelAfter(r, 70, () => duelLines(r, G.mx, G.fx - 40));
       sfx("pair");
       for (let k = 0; k < 3; k++) duelAfter(r, 170 + k * 100, () => { r.fx.push({ k: "slash", x: G.fx, y: G.y, a: 0.8 - k * 0.8, col, age: 0, life: 220 }); duelHitFoe(r, 14 * r.pow * crit / 3, k === 2); });
     }
@@ -3887,50 +3917,143 @@
       return;
     }
     if ((f.lightT -= dt) <= 0) { f.lightT = f.mv.l[3]; duelLight(r); }
-    if ((f.heavyT -= dt) <= 0) { f.wind = 2200; f.lightT = Math.max(f.lightT, 2600); duelAct(r.foeEl, "fWind"); sfx("pick"); }
+    if ((f.heavyT -= dt) <= 0) { f.wind = 2200; f.lightT = Math.max(f.lightT, 2600); duelAct(r.foeEl, "fWind"); sfx("warn"); }
   }
-  // every effect is drawn here, on the canvas that covers the arena
+  // every effect is drawn here, on the canvas that covers the arena.
+  // Projectiles are small drawings made once (duelSprite: outline, shaded fill, highlight) and stamped each frame.
+  const DUEL_SPR = {};
+  const DUEL_TRAIL = { mandarin: "255,170,60", fire: "255,110,40", claw: "255,190,90", kick: "255,255,255", feather: "190,220,255", shell: "150,225,120", carrot: "255,150,60", banana: "255,225,90", bamboo: "150,220,120", shoe: "210,210,225", pebble: "190,185,210" };
+  const DUEL_AIM = { kick: "flip", claw: "flip", shock: "flip", feather: "aim", fire: "aim", carrot: "aim" };
+  function duelSprite(name) {
+    if (DUEL_SPR[name]) return DUEL_SPR[name];
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 144;
+    const c = cv.getContext("2d"), T = 6.283;
+    c.translate(72, 72); c.scale(40, 40); // one unit is the projectile's radius
+    c.lineJoin = c.lineCap = "round";
+    const lin = (y0, y1, a, b) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+    const rad = (x, y, r, a, b) => { const g = c.createRadialGradient(x, y, 0.05, 0, 0, r); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+    const put = (fn, fill, edge, w) => { c.beginPath(); fn(); if (edge) { c.strokeStyle = edge; c.lineWidth = w || 0.2; c.stroke(); } if (fill) { c.fillStyle = fill; c.fill(); } };
+    const line = (fn, col, w) => { c.beginPath(); fn(); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
+    const shine = (x, y, rx, ry, rot, a) => put(() => c.ellipse(x, y, rx, ry, rot, 0, T), "rgba(255,255,255," + (a || 0.6) + ")");
+    const leaf = (x, y, len, rot, fill, edge) => { c.save(); c.translate(x, y); c.rotate(rot); put(() => { c.moveTo(0, 0); c.quadraticCurveTo(len * 0.5, -len * 0.42, len, 0); c.quadraticCurveTo(len * 0.5, len * 0.42, 0, 0); }, fill, edge, 0.14); c.restore(); };
+    const cres = (r, t, fill, edge) => put(() => { c.arc(-0.5, 0, r, -1.15, 1.15); c.arc(-0.5 - t, 0, r, 1.0, -1.0, true); c.closePath(); }, fill, edge, 0.14);
+    if (name === "mandarin") {
+      put(() => c.ellipse(0, 0.06, 0.98, 0.9, 0, 0, T), rad(-0.35, -0.35, 1.25, "#ffd08a", "#f26f0c"), "#8a3a06");
+      put(() => c.ellipse(0, 0.1, 0.9, 0.82, 0, 0.35, 2.8), "rgba(180,60,0,.25)");
+      leaf(0.02, -0.82, 0.8, -0.5, "#8fce4a", "#2f6b1a");
+      line(() => { c.moveTo(0, -0.8); c.lineTo(-0.08, -1.04); }, "#6b4a1c", 0.14);
+      shine(-0.42, -0.36, 0.26, 0.15, -0.7);
+    } else if (name === "pebble") {
+      put(() => { c.moveTo(-0.9, 0.1); c.quadraticCurveTo(-0.85, -0.7, -0.1, -0.85); c.quadraticCurveTo(0.8, -0.8, 0.95, 0); c.quadraticCurveTo(0.9, 0.8, 0.1, 0.85); c.quadraticCurveTo(-0.8, 0.85, -0.9, 0.1); }, lin(-0.9, 0.9, "#d8d4e6", "#77728c"), "#35314a");
+      line(() => { c.moveTo(-0.1, -0.2); c.lineTo(0.2, 0.1); c.lineTo(0.1, 0.45); }, "#55506c", 0.09);
+      shine(-0.35, -0.42, 0.28, 0.13, -0.5, 0.7);
+    } else if (name === "shell") {
+      put(() => c.arc(0, 0, 1, 0, T), rad(-0.3, -0.3, 1.25, "#c9f08a", "#3f8f34"), "#173f14");
+      line(() => c.arc(0, 0, 0.78, 0, T), "#2c6e26", 0.1);
+      put(() => { for (let i = 0; i < 6; i++) { const a = i * 1.047; c[i ? "lineTo" : "moveTo"](Math.cos(a) * 0.42, Math.sin(a) * 0.42); } c.closePath(); }, "#6dba4c", "#2c6e26", 0.14);
+      line(() => { for (let i = 0; i < 6; i++) { const a = i * 1.047; c.moveTo(Math.cos(a) * 0.42, Math.sin(a) * 0.42); c.lineTo(Math.cos(a) * 0.78, Math.sin(a) * 0.78); } }, "#2c6e26", 0.1);
+      shine(-0.4, -0.52, 0.3, 0.12, -0.6);
+    } else if (name === "bamboo") {
+      put(() => { c.moveTo(-1.2, -0.3); c.lineTo(1.2, -0.3); c.quadraticCurveTo(1.36, 0, 1.2, 0.3); c.lineTo(-1.2, 0.3); c.quadraticCurveTo(-1.36, 0, -1.2, -0.3); }, lin(-0.3, 0.3, "#c9ee8c", "#4a9a38"), "#1c5220");
+      [-0.45, 0.4].forEach((x) => line(() => { c.moveTo(x, -0.3); c.quadraticCurveTo(x + 0.08, 0, x, 0.3); }, "#1c5220", 0.1));
+      line(() => { c.moveTo(-1.05, -0.14); c.lineTo(1.05, -0.14); }, "rgba(255,255,255,.55)", 0.08);
+      leaf(0.4, -0.3, 0.7, -0.9, "#7fc94e", "#1c5220");
+    } else if (name === "kick") {
+      [-0.5, 0, 0.5].forEach((y, i) => line(() => { c.moveTo(-1.5 + i * 0.1, y); c.lineTo(-0.75, y); }, "rgba(255,255,255,.6)", 0.1));
+      cres(1.3, 0.5, lin(-1.2, 1.2, "#ffffff", "#b4dcff"), "#3b6ea8");
+    } else if (name === "claw") {
+      for (let i = 2; i >= 0; i--) { c.save(); c.translate(-i * 0.42, 0); c.scale(1 - i * 0.12, 1 - i * 0.12); cres(1.25, 0.26, lin(-1.2, 1.2, "#fff6cc", "#ff8f1f"), "#9c4208"); c.restore(); }
+    } else if (name === "banana") {
+      put(() => { c.moveTo(-1.05, -0.35); c.quadraticCurveTo(0, 0.55, 1.05, -0.4); c.quadraticCurveTo(1.16, -0.2, 1.0, -0.05); c.quadraticCurveTo(0, 1.25, -1.0, 0); c.quadraticCurveTo(-1.16, -0.15, -1.05, -0.35); }, lin(-0.4, 0.8, "#fff48a", "#f0b40c"), "#6e4a00");
+      line(() => { c.moveTo(-0.8, 0.02); c.quadraticCurveTo(0, 0.86, 0.8, -0.04); }, "rgba(170,110,0,.5)", 0.07);
+      put(() => c.arc(1.05, -0.3, 0.12, 0, T), "#5a3a10"); put(() => c.arc(-1.05, -0.25, 0.1, 0, T), "#5a3a10");
+    } else if (name === "shoe") {
+      const u = () => c.arc(0, -0.1, 0.74, 0.55, Math.PI - 0.55, true);
+      line(u, "#2f2f42", 0.66); line(u, "#b9bccb", 0.44);
+      line(() => c.arc(0, -0.1, 0.86, 3.7, 5.7), "rgba(255,255,255,.75)", 0.08);
+      [3.45, 4.15, 5.27, 5.97].forEach((a) => put(() => c.arc(Math.cos(a) * 0.74, -0.1 + Math.sin(a) * 0.74, 0.07, 0, T), "#2f2f42"));
+    } else if (name === "carrot") {
+      leaf(-0.7, 0, 0.7, 2.6, "#6cc04a", "#1f5a1c"); leaf(-0.7, 0, 0.7, 3.7, "#6cc04a", "#1f5a1c"); leaf(-0.7, 0, 0.8, 3.14, "#84d25a", "#1f5a1c");
+      put(() => { c.moveTo(-0.8, -0.42); c.quadraticCurveTo(-1.0, 0, -0.8, 0.42); c.quadraticCurveTo(0.5, 0.3, 1.3, 0); c.quadraticCurveTo(0.5, -0.3, -0.8, -0.42); }, lin(-0.45, 0.45, "#ffb85a", "#ee6a0c"), "#853606");
+      [-0.4, 0, 0.4].forEach((x) => line(() => { c.moveTo(x, -0.3 + (x + 0.4) * 0.1); c.lineTo(x + 0.06, -0.06); }, "#b84e08", 0.07));
+      shine(-0.35, -0.2, 0.28, 0.06, -0.1, 0.5);
+    } else if (name === "feather") {
+      put(() => { c.moveTo(-1.2, 0); c.quadraticCurveTo(-0.3, -0.64, 1.25, 0); c.quadraticCurveTo(-0.3, 0.64, -1.2, 0); }, lin(-0.5, 0.5, "#ffffff", "#a9cdf2"), "#3f6ea6", 0.16);
+      line(() => { c.moveTo(-1.4, 0); c.lineTo(1.1, 0); }, "#3f6ea6", 0.08);
+      [-0.5, 0, 0.5].forEach((x) => line(() => { c.moveTo(x, 0); c.lineTo(x - 0.28, -0.26); c.moveTo(x, 0); c.lineTo(x - 0.28, 0.26); }, "rgba(63,110,166,.5)", 0.06));
+    } else if (name === "fire") {
+      const flame = (k, fill, edge) => put(() => { c.moveTo(0.95 * k + 0.3, 0); c.bezierCurveTo(0.9 * k + 0.3, -0.85 * k, -0.2, -0.95 * k, -0.7 * k, -0.6 * k); c.quadraticCurveTo(-0.5 * k, -0.3 * k, -1.6 * k, -0.25 * k); c.quadraticCurveTo(-0.8 * k, 0, -1.75 * k, 0.3 * k); c.quadraticCurveTo(-0.6 * k, 0.35 * k, -0.85 * k, 0.7 * k); c.bezierCurveTo(-0.2, 0.95 * k, 0.9 * k + 0.3, 0.85 * k, 0.95 * k + 0.3, 0); }, fill, edge, 0.16);
+      flame(1, "#ff4a1a", "#7a1200"); flame(0.72, "#ff9a2e"); flame(0.42, "#fff1b0");
+    } else if (name === "shock") {
+      const puffs = [[-1.0, 0.6, 0.45], [-0.3, 0.3, 0.75], [0.55, 0.45, 0.6], [1.15, 0.72, 0.34]];
+      puffs.forEach((p) => line(() => c.arc(p[0], p[1], p[2], 0, T), "#5d5788", 0.2));
+      puffs.forEach((p) => put(() => c.arc(p[0], p[1], p[2], 0, T), lin(-0.5, 1, "#ffffff", "#c9c3e6")));
+      line(() => c.arc(-0.3, 0.3, 0.4, 3.4, 5.4), "#a9a2cf", 0.08); line(() => c.arc(0.55, 0.45, 0.3, 3.6, 5.6), "#a9a2cf", 0.08);
+    } else {
+      put(() => c.arc(0, 0, 0.9, 0, T), rad(-0.3, -0.3, 1.2, "#f3c9ff", "#9a3df0"), "#4a1680");
+      shine(-0.36, -0.36, 0.24, 0.14, -0.7);
+    }
+    return (DUEL_SPR[name] = cv);
+  }
   function duelShape(c, s) {
-    const z = s.size;
+    const z = s.size, aim = DUEL_AIM[s.shape];
     c.save();
     c.translate(s.x, s.y);
-    c.rotate(s.rot);
-    const ball = (col, hi) => { const g = c.createRadialGradient(-z * 0.3, -z * 0.3, 1, 0, 0, z); g.addColorStop(0, hi); g.addColorStop(1, col); c.fillStyle = g; c.beginPath(); c.arc(0, 0, z, 0, 6.283); c.fill(); };
-    if (s.shape === "mandarin") { c.shadowColor = "#ff9a2e"; c.shadowBlur = 10; ball("#f07a12", "#ffd9a0"); c.shadowBlur = 0; c.fillStyle = "#35e0a0"; c.beginPath(); c.ellipse(z * 0.2, -z, z * 0.45, z * 0.22, -0.5, 0, 6.283); c.fill(); }
-    else if (s.shape === "pebble") { ball("#7d7890", "#d8d4e6"); }
-    else if (s.shape === "shell") { ball("#1f8a55", "#8ff5cf"); c.strokeStyle = "#0c4a2c"; c.lineWidth = 2.5; c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(0, 0); c.lineTo(Math.cos(i * 2.094) * z, Math.sin(i * 2.094) * z); } c.arc(0, 0, z * 0.5, 0, 6.283); c.stroke(); }
-    else if (s.shape === "bamboo") { c.fillStyle = "#58c26a"; c.strokeStyle = "#1f6b33"; c.lineWidth = 2; c.beginPath(); c.rect(-z, -z * 0.28, z * 2, z * 0.56); c.fill(); c.stroke(); c.beginPath(); c.moveTo(-z * 0.3, -z * 0.28); c.lineTo(-z * 0.3, z * 0.28); c.moveTo(z * 0.4, -z * 0.28); c.lineTo(z * 0.4, z * 0.28); c.stroke(); }
-    else if (s.shape === "kick" || s.shape === "claw") {
-      c.rotate(-s.rot + (s.vx < 0 ? Math.PI : 0));
-      c.lineCap = "round";
-      c.shadowColor = s.shape === "claw" ? "#ff9a2e" : "#ffffff"; c.shadowBlur = 12;
-      for (let i = 0; i < (s.shape === "claw" ? 3 : 1); i++) { c.strokeStyle = s.shape === "claw" ? "#ffd27a" : "#ffffff"; c.lineWidth = s.shape === "claw" ? 3.5 : 5; c.beginPath(); c.arc(-z * 0.6 - i * 6, 0, z, -1, 1); c.stroke(); }
-    }
-    else if (s.shape === "banana") { c.strokeStyle = "#ffd83a"; c.lineWidth = z * 0.5; c.lineCap = "round"; c.beginPath(); c.arc(0, -z * 0.5, z, 0.5, 2.64); c.stroke(); }
-    else if (s.shape === "shoe") { c.strokeStyle = "#c9c9d6"; c.lineWidth = z * 0.42; c.lineCap = "round"; c.beginPath(); c.arc(0, 0, z * 0.8, 0.6, 5.68); c.stroke(); }
-    else if (s.shape === "carrot") { c.rotate(-s.rot); c.fillStyle = "#ff8a2a"; c.beginPath(); c.moveTo(0, z); c.lineTo(-z * 0.45, -z * 0.6); c.lineTo(z * 0.45, -z * 0.6); c.closePath(); c.fill(); c.fillStyle = "#4cd27a"; c.beginPath(); c.ellipse(0, -z * 0.8, z * 0.45, z * 0.3, 0, 0, 6.283); c.fill(); }
-    else if (s.shape === "feather") { c.rotate(-s.rot + Math.atan2(s.vy, s.vx)); c.fillStyle = "#e4f1ff"; c.beginPath(); c.ellipse(0, 0, z, z * 0.32, 0, 0, 6.283); c.fill(); c.strokeStyle = "#7fb0e6"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-z, 0); c.lineTo(z, 0); c.stroke(); }
-    else if (s.shape === "fire") { c.rotate(-s.rot); c.shadowColor = "#ff5a1f"; c.shadowBlur = 16; const d = s.vx < 0 ? 1 : -1; c.fillStyle = "#ff5a1f"; c.beginPath(); c.moveTo(d * z * 2.6, 0); c.quadraticCurveTo(d * z, -z * 1.1, -d * z * 0.2, -z); c.arc(0, 0, z, -1.57, 1.57, d > 0); c.quadraticCurveTo(d * z, z * 1.1, d * z * 2.6, 0); c.fill(); c.shadowBlur = 0; ball("#ff9a2e", "#fff3c4"); }
-    else if (s.shape === "shock") { c.rotate(-s.rot); c.strokeStyle = "#ffffff"; c.shadowColor = "#b9b0ea"; c.shadowBlur = 14; c.lineWidth = 5; c.lineCap = "round"; c.beginPath(); c.arc(s.vx < 0 ? z : -z, z, z * 1.6, s.vx < 0 ? 3.3 : 4.6, s.vx < 0 ? 4.8 : 6.1); c.stroke(); }
-    else ball("#b04dff", "#f3c9ff");
+    if (aim === "aim") c.rotate(Math.atan2(s.vy, s.vx));
+    else if (aim === "flip") { if (s.vx < 0) c.scale(-1, 1); }
+    else c.rotate(s.rot);
+    c.drawImage(duelSprite(s.shape || "orb"), -z * 1.8, -z * 1.8, z * 3.6, z * 3.6);
     c.restore();
   }
+  // a ribbon behind a projectile that narrows and fades
+  function duelTrail(c, s) {
+    const t = s.tr, n = t.length, col = DUEL_TRAIL[s.shape];
+    if (n < 3 || !col) return;
+    const L = [], R = [];
+    for (let i = 0; i < n; i++) {
+      const a = t[Math.max(0, i - 1)], b = t[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, w = s.size * 0.62 * (1 - i / (n - 1));
+      L.push([t[i][0] - dy / d * w, t[i][1] + dx / d * w]); R.push([t[i][0] + dy / d * w, t[i][1] - dx / d * w]);
+    }
+    const g = c.createLinearGradient(t[0][0], t[0][1], t[n - 1][0], t[n - 1][1]);
+    g.addColorStop(0, "rgba(" + col + ",.6)"); g.addColorStop(1, "rgba(" + col + ",0)");
+    c.fillStyle = g; c.beginPath();
+    L.forEach((p, i) => c[i ? "lineTo" : "moveTo"](p[0], p[1]));
+    for (let i = n - 1; i >= 0; i--) c.lineTo(R[i][0], R[i][1]);
+    c.fill();
+  }
   function duelDraw(r, dt) {
-    const c = r.ctx, G = duelGeo(r), f = r.f, dpr = r.dpr;
+    const c = r.ctx, G = duelGeo(r), f = r.f, dpr = r.dpr, T = 6.283, tm = performance.now() / 1000;
     if (r.cv.width !== Math.round(G.W * dpr)) { r.cv.width = Math.round(G.W * dpr); r.cv.height = Math.round(DUEL_H * dpr); }
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, G.W, DUEL_H);
-    if (r.live && f.wind > 0) { // the heavy attack is coming: the rival glows, a ring closes on you
-      const p = 1 - f.wind / 2200, pulse = 0.5 + 0.5 * Math.sin(r.sim / 60);
-      const g = c.createRadialGradient(G.fx, G.y, 6, G.fx, G.y, 62);
-      g.addColorStop(0, "rgba(255, 70, 90, " + (0.25 + 0.35 * p) + ")"); g.addColorStop(1, "rgba(255, 70, 90, 0)");
-      c.fillStyle = g; c.fillRect(G.fx - 70, G.y - 70, 140, 140);
-      c.strokeStyle = "rgba(255, 93, 108, " + (0.5 + 0.5 * pulse) + ")"; c.lineWidth = 4;
-      c.beginPath(); c.arc(G.mx, G.y, 30 + 54 * (1 - p), 0, 6.283); c.stroke();
-      c.font = "800 " + (30 + 6 * pulse) + "px system-ui, sans-serif"; c.textAlign = "center"; c.fillStyle = "#ff5d6c"; c.strokeStyle = "#3a0a14"; c.lineWidth = 5;
-      c.strokeText("!", G.fx, G.y - 58); c.fillText("!", G.fx, G.y - 58);
+    c.lineJoin = "round";
+    for (let i = 0; i < 7; i++) { // fireflies drifting through the scene
+      const x = ((i * 67 + tm * (5 + i)) % (G.W + 20)) - 10, y = 70 + 46 * Math.sin(tm * 0.5 + i * 2.1) + i * 8;
+      c.fillStyle = "rgba(255,240,170," + (0.3 + 0.3 * Math.sin(tm * 2 + i * 1.3)) + ")"; c.beginPath(); c.arc(x, y, 1.6, 0, T); c.fill();
     }
-    if (r.live && r.burn > 0) { c.fillStyle = "rgba(255, 120, 40, .8)"; for (let i = 0; i < 4; i++) { const a = r.sim / 90 + i * 1.7; c.beginPath(); c.arc(G.fx + Math.sin(a) * 22, G.y + 10 - ((r.sim / 14 + i * 17) % 50), 3.5, 0, 6.283); c.fill(); } }
+    if (r.live && f.wind > 0) { // the heavy attack is coming: the rival glows, a warning sign shows, a reticle closes on you
+      const p = 1 - f.wind / 2200, pulse = 0.5 + 0.5 * Math.sin(r.sim / 60), R = 28 + 56 * (1 - p);
+      const g = c.createRadialGradient(G.fx, G.y, 6, G.fx, G.y, 66);
+      g.addColorStop(0, "rgba(255, 70, 90, " + (0.25 + 0.4 * p) + ")"); g.addColorStop(1, "rgba(255, 70, 90, 0)");
+      c.fillStyle = g; c.fillRect(G.fx - 70, G.y - 70, 140, 140);
+      c.save(); c.translate(G.mx, G.y); c.rotate(r.sim / 280);
+      c.strokeStyle = "rgba(255, 93, 108, " + (0.55 + 0.45 * pulse) + ")"; c.lineWidth = 4.5; c.lineCap = "round";
+      c.setLineDash([R * 0.95, R * 0.62]); c.beginPath(); c.arc(0, 0, R, 0, T); c.stroke(); c.setLineDash([]);
+      c.lineWidth = 2; c.globalAlpha = 0.5; c.beginPath(); c.arc(0, 0, R + 7, 0, T); c.stroke(); c.globalAlpha = 1;
+      c.restore();
+      const z = 1 + 0.12 * pulse, wy = G.y - 66 - (f.boss ? 26 : 0);
+      c.save(); c.translate(G.fx, wy); c.scale(z, z);
+      c.beginPath(); c.moveTo(0, -17); c.lineTo(17, 13); c.lineTo(-17, 13); c.closePath();
+      c.lineWidth = 7; c.strokeStyle = "#3a0a14"; c.stroke(); c.fillStyle = "#ff4458"; c.fill(); c.lineWidth = 2; c.strokeStyle = "#ffb3bc"; c.stroke();
+      c.font = "900 19px system-ui, sans-serif"; c.textAlign = "center"; c.fillStyle = "#fff"; c.fillText("!", 0, 10);
+      c.restore();
+    }
+    if (r.live && r.burn > 0) for (let i = 0; i < 5; i++) { // small flames licking at a burning rival
+      const a = r.sim / 90 + i * 1.7, q = ((r.sim / 14 + i * 17) % 50) / 50, x = G.fx + Math.sin(a) * 22, y = G.y + 12 - q * 50;
+      c.fillStyle = q < 0.5 ? "rgba(255,200,90," + (1 - q) + ")" : "rgba(255,110,40," + (1 - q) + ")";
+      c.beginPath(); c.moveTo(x, y - 7 * (1 - q)); c.quadraticCurveTo(x + 5, y, x, y + 4); c.quadraticCurveTo(x - 5, y, x, y - 7 * (1 - q)); c.fill();
+    }
     for (let i = 0; i < r.fx.length; i++) {
       const s = r.fx[i];
       if (!r.live && s.k === "shot") { r.fx.splice(i--, 1); continue; } // nothing lands once the round is over
@@ -3940,36 +4063,96 @@
       if (s.k === "shot") {
         s.x += s.vx * dt; s.vy += s.g * dt; s.y += s.vy * dt; s.rot += s.spin * dt;
         if (s.path === "wave") s.y = s.y0 + Math.sin(s.age / 90) * 26;
-        for (let k = 3; k >= 1; k--) { c.globalAlpha = 0.14 * (4 - k); duelShape(c, Object.assign({}, s, { x: s.x - s.vx * k * 22, y: s.y - s.vy * k * 22, size: s.size * (1 - k * 0.14) })); }
-        c.globalAlpha = 1;
+        (s.tr || (s.tr = [])).unshift([s.x, s.y]);
+        if (s.tr.length > 9) s.tr.pop();
+        duelTrail(c, s);
+        if (s.path === "roll" && Math.random() < dt / 60) duelDust(r, s.x, 1, -Math.sign(s.vx));
         duelShape(c, s);
         const toFoe = s.to === "foe", hit = s.path === "drop" ? s.y >= G.y - 6 : toFoe ? s.x >= G.fx - 12 : s.x <= G.mx + 12;
         if (hit) { dead = true; if (toFoe) duelHitFoe(r, s.dmg, s.big); else duelHitMe(r, s.dmg, s.big); }
         else if (s.age > 4000 || s.y > DUEL_H + 30) dead = true;
-      } else if (s.k === "slash") {
-        c.save(); c.translate(s.x, s.y); c.rotate(s.a); c.globalAlpha = 1 - u;
-        c.strokeStyle = s.col; c.shadowColor = s.col; c.shadowBlur = 14; c.lineCap = "round";
-        for (let k = -1; k <= 1; k++) { c.lineWidth = 5 - Math.abs(k) * 1.5; c.beginPath(); c.arc(-60 + k * 9, k * 9, 70, -0.5 + u * 0.3, -0.5 + Math.min(1, u * 2.5)); c.stroke(); }
+      } else if (s.k === "slash") { // a crescent that wipes in, white inside
+        const R = 66, wipe = Math.min(1, u * 2.6), a0 = -0.95, a1 = a0 + 1.9 * wipe;
+        c.save(); c.translate(s.x, s.y); c.rotate(s.a); c.globalAlpha = u < 0.4 ? 1 : (1 - u) / 0.6;
+        c.shadowColor = s.col; c.shadowBlur = 16; c.fillStyle = s.col;
+        c.beginPath(); c.arc(-R + 8, 0, R, a0, a1); c.arc(-R - 12, 0, R * 1.05, a1 * 0.9, a0 * 0.9, true); c.closePath(); c.fill();
+        c.shadowBlur = 0; c.fillStyle = "#fff";
+        c.beginPath(); c.arc(-R + 6, 0, R, a0 * 0.8, a1 * 0.8); c.arc(-R - 2, 0, R * 1.02, a1 * 0.74, a0 * 0.74, true); c.closePath(); c.fill();
         c.restore();
       } else if (s.k === "ring") {
-        c.globalAlpha = 1 - u; c.strokeStyle = s.col; c.lineWidth = s.w; c.beginPath(); c.arc(s.x, s.y, s.r0 + (s.r1 - s.r0) * u, 0, 6.283); c.stroke(); c.globalAlpha = 1;
-      } else if (s.k === "burst") {
-        c.fillStyle = s.col; c.globalAlpha = 1 - u;
-        s.parts.forEach((p) => { c.beginPath(); c.arc(s.x + p[0] * s.age, s.y + p[1] * s.age + 0.0004 * s.age * s.age, p[2] * (1 - u * 0.5), 0, 6.283); c.fill(); });
+        const e = 1 - Math.pow(1 - u, 3);
+        c.globalAlpha = 1 - u; c.strokeStyle = s.col; c.lineWidth = s.w * (1 - u * 0.7); c.beginPath(); c.arc(s.x, s.y, s.r0 + (s.r1 - s.r0) * e, 0, T); c.stroke();
+        c.lineWidth = 1.5; c.globalAlpha = 0.6 * (1 - u); c.beginPath(); c.arc(s.x, s.y, (s.r0 + (s.r1 - s.r0) * e) * 0.72, 0, T); c.stroke(); c.globalAlpha = 1;
+      } else if (s.k === "burst") { // sparks: short streaks that fall
+        c.strokeStyle = s.col; c.lineCap = "round"; c.globalAlpha = 1 - u * u;
+        s.parts.forEach((p) => {
+          const px = s.x + p[0] * s.age, py = s.y + p[1] * s.age + 0.0005 * s.age * s.age, vy = p[1] + 0.001 * s.age, len = 40 * (1 - u);
+          c.lineWidth = p[2] * (1 - u * 0.6); c.beginPath(); c.moveTo(px, py); c.lineTo(px - p[0] * len, py - vy * len); c.stroke();
+        });
         c.globalAlpha = 1;
+      } else if (s.k === "star") { // the flash at the point of impact
+        const z = s.size * (0.35 + 0.65 * Math.sqrt(u));
+        c.save(); c.translate(s.x, s.y); c.rotate(s.rot); c.globalAlpha = 1 - u;
+        const g = c.createRadialGradient(0, 0, 0, 0, 0, z * 1.15); g.addColorStop(0, "rgba(255,255,255,.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
+        c.fillStyle = g; c.beginPath(); c.arc(0, 0, z * 1.15, 0, T); c.fill();
+        c.beginPath(); for (let k = 0; k < 8; k++) { const a = k * 0.7854, q = k % 2 ? z * 0.26 : z; c[k ? "lineTo" : "moveTo"](Math.cos(a) * q, Math.sin(a) * q); } c.closePath();
+        c.lineWidth = 3; c.strokeStyle = s.col; c.stroke(); c.fillStyle = "#fff"; c.fill();
+        c.restore();
+      } else if (s.k === "glow") { // the struck fighter flashes white
+        const g = c.createRadialGradient(s.x, s.y, 4, s.x, s.y, 46); g.addColorStop(0, "rgba(255,255,255," + 0.8 * (1 - u) + ")"); g.addColorStop(1, "rgba(255,255,255,0)");
+        c.fillStyle = g; c.fillRect(s.x - 48, s.y - 48, 96, 96);
+      } else if (s.k === "dust") {
+        c.fillStyle = "rgba(222,214,238," + 0.5 * (1 - u) + ")"; c.beginPath(); c.arc(s.x + s.vx * s.age, s.y - 0.018 * s.age, s.size * (0.5 + u), 0, T); c.fill();
+      } else if (s.k === "lines") { // speed lines behind a dash
+        c.lineCap = "round"; c.strokeStyle = "rgba(255,255,255," + 0.6 * (1 - u) + ")";
+        for (let k = 0; k < 6; k++) {
+          const a = Math.min(1, u * 1.7 + k * 0.03), b = Math.max(0, Math.min(1, u * 1.7 - 0.5 + k * 0.03)), y = s.y - 30 + k * 11 + (k % 2) * 3;
+          c.lineWidth = 1.5 + (k % 3); c.beginPath(); c.moveTo(s.x0 + (s.x1 - s.x0) * a, y); c.lineTo(s.x0 + (s.x1 - s.x0) * b, y); c.stroke();
+        }
+      } else if (s.k === "charge") { // energy gathering before the beam
+        const g = c.createRadialGradient(s.x, s.y, 1, s.x, s.y, 10 + 20 * u); g.addColorStop(0, "rgba(255,246,214,.95)"); g.addColorStop(0.5, "rgba(255,154,46,.6)"); g.addColorStop(1, "rgba(255,154,46,0)");
+        c.fillStyle = g; c.beginPath(); c.arc(s.x, s.y, 10 + 20 * u, 0, T); c.fill();
+        c.strokeStyle = "#fff1b0"; c.lineWidth = 2; c.lineCap = "round";
+        for (let k = 0; k < 10; k++) { const a = k * 0.63 + s.age / 200, d0 = 56 * (1 - u) + 8, d1 = d0 + 9; c.beginPath(); c.moveTo(s.x + Math.cos(a) * d0, s.y + Math.sin(a) * d0); c.lineTo(s.x + Math.cos(a) * d1, s.y + Math.sin(a) * d1); c.stroke(); }
       } else if (s.k === "num") {
-        const pop = Math.min(1, s.age / 90);
+        const pop = s.age < 120 ? 0.5 + s.age / 120 : 1.5 - 0.5 * Math.min(1, (s.age - 120) / 110), px = Math.round((s.big ? 25 : 16) * pop);
         c.globalAlpha = u > 0.7 ? (1 - u) / 0.3 : 1;
-        c.font = "800 " + Math.round((s.big ? 26 : 17) * (0.6 + 0.4 * pop)) + "px system-ui, sans-serif"; c.textAlign = "center";
-        c.lineWidth = 4; c.strokeStyle = "rgba(20, 12, 50, .9)"; c.fillStyle = s.col;
-        c.strokeText(s.text, s.x, s.y - 34 * u); c.fillText(s.text, s.x, s.y - 34 * u);
+        c.font = "900 " + px + "px system-ui, sans-serif"; c.textAlign = "center";
+        c.lineWidth = s.big ? 6 : 4; c.strokeStyle = "rgba(24, 12, 54, .95)"; c.fillStyle = s.col;
+        c.strokeText(s.text, s.x, s.y - 36 * u); c.fillText(s.text, s.x, s.y - 36 * u);
         c.globalAlpha = 1;
       } else if (s.k === "beam") {
-        const me = s.from === "me", x0 = me ? G.mx + 26 : G.fx - 26, x1 = me ? G.W + 10 : -10, y = G.y - (me ? 14 : 2);
-        const w = (me ? 30 : 22) * Math.sin(Math.PI * Math.min(1, u * 1.15)) * (0.85 + 0.15 * Math.sin(s.age / 18));
-        c.shadowColor = s.col; c.shadowBlur = 24; c.fillStyle = s.col; c.fillRect(Math.min(x0, x1), y - w / 2, Math.abs(x1 - x0), w);
-        c.shadowBlur = 0; c.fillStyle = s.core; c.fillRect(Math.min(x0, x1), y - w / 5, Math.abs(x1 - x0), w / 2.5);
-        c.beginPath(); c.arc(x0, y, w * 0.8, 0, 6.283); c.fill();
+        const me = s.from === "me", dir = me ? 1 : -1, x0 = me ? G.mx + 30 : G.fx - 30, x1 = me ? G.fx : G.mx, len = Math.abs(x1 - x0), y = G.y - (me ? 12 : 4);
+        const k = Math.sin(Math.PI * Math.min(1, u * 1.1)), fl = 0.88 + 0.12 * Math.sin(s.age / 16);
+        if (me) { // Citrus beam: a soft outer band, the beam, a white core, flares at both ends, sparks riding along
+          const w = 34 * k * fl;
+          const band = (bw, col, blur) => {
+            c.fillStyle = col; c.shadowColor = "#ff9a2e"; c.shadowBlur = blur; c.beginPath(); c.moveTo(x0, y - bw * 0.3);
+            for (let x = 0; x <= len; x += 12) c.lineTo(x0 + dir * x, y - bw / 2 - Math.sin(x / 15 - s.age / 30) * bw * 0.08);
+            for (let x = len; x >= 0; x -= 12) c.lineTo(x0 + dir * x, y + bw / 2 + Math.sin(x / 13 + s.age / 26) * bw * 0.08);
+            c.closePath(); c.fill();
+          };
+          band(w * 1.6, "rgba(255,140,30,.3)", 0); band(w, "#ff9a2e", 18); c.shadowBlur = 0; band(w * 0.48, "#fff6d6", 0);
+          c.fillStyle = "#fff6d6"; c.beginPath(); c.arc(x0, y, w * 0.75, 0, T); c.fill();
+          const g = c.createRadialGradient(x1, y, 2, x1, y, w * 1.9 + 4); g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(0.4, "rgba(255,190,90,.7)"); g.addColorStop(1, "rgba(255,150,40,0)");
+          c.fillStyle = g; c.beginPath(); c.arc(x1, y, w * 1.9 + 4, 0, T); c.fill();
+          c.strokeStyle = "rgba(255,246,214," + k + ")"; c.lineWidth = 2.5; c.lineCap = "round";
+          for (let j = 0; j < 8; j++) { const a = j * 0.785 + s.age / 120; c.beginPath(); c.moveTo(x1 + Math.cos(a) * w, y + Math.sin(a) * w); c.lineTo(x1 + Math.cos(a) * w * 1.9, y + Math.sin(a) * w * 1.9); c.stroke(); }
+          c.fillStyle = "#fff";
+          for (let j = 0; j < 7; j++) { const px = x0 + dir * ((s.age * 0.7 + j * len / 7) % len), py = y + Math.sin(j * 2.3 + s.age / 40) * w * 0.34; c.beginPath(); c.arc(px, py, 2.2 * k, 0, T); c.fill(); }
+        } else { // fire breath: a cone of flame in three layers, flickering, with embers
+          const reach = Math.min(1, u * 3.2);
+          ["rgba(255,74,26,.85)", "rgba(255,154,46,.9)", "rgba(255,241,176,.95)"].forEach((col, L) => {
+            c.fillStyle = col; c.shadowColor = "#ff5a1f"; c.shadowBlur = L ? 0 : 18;
+            for (let j = 0; j <= 26; j++) {
+              const q = j / 26, rr = (6 + 24 * q) * k * (1 - L * 0.28) * (0.85 + 0.15 * Math.sin(s.age / 22 + j * 1.7 + L));
+              c.beginPath(); c.arc(x0 + dir * len * q * reach, y - 6 * q + Math.sin(s.age / 30 + j) * 3 * q, Math.max(0.1, rr), 0, T); c.fill();
+            }
+          });
+          c.shadowBlur = 0; c.fillStyle = "#ffd27a";
+          for (let j = 0; j < 6; j++) { const q = ((s.age / 5 + j * 23) % 70) / 70; c.globalAlpha = (1 - q) * k; c.beginPath(); c.arc(x1 + 40 - j * 16, y - 10 - q * 70, 2, 0, T); c.fill(); }
+          c.globalAlpha = 1;
+        }
       }
       c.shadowBlur = 0;
       if (dead) { const j = r.fx.indexOf(s); if (j >= 0) { r.fx.splice(j, 1); if (j <= i) i--; } }
@@ -3981,16 +4164,17 @@
     $("runFill").parentNode.classList.add("off");
     const scene = el("div", "duel"), bars = el("div", "duel-bars"), arena = el("div", "duel-arena");
     const side = (name, foe) => {
-      const d = el("div", "duel-side" + (foe ? " foe" : "")), top = el("div", "duel-top"), nm = el("b", null, name), num = el("span"), hp = el("div", "duel-hp"), fill = el("i");
-      top.append(nm, num);
-      hp.appendChild(fill);
+      const d = el("div", "duel-side" + (foe ? " foe" : "")), top = el("div", "duel-top"), nm = el("b", null, name), num = el("span"), hp = el("div", "duel-hp"), fill = el("i"), face = el("span", "duel-face");
+      top.append(face, nm, num);
+      hp.append(el("b"), fill);
       d.append(top, hp);
       bars.appendChild(d);
-      return [d, nm, num, fill];
+      return [d, nm, num, fill, face];
     };
     const a = side("You"), b = side("", true);
     r.meNum = a[2]; r.meBar = a[3];
-    r.foeName = b[1]; r.foeNum = b[2]; r.foeBar = b[3];
+    r.foeName = b[1]; r.foeNum = b[2]; r.foeBar = b[3]; r.foeFace = b[4];
+    a[4].innerHTML = mascot("happy", 30);
     r.pips = el("span", "rush-pips duel-energy");
     for (let i = 0; i < 5; i++) r.pips.appendChild(el("i"));
     r.powers = el("div", "duel-powers");
@@ -4010,8 +4194,9 @@
     duelFoe(r);
     const frame = (now) => {
       if (rush !== r) return;
-      const dt = Math.min(now - r.last, 50);
+      let dt = Math.min(now - r.last, 50);
       r.last = now;
+      if (r.slow > 0) { r.slow -= dt; dt *= 0.3; } // slow motion on a parry and on the last hit
       if (r.stop > 0) r.stop -= dt;
       else {
         if (r.live && !document.hidden) duelTick(r, dt);
@@ -4050,6 +4235,7 @@
     r.hp = Math.min(r.max, r.hp + 15);
     duelAct(r.foeEl, "fKo");
     r.foeEl.classList.add("ko");
+    setTimeout(() => { if (rush === r) duelAct(r.meEl, "fWin"); }, 420);
     sfx("done");
     duelShake(r, true);
     const G = duelGeo(r);
@@ -6324,7 +6510,7 @@
   }
 
   // exposed for automated tests
-  window.__shuoba = {
+  window.__shuoba = { mascot,
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate, mascotAct: (name, opt) => { let n = 0; mkRigs.forEach((r) => { if (r.root.isConnected && mkPlay(r, name, opt)) n++; }); return n; }, mascotActs: () => Object.keys(MK_ACTS), get mascotRigs() { return Array.from(mkRigs); },
     vocab, wordPlan, enMatches, pinyinCheck, levelAt, levelInfo, toLearn, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get quiz() { return quiz; }, get state() { return state; }, get all() { return ALL; },

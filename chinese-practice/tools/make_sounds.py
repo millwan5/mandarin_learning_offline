@@ -362,7 +362,26 @@ def s_over():
                   (0.6, "C4", 0.26, 0.86, 0, 0), (0.9, "B3", 0.85, 0.85, -0.5, 0.35)])
 
 
+# combat sounds for Duel, in the same families: a thud for a hit, a deeper double thud for a heavy hit,
+# a bright bell dyad for a parry, two short muted brass notes as the warning before a heavy attack
+def s_hit():
+    return finish(mix([(0, knock(170, 1.0, 0.09)), (0, squish(240, 0.6, 0.07))]), lp=2200, wet=0.05, trim_db=-36)
+
+
+def s_slam():
+    return finish(mix([(0, knock(95, 1.0, 0.16)), (0.03, knock(140, 0.7, 0.1))]), lp=1500, wet=0.12, trim_db=-36)
+
+
+def s_parry():
+    return chimes([(0, ["E6", "B6"], 1.0, 0.22)], trim=-34)
+
+
+def s_warn():
+    return brass([(0, "D4", 0.13, 0.9, 0, 0), (0.17, "D4", 0.13, 0.9, 0, 0)])
+
+
 SOUNDS = {
+    "hit": s_hit, "slam": s_slam, "parry": s_parry, "warn": s_warn,
     "tap": s_tap, "pick": s_pick, "flip": s_flip, "next": s_next, "prev": s_prev, "open": s_open, "close": s_close,
     "on": s_on, "off": s_off, "pair": s_pair, "ok": s_ok, "bad": s_bad, "start": s_start, "done": s_done,
     "perfect": s_perfect, "goal": s_goal, "stage": s_stage, "over": s_over, "pet": s_pet,
