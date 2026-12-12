@@ -1277,3 +1277,11 @@ html.swipe-on .topbar { background: var(--bg); box-shadow: -14px 0 10px var(--bg
 .tour-skip[hidden], .tour-back[hidden] { display: none; }
 .tour-row .btn { width: auto; height: 38px; min-height: 0; padding: 0 16px; font-size: .92rem; --edge: 3px; }
 @media (prefers-reduced-motion: reduce) { .tour, .tour.on .tour-hole, .tour.on .tour-bubble { animation: none; transition: none; } }
+
+/* flashcards: a faint warm glow rising from the bottom of the screen. A still picture whose opacity breathes slowly. */
+#view-run.cards.active::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 46vh; z-index: 5; pointer-events: none;
+  background: radial-gradient(190% 100% at 50% 100%, color-mix(in srgb, var(--brand) 30%, transparent) 0%, color-mix(in srgb, var(--brand) 13%, transparent) 38%, transparent 72%);
+  animation: auraBreath 7s ease-in-out infinite alternate; }
+:root[data-theme="dark"] #view-run.cards.active::after { background: radial-gradient(190% 100% at 50% 100%, color-mix(in srgb, var(--brand) 26%, transparent) 0%, color-mix(in srgb, var(--brand) 10%, transparent) 40%, transparent 72%); }
+@keyframes auraBreath { from { opacity: .7; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #view-run.cards.active::after { animation: none; } }
