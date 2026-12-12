@@ -1391,6 +1391,7 @@
     const cards = id === "cardArea"; // cards get one segment each instead of the plain bar
     $("runSegs").hidden = !cards;
     $("view-run").classList.toggle("cards", cards);
+    document.body.classList.toggle("glow", cards);
     $("runFill").parentNode.hidden = cards;
     window.scrollTo(0, 0);
   }
@@ -1938,6 +1939,8 @@
     if (!current || !revealed || busy || !session) return;
     const id = current.id;
     if (session.back) { undoGrade(id); session.back = false; }
+    // a right answer turns the glow green for a moment; it fades back to orange by itself
+    if (gotIt) { const a = $("aura"); a.classList.add("ok"); clearTimeout(a._t); a._t = setTimeout(() => a.classList.remove("ok"), 700); }
     const u = { pr: state.progress[id] ? JSON.parse(JSON.stringify(state.progress[id])) : null, got: gotIt, first: !(id in session.first), fresh: false };
     session.undo[id] = u;
     const pr = prog(id);

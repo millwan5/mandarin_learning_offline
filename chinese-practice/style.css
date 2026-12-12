@@ -1278,10 +1278,15 @@ html.swipe-on .topbar { background: var(--bg); box-shadow: -14px 0 10px var(--bg
 .tour-row .btn { width: auto; height: 38px; min-height: 0; padding: 0 16px; font-size: .92rem; --edge: 3px; }
 @media (prefers-reduced-motion: reduce) { .tour, .tour.on .tour-hole, .tour.on .tour-bubble { animation: none; transition: none; } }
 
-/* flashcards: a faint warm glow rising from the bottom of the screen. A still picture whose opacity breathes slowly. */
-#view-run.cards.active::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 46vh; z-index: 5; pointer-events: none;
-  background: radial-gradient(190% 100% at 50% 100%, color-mix(in srgb, var(--brand) 30%, transparent) 0%, color-mix(in srgb, var(--brand) 13%, transparent) 38%, transparent 72%);
-  animation: auraBreath 7s ease-in-out infinite alternate; }
-:root[data-theme="dark"] #view-run.cards.active::after { background: radial-gradient(190% 100% at 50% 100%, color-mix(in srgb, var(--brand) 26%, transparent) 0%, color-mix(in srgb, var(--brand) 10%, transparent) 40%, transparent 72%); }
+/* flashcards: a faint glow rising from the bottom of the screen, behind everything. Two still pictures, orange and
+   green, one over the other: only their opacity changes. Green shows for a moment after a right answer. */
+#aura { position: fixed; left: 0; right: 0; bottom: 0; height: 48vh; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .6s ease; }
+body.in-run.glow #aura { opacity: 1; }
+#aura::before, #aura::after { content: ""; position: absolute; inset: 0; }
+#aura::before { background: radial-gradient(190% 100% at 50% 100%, color-mix(in srgb, var(--brand) 34%, transparent) 0%, color-mix(in srgb, var(--brand) 14%, transparent) 40%, transparent 74%); animation: auraBreath 7s ease-in-out infinite alternate; }
+#aura::after { background: radial-gradient(190% 100% at 50% 100%, color-mix(in srgb, var(--go) 50%, var(--bg)) 0%, color-mix(in srgb, var(--go) 20%, var(--bg)) 40%, transparent 76%); opacity: 0; transition: opacity 2.8s ease-in; }
+#aura.ok::after { opacity: 1; transition: opacity .28s ease-out; }
 @keyframes auraBreath { from { opacity: .7; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { #view-run.cards.active::after { animation: none; } }
+/* the buttons under a card let the glow through: frosted instead of solid */
+#view-run.cards .actions { background: transparent; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+@media (prefers-reduced-motion: reduce) { #aura::before { animation: none; } #aura, #aura::after, #aura.ok::after { transition: none; } }
