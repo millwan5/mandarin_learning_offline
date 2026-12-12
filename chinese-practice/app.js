@@ -3577,29 +3577,193 @@
       again: "Play again", fn: startDrop
     });
   }
-  // Duel: a right answer hits the rival; the rival charges up and hits back. Win a round, pick a power.
+  // Duel: a battle that runs by itself. Both cats attack all the time; a right answer is your special move.
+  // Fighting poses for the cat rig (same shape as MK_ACTS above; the rival is the same rig, mirrored).
+  Object.assign(MK_ACTS, {
+    fThrow: () => ({ d: 360, t: {
+      arm: (t) => ({ r: kf([[0, 0], [90, -38, "o"], [200, 34, "o"], [360, 0]])(t) }),
+      body: (t) => ({ r: kf([[0, 0], [90, -5], [200, 8], [360, 0]])(t) }),
+      hop: (t) => ({ x: 130 * bump(t, 90, 240) })
+    } }),
+    fSlash: () => ({ d: 700, t: {
+      hop: (t) => ({ r: 16 * win(t, 0, 120, 480, 700), y: -200 * (bump(t, 150, 150) + bump(t, 290, 150) + bump(t, 430, 150)) }),
+      body: (t) => sq(1 - 0.13 * win(t, 0, 100, 500, 700)),
+      arm: (t) => ({ r: 44 * Math.sin(2 * Math.PI * (t - 120) / 140) * win(t, 100, 140, 520, 620) }),
+      earL: (t) => ({ r: -18 * win(t, 0, 100, 520, 700) }), earR: (t) => ({ r: 18 * win(t, 0, 100, 520, 700) }),
+      tail: (t) => ({ r: 30 * win(t, 0, 100, 520, 700) })
+    } }),
+    fBarrage: () => ({ d: 900, t: {
+      hop: (t) => ({ y: jump(t, 120, 560, 620).y, ry: kf([[0, 0], [140, 0, "l"], [680, 360]])(t) }),
+      body: (t) => sq(jump(t, 120, 560, 620).sy),
+      arm: (t) => ({ r: 32 * Math.sin(2 * Math.PI * t / 120) * win(t, 150, 220, 640, 720) })
+    } }),
+    fCast: () => {
+      const up = (t) => win(t, 0, 220, 820, 1050), fire = (t) => win(t, 280, 340, 800, 900);
+      return { d: 1150, t: {
+        hop: (t) => ({ y: -300 * up(t), x: -110 * win(t, 0, 200, 280, 380) + 16 * Math.sin(t / 14) * fire(t) }),
+        body: (t) => ({ r: -12 * win(t, 0, 200, 260, 340) + 9 * fire(t), sy: 1 + 0.1 * up(t), sx: 1 / (1 + 0.1 * up(t)) }),
+        arm: (t) => ({ r: -42 * up(t) }),
+        eyeL: (t) => ({ s: 1 + 0.25 * fire(t) }), eyeR: (t) => ({ s: 1 + 0.25 * fire(t) }),
+        earL: (t) => ({ r: -14 * up(t) }), earR: (t) => ({ r: 14 * up(t) }), tail: (t) => ({ r: 28 * up(t) })
+      } };
+    },
+    fWind: () => {
+      const c = (t) => MK_E.s(Math.min(1, t / 1700));
+      return { d: 2200, t: {
+        body: (t) => ({ sy: 1 - 0.17 * c(t), sx: 1 / (1 - 0.17 * c(t)) }),
+        hop: (t) => ({ x: -90 * c(t) + 34 * c(t) * Math.sin(t / 15) }),
+        earL: (t) => ({ r: -24 * c(t) }), earR: (t) => ({ r: 24 * c(t) }),
+        eyeL: (t) => ({ sy: 1 - 0.5 * c(t) }), eyeR: (t) => ({ sy: 1 - 0.5 * c(t) }),
+        arm: (t) => ({ r: -30 * c(t) }), tail: (t) => ({ r: 34 * c(t) })
+      } };
+    },
+    fHeavy: () => ({ d: 520, from: true, t: {
+      hop: (t) => ({ x: 340 * bump(t, 0, 380), r: 12 * bump(t, 0, 380) }),
+      body: (t) => sq(1 + 0.12 * bump(t, 0, 300)), arm: (t) => ({ r: 46 * bump(t, 0, 360) })
+    } }),
+    fHurt: () => ({ d: 380, t: {
+      hop: (t) => ({ x: -220 * bump(t, 0, 320), r: -11 * bump(t, 0, 320) }),
+      body: (t) => sq(1 - 0.15 * bump(t, 0, 240)),
+      eyeL: (t) => ({ sy: 1 - 0.85 * win(t, 0, 40, 220, 340) }), eyeR: (t) => ({ sy: 1 - 0.85 * win(t, 0, 40, 220, 340) }),
+      earL: (t) => ({ r: -20 * bump(t, 0, 340) }), earR: (t) => ({ r: 20 * bump(t, 0, 340) })
+    } }),
+    fDizzy: () => {
+      const w = (t) => win(t, 0, 150, 1250, 1500);
+      const eye = (ph) => (t) => ({ x: 18 * Math.cos(2 * Math.PI * t / 300 + ph) * w(t), y: 18 * Math.sin(2 * Math.PI * t / 300 + ph) * w(t) });
+      return { d: 1500, t: {
+        hop: (t) => ({ r: 10 * Math.sin(2 * Math.PI * t / 500) * w(t), x: 70 * Math.sin(2 * Math.PI * t / 700) * w(t) }),
+        body: (t) => sq(1 - 0.07 * w(t)), lookL: eye(0), lookR: eye(Math.PI),
+        earL: (t) => ({ r: -22 * w(t) }), earR: (t) => ({ r: 22 * w(t) }), arm: (t) => ({ r: 14 * w(t) })
+      } };
+    },
+    fStagger: () => {
+      const w = (t) => win(t, 0, 160, 1700, 2000);
+      return { d: 2000, t: {
+        hop: (t) => ({ x: -200 * w(t), y: -180 * bump(t, 0, 320), r: (-17 + 5 * Math.sin(2 * Math.PI * t / 420)) * w(t) }),
+        body: (t) => sq(1 - 0.08 * w(t)),
+        eyeL: (t) => ({ sy: 1 - 0.8 * w(t) }), eyeR: (t) => ({ sy: 1 - 0.8 * w(t) }),
+        earL: (t) => ({ r: -26 * w(t) }), earR: (t) => ({ r: 26 * w(t) }), arm: (t) => ({ r: 24 * w(t) }), tail: (t) => ({ r: -20 * w(t) })
+      } };
+    },
+    fBlock: () => ({ d: 460, t: {
+      arm: (t) => ({ r: -48 * win(t, 0, 70, 300, 460) }), body: (t) => sq(1 - 0.1 * win(t, 0, 70, 300, 460)),
+      hop: (t) => ({ x: -100 * bump(t, 60, 340) })
+    } }),
+    fKo: () => ({ d: 900, t: {
+      hop: (t) => ({ y: jump(t, 0, 760, 900).y, x: -500 * MK_E.o(Math.min(1, t / 900)), r: -200 * Math.min(1, t / 760) }),
+      eyeL: (t) => ({ sy: 0.15 }), eyeR: (t) => ({ sy: 0.15 }), earL: (t) => ({ r: -26 }), earR: (t) => ({ r: 26 })
+    } }),
+    fRun: () => {
+      const w = (t) => win(t, 0, 150, 1250, 1400);
+      return { d: 1400, t: {
+        hop: (t) => ({ y: -130 * Math.abs(Math.sin(2 * Math.PI * t / 280)) * w(t), r: 10 * w(t) }),
+        body: (t) => sq(1 + 0.05 * Math.sin(2 * Math.PI * t / 140) * w(t)),
+        arm: (t) => ({ r: 28 * Math.sin(2 * Math.PI * t / 280) * w(t) }), tail: (t) => ({ r: 24 * w(t) }),
+        earL: (t) => ({ r: -12 * w(t) }), earR: (t) => ({ r: 12 * w(t) })
+      } };
+    }
+  });
   // name, what it does, effect, true when it can be owned only once
   const POWERS = [
-    ["Sharp claws", "+4 damage on every hit", (r) => { r.dmg += 4; }],
+    ["Sharp claws", "Special attacks hit 25% harder", (r) => { r.pow += 0.25; }],
     ["Thick fur", "+30 health, filled up", (r) => { r.max += 30; r.hp += 30; }],
     ["Fish snack", "Heal 50 health now", (r) => { r.hp = Math.min(r.max, r.hp + 50); }],
-    ["Quick paws", "The rival attacks 15% slower", (r) => { r.slow *= 1.15; }],
-    ["Shield", "Blocks the first hit of every round", (r) => { r.shield = true; }, true],
-    ["Combo claws", "Every third hit in a row lands double", (r) => { r.crit = true; }, true],
-    ["Bite back", "Heal 3 health on every hit", (r) => { r.leech += 3; }],
-    ["Stun", "A right answer knocks the rival's attack back", (r) => { r.stun += 0.25; }]
+    ["Quick paws", "Your own shots come 25% faster", (r) => { r.autoEvery *= 0.75; }],
+    ["Shield", "Blocks the first heavy attack of every round", (r) => { r.shield = true; }, true],
+    ["Double shot", "You throw two mandarins at a time", (r) => { r.double = true; }, true],
+    ["Bite back", "Special attacks heal 4 health", (r) => { r.leech += 4; }],
+    ["Long stun", "A parry stuns the rival 1 second longer", (r) => { r.stun += 1000; }],
+    ["Burn", "Special attacks set the rival on fire", (r) => { r.burnOn = true; }, true]
   ];
-  function duelAnim(node, cls) { if (reduceMotion) return; node.classList.remove("hit", "hurt"); void node.offsetWidth; node.classList.add(cls); }
-  // something thrown across the arena; what it does happens when it lands
-  function duelShot(r, from, to, cls, done) {
-    const land = () => { if (rush === r) done(); };
-    if (reduceMotion) return land();
-    const a = r.arena.getBoundingClientRect(), f = from.getBoundingClientRect(), t = to.getBoundingClientRect();
-    const s = el("i", "duel-shot" + cls), x = f.left + f.width / 2, dx = t.left + t.width / 2 - x;
-    s.style.left = x - a.left - 13 + "px";
-    r.arena.appendChild(s);
-    const an = s.animate([{ transform: "translateX(0) scale(.5) rotate(0deg)" }, { transform: "translateX(" + dx + "px) scale(1) rotate(" + (dx > 0 ? 540 : -540) + "deg)" }], { duration: 260, easing: "cubic-bezier(.4, 0, .9, .7)" });
-    an.onfinish = () => { s.remove(); land(); };
+  // how each rival fights. l: light attack [shape, path, damage, ms between, how many, size]; h: heavy attack [kind, damage]
+  const MOVES = [
+    { l: ["pebble", "arc", 3, 1700, 1, 8], h: ["shell", 18] },
+    { l: ["bamboo", "line", 3, 1500, 1, 13], h: ["slam", 20] },
+    { l: ["kick", "line", 2, 1500, 2, 12], h: ["rain", 20] },
+    { l: ["banana", "wave", 3, 1400, 1, 12], h: ["fan", 21] },
+    { l: ["shoe", "arc", 4, 1400, 1, 10], h: ["charge", 24] },
+    { l: ["claw", "line", 4, 1300, 1, 15], h: ["pounce", 24] },
+    { l: ["feather", "drop", 3, 1300, 2, 11], h: ["dive", 26] },
+    { l: ["fire", "line", 5, 1200, 1, 11], h: ["breath", 30] }
+  ];
+  const DUEL_H = 250;
+  function duelGeo(r) { const W = r.arena.clientWidth, g = DUEL_H - 20; return { W, g, mx: W * 0.2, fx: W * 0.8, y: g - 36 }; }
+  function duelRig(node) { const m = node.firstElementChild; return m && m.mk; }
+  function duelAct(node, name) { const g = duelRig(node); if (g) mkPlay(g, name); }
+  function duelAfter(r, ms, fn) { r.q.push({ at: r.sim + ms, fn }); }
+  function duelShake(r, hard) {
+    if (reduceMotion) return;
+    r.stop = hard ? 70 : 0; // hit-stop: the fight freezes for a moment on a big hit
+    r.arena.classList.remove("shake2"); void r.arena.offsetWidth; r.arena.classList.add("shake2");
+  }
+  // move a fighter's box along points [x, y, ms] and back home
+  function duelDash(node, pts) {
+    if (reduceMotion || !node.animate) return;
+    const total = pts[pts.length - 1][2], frames = [{ transform: "translate(0, 0)", offset: 0 }];
+    pts.forEach((p) => frames.push({ transform: "translate(" + p[0] + "px, " + p[1] + "px)", offset: p[2] / total, easing: "ease-out" }));
+    node.animate(frames, { duration: total });
+  }
+  function duelBurst(r, x, y, col, n, sp) {
+    const parts = [];
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = (0.4 + Math.random()) * (sp || 0.16); parts.push([Math.cos(a) * v, Math.sin(a) * v - 0.05, 2 + Math.random() * 3]); }
+    r.fx.push({ k: "burst", x, y, parts, col, age: 0, life: 380 });
+  }
+  function duelNum(r, x, y, text, col, big) { r.fx.push({ k: "num", x: x + (Math.random() - 0.5) * 24, y, text, col, big, age: 0, life: 750 }); }
+  function duelShot(r, o) {
+    const G = duelGeo(r), toFoe = o.to === "foe", sx = toFoe ? G.mx + 24 : G.fx - 24, tx = toFoe ? G.fx : G.mx;
+    const s = Object.assign({ k: "shot", x: sx, y: G.y, vx: 0, vy: 0, g: 0, rot: 0, spin: 0.012, age: 0, size: 10, path: "line", speed: 0.42 }, o);
+    const dx = tx - s.x;
+    if (s.path === "arc") { const T = Math.abs(dx) / s.speed, h = s.h || 60; s.vx = dx / T; s.vy = -4 * h / T; s.g = 8 * h / (T * T); }
+    else if (s.path === "drop") { s.x = tx + (Math.random() - 0.5) * 50 + (toFoe ? -60 : 60); s.y = -14; s.vx = (toFoe ? 60 : -60) / 520; s.vy = (G.y + 14) / 520; }
+    else if (s.path === "roll") { s.y = G.g - s.size; s.vx = Math.sign(dx) * s.speed; s.spin = Math.sign(dx) * 0.02; }
+    else { s.vx = Math.sign(dx) * s.speed; s.y0 = s.y; }
+    r.fx.push(s);
+  }
+  function duelHitFoe(r, d, big) {
+    if (!r.live) return;
+    const G = duelGeo(r);
+    d = Math.max(1, Math.round(d));
+    r.foeHp -= d;
+    duelNum(r, G.fx, G.y - 44, "-" + d, big ? "#ffd24a" : "#ffffff", big);
+    duelBurst(r, G.fx, G.y, big ? "#ffc233" : "#ff9a2e", big ? 14 : 6, big ? 0.24 : 0.14);
+    if (!r.f.wind) duelAct(r.foeEl, "fHurt");
+    if (big) duelShake(r, true);
+    duelBars(r);
+    if (r.foeHp <= 0) duelWin(r);
+  }
+  function duelHitMe(r, d, big) {
+    if (!r.live) return;
+    const G = duelGeo(r);
+    if (big && r.guard) {
+      r.guard = false;
+      duelAct(r.meEl, "fBlock");
+      r.fx.push({ k: "ring", x: G.mx, y: G.y, r0: 20, r1: 60, col: "#7fd4ff", w: 5, age: 0, life: 320 });
+      duelNum(r, G.mx, G.y - 44, "Blocked", "#7fd4ff", true);
+      sfx("pick");
+      return;
+    }
+    d = Math.max(1, Math.round(d));
+    r.hp -= d;
+    duelNum(r, G.mx, G.y - 44, "-" + d, "#ff8a94", big);
+    duelBurst(r, G.mx, G.y, "#ff5d6c", big ? 14 : 5, big ? 0.24 : 0.13);
+    if (r.dizzy <= 0) duelAct(r.meEl, "fHurt");
+    if (big) { duelShake(r, true); gameFlash(); sfx(r.hp > 0 ? "bad" : "over"); }
+    duelBars(r);
+    if (r.hp <= 0) {
+      r.live = false;
+      r.lock = true;
+      duelAct(r.meEl, "fKo");
+      r.meEl.classList.add("ko");
+      if (!big) sfx("over");
+      setTimeout(() => { if (rush === r) duelOver(); }, 1000);
+    }
+  }
+  function duelBars(r) {
+    r.meBar.style.width = Math.max(0, r.hp / r.max) * 100 + "%";
+    r.meNum.textContent = Math.max(0, Math.ceil(r.hp));
+    r.foeBar.style.width = Math.max(0, r.foeHp / r.foeMax) * 100 + "%";
+    r.foeNum.textContent = Math.max(0, Math.ceil(r.foeHp));
+    [...r.pips.children].forEach((p, i) => p.classList.toggle("on", i < r.energy));
   }
   // new words for the fight, ones not in it yet
   function duelWords(r, n) {
@@ -3608,30 +3772,212 @@
     r.deck.push(...out);
     return out;
   }
-  function duelBars(r) {
-    r.meBar.style.width = Math.max(0, r.hp / r.max) * 100 + "%";
-    r.meNum.textContent = Math.max(0, Math.ceil(r.hp));
-    r.foeBar.style.width = Math.max(0, r.foeHp / r.foeMax) * 100 + "%";
-    r.foeNum.textContent = Math.max(0, Math.ceil(r.foeHp));
-  }
   function duelFoe(r) {
-    const n = ++r.round, rv = RIVALS[(n - 1) % RIVALS.length];
-    r.foeMax = r.foeHp = 50 + 20 * (n - 1);
-    r.foeT = Math.max(3, 6.5 - 0.35 * (n - 1)) * 1000;
-    r.foeDmg = 12 + 2 * (n - 1);
+    const n = ++r.round, i = (n - 1) % RIVALS.length, rv = RIVALS[i], boss = n % 4 === 0, mul = 1 + 0.12 * (n - 1), mv = MOVES[i];
+    r.foeMax = r.foeHp = Math.round((70 + 30 * (n - 1)) * (boss ? 1.6 : 1));
+    r.f = { mv, mul, boss, lightT: 900, heavyT: 4200, heavyEvery: Math.max(5000, 8500 - 300 * (n - 1)), wind: 0, stagger: 0, again: false };
     r.guard = !!r.shield;
-    r.charge = 0;
+    r.burn = 0;
     r.level = n - 1;
-    r.foeName.textContent = rv[0];
-    r.foeEl.className = "duel-cat foe in";
+    r.foeName.textContent = rv[0] + (boss ? " · boss" : "");
+    r.foeEl.className = "duel-cat foe in" + (boss ? " boss" : "");
     r.foeEl.innerHTML = mascot("happy", 76);
     r.foeEl.firstElementChild.style.filter = "hue-rotate(" + rv[2] + "deg)";
+    mkMount(r.foeEl.firstElementChild);
     $("runCount").textContent = "Round " + n;
     duelBars(r);
   }
+  // the rival's light attack
+  function duelLight(r) {
+    const f = r.f, l = f.mv.l;
+    duelAct(r.foeEl, "fThrow");
+    for (let k = 0; k < l[4]; k++) duelAfter(r, 120 + k * 170, () => duelShot(r, { to: "me", shape: l[0], path: l[1], dmg: l[2] * f.mul / l[4] * (l[4] > 1 ? 1.4 : 1), size: l[5], h: 50 + Math.random() * 30, speed: l[1] === "arc" ? 0.3 : 0.4 }));
+  }
+  // the rival's heavy attack, after its wind-up was not parried
+  function duelHeavy(r) {
+    const f = r.f, G = duelGeo(r), kind = f.mv.h[0], dmg = f.mv.h[1] * f.mul, reach = -(G.fx - G.mx - 46);
+    duelAct(r.foeEl, kind === "slam" ? "fBarrage" : "fHeavy");
+    if (kind === "shell") duelShot(r, { to: "me", shape: "shell", path: "roll", dmg, size: 20, speed: 0.3, big: true });
+    else if (kind === "slam") duelAfter(r, 560, () => { duelShake(r); r.fx.push({ k: "ring", x: G.fx, y: G.g, r0: 10, r1: 90, col: "#ffffff", w: 4, age: 0, life: 350 }); duelShot(r, { to: "me", shape: "shock", path: "roll", dmg, size: 22, speed: 0.36, big: true, spin: 0 }); });
+    else if (kind === "rain") for (let k = 0; k < 5; k++) duelAfter(r, k * 150, () => duelShot(r, { to: "me", shape: "carrot", path: "drop", dmg: dmg / 5, size: 13, big: k === 4, spin: 0 }));
+    else if (kind === "fan") [40, 90, 140].forEach((h, k) => duelShot(r, { to: "me", shape: "banana", path: "arc", dmg: dmg / 3, size: 13, h, speed: 0.34 - k * 0.05, big: k === 2 }));
+    else if (kind === "charge") { duelDash(r.foeEl, [[reach, 0, 300], [reach, 0, 380], [0, 0, 760]]); duelAfter(r, 300, () => { duelBurst(r, G.mx + 30, G.g, "#d9c8a0", 10, 0.2); duelHitMe(r, dmg, true); }); }
+    else if (kind === "pounce") {
+      duelDash(r.foeEl, [[reach / 2, -70, 170], [reach, 0, 320], [reach, 0, 620], [0, 0, 900]]);
+      for (let k = 0; k < 3; k++) duelAfter(r, 330 + k * 90, () => { r.fx.push({ k: "slash", x: G.mx, y: G.y, a: -0.8 + k * 0.8, col: "#ffb347", age: 0, life: 220 }); duelHitMe(r, dmg / 3, k === 2); });
+    } else if (kind === "dive") {
+      duelDash(r.foeEl, [[reach / 3, -130, 320], [reach, 0, 540], [reach / 2, -60, 760], [0, 0, 1000]]);
+      duelAfter(r, 540, () => { duelBurst(r, G.mx, G.y, "#cfe8ff", 14, 0.22); duelHitMe(r, dmg, true); });
+    } else if (kind === "breath") {
+      r.fx.push({ k: "beam", from: "foe", col: "#ff5a1f", core: "#ffe08a", age: 0, life: 800 });
+      for (let k = 0; k < 3; k++) duelAfter(r, 150 + k * 250, () => duelHitMe(r, dmg / 3, k === 2));
+    }
+  }
+  // your special move for a right answer: claw dash, mandarin barrage, or the beam when the energy is full
+  function duelSpecial(r, fast) {
+    const G = duelGeo(r), f = r.f, crit = fast ? 1.5 : 1, col = fast ? "#ffd24a" : "#ffb347";
+    r.streak++;
+    r.top = Math.max(r.top, r.streak);
+    r.right++;
+    r.energy = Math.min(5, r.energy + 1);
+    if (f.wind > 0) { // answered during the wind-up: the heavy attack is cancelled
+      f.wind = 0;
+      f.again = false;
+      f.heavyT = f.heavyEvery;
+      f.stagger = 2000 + r.stun;
+      duelAct(r.foeEl, "fStagger");
+      rushBanner(r, "Parry");
+      r.fx.push({ k: "ring", x: G.fx, y: G.y, r0: 16, r1: 70, col: "#7fd4ff", w: 5, age: 0, life: 320 });
+    }
+    r.hp = Math.min(r.max, r.hp + r.leech);
+    if (r.burnOn) r.burn = 3000;
+    if (r.energy >= 5) {
+      r.energy = 0;
+      duelAct(r.meEl, "fCast");
+      rushBanner(r, "Citrus beam");
+      sfx("perfect");
+      duelAfter(r, 300, () => { r.fx.push({ k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 650 }); duelShake(r); });
+      duelAfter(r, 420, () => duelHitFoe(r, 45 * r.pow * crit, true));
+    } else if (r.streak % 3 === 0) {
+      duelAct(r.meEl, "fBarrage");
+      sfx("stage");
+      for (let k = 0; k < 5; k++) duelAfter(r, 200 + k * 80, () => duelShot(r, { to: "foe", shape: "mandarin", path: "arc", dmg: 22 * r.pow * crit / 5, size: 11, h: 50 + k * 22, speed: 0.4, big: k === 4 }));
+    } else {
+      const reach = G.fx - G.mx - 46;
+      duelAct(r.meEl, "fSlash");
+      duelDash(r.meEl, [[reach, 0, 150], [reach, 0, 450], [0, 0, 680]]);
+      sfx("pair");
+      for (let k = 0; k < 3; k++) duelAfter(r, 170 + k * 100, () => { r.fx.push({ k: "slash", x: G.fx, y: G.y, a: 0.8 - k * 0.8, col, age: 0, life: 220 }); duelHitFoe(r, 14 * r.pow * crit / 3, k === 2); });
+    }
+    if (fast) duelNum(r, G.mx, G.y - 70, "Fast", "#ffd24a", false);
+    duelBars(r);
+  }
+  // a wrong answer: dizzy for a moment, and the rival gets a free shot
+  function duelFumble(r) {
+    r.streak = 0;
+    r.energy = 0;
+    r.dizzy = 1500;
+    duelAct(r.meEl, "fDizzy");
+    sfx("bad");
+    if (r.f.stagger <= 0 && r.f.wind <= 0) duelLight(r);
+    duelBars(r);
+  }
+  function duelTick(r, dt) {
+    const f = r.f;
+    r.sim += dt;
+    for (let i = 0; i < r.q.length; i++) if (r.q[i].at <= r.sim) { const e = r.q.splice(i--, 1)[0]; e.fn(); if (!r.live) return; }
+    if (r.dizzy > 0) r.dizzy -= dt;
+    else if ((r.autoT -= dt) <= 0) {
+      r.autoT = r.autoEvery;
+      duelAct(r.meEl, "fThrow");
+      for (let k = 0; k < (r.double ? 2 : 1); k++) duelAfter(r, 110 + k * 140, () => duelShot(r, { to: "foe", shape: "mandarin", path: "arc", dmg: 3, size: 8, h: 26 + k * 18, speed: 0.46 }));
+    }
+    if (r.burn > 0) {
+      const was = Math.floor(r.burn / 1000);
+      r.burn -= dt;
+      if (Math.floor(Math.max(0, r.burn) / 1000) < was || r.burn <= 0) { duelHitFoe(r, 2, false); if (!r.live) return; }
+    }
+    if (f.stagger > 0) { f.stagger -= dt; return; }
+    if (f.wind > 0) {
+      if ((f.wind -= dt) <= 0) {
+        f.wind = 0;
+        duelHeavy(r);
+        if (f.boss && !f.again) { f.again = true; f.heavyT = 900; } else { f.again = false; f.heavyT = f.heavyEvery; }
+      }
+      return;
+    }
+    if ((f.lightT -= dt) <= 0) { f.lightT = f.mv.l[3]; duelLight(r); }
+    if ((f.heavyT -= dt) <= 0) { f.wind = 2200; f.lightT = Math.max(f.lightT, 2600); duelAct(r.foeEl, "fWind"); sfx("pick"); }
+  }
+  // every effect is drawn here, on the canvas that covers the arena
+  function duelShape(c, s) {
+    const z = s.size;
+    c.save();
+    c.translate(s.x, s.y);
+    c.rotate(s.rot);
+    const ball = (col, hi) => { const g = c.createRadialGradient(-z * 0.3, -z * 0.3, 1, 0, 0, z); g.addColorStop(0, hi); g.addColorStop(1, col); c.fillStyle = g; c.beginPath(); c.arc(0, 0, z, 0, 6.283); c.fill(); };
+    if (s.shape === "mandarin") { c.shadowColor = "#ff9a2e"; c.shadowBlur = 10; ball("#f07a12", "#ffd9a0"); c.shadowBlur = 0; c.fillStyle = "#35e0a0"; c.beginPath(); c.ellipse(z * 0.2, -z, z * 0.45, z * 0.22, -0.5, 0, 6.283); c.fill(); }
+    else if (s.shape === "pebble") { ball("#7d7890", "#d8d4e6"); }
+    else if (s.shape === "shell") { ball("#1f8a55", "#8ff5cf"); c.strokeStyle = "#0c4a2c"; c.lineWidth = 2.5; c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(0, 0); c.lineTo(Math.cos(i * 2.094) * z, Math.sin(i * 2.094) * z); } c.arc(0, 0, z * 0.5, 0, 6.283); c.stroke(); }
+    else if (s.shape === "bamboo") { c.fillStyle = "#58c26a"; c.strokeStyle = "#1f6b33"; c.lineWidth = 2; c.beginPath(); c.rect(-z, -z * 0.28, z * 2, z * 0.56); c.fill(); c.stroke(); c.beginPath(); c.moveTo(-z * 0.3, -z * 0.28); c.lineTo(-z * 0.3, z * 0.28); c.moveTo(z * 0.4, -z * 0.28); c.lineTo(z * 0.4, z * 0.28); c.stroke(); }
+    else if (s.shape === "kick" || s.shape === "claw") {
+      c.rotate(-s.rot + (s.vx < 0 ? Math.PI : 0));
+      c.lineCap = "round";
+      c.shadowColor = s.shape === "claw" ? "#ff9a2e" : "#ffffff"; c.shadowBlur = 12;
+      for (let i = 0; i < (s.shape === "claw" ? 3 : 1); i++) { c.strokeStyle = s.shape === "claw" ? "#ffd27a" : "#ffffff"; c.lineWidth = s.shape === "claw" ? 3.5 : 5; c.beginPath(); c.arc(-z * 0.6 - i * 6, 0, z, -1, 1); c.stroke(); }
+    }
+    else if (s.shape === "banana") { c.strokeStyle = "#ffd83a"; c.lineWidth = z * 0.5; c.lineCap = "round"; c.beginPath(); c.arc(0, -z * 0.5, z, 0.5, 2.64); c.stroke(); }
+    else if (s.shape === "shoe") { c.strokeStyle = "#c9c9d6"; c.lineWidth = z * 0.42; c.lineCap = "round"; c.beginPath(); c.arc(0, 0, z * 0.8, 0.6, 5.68); c.stroke(); }
+    else if (s.shape === "carrot") { c.rotate(-s.rot); c.fillStyle = "#ff8a2a"; c.beginPath(); c.moveTo(0, z); c.lineTo(-z * 0.45, -z * 0.6); c.lineTo(z * 0.45, -z * 0.6); c.closePath(); c.fill(); c.fillStyle = "#4cd27a"; c.beginPath(); c.ellipse(0, -z * 0.8, z * 0.45, z * 0.3, 0, 0, 6.283); c.fill(); }
+    else if (s.shape === "feather") { c.rotate(-s.rot + Math.atan2(s.vy, s.vx)); c.fillStyle = "#e4f1ff"; c.beginPath(); c.ellipse(0, 0, z, z * 0.32, 0, 0, 6.283); c.fill(); c.strokeStyle = "#7fb0e6"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-z, 0); c.lineTo(z, 0); c.stroke(); }
+    else if (s.shape === "fire") { c.rotate(-s.rot); c.shadowColor = "#ff5a1f"; c.shadowBlur = 16; const d = s.vx < 0 ? 1 : -1; c.fillStyle = "#ff5a1f"; c.beginPath(); c.moveTo(d * z * 2.6, 0); c.quadraticCurveTo(d * z, -z * 1.1, -d * z * 0.2, -z); c.arc(0, 0, z, -1.57, 1.57, d > 0); c.quadraticCurveTo(d * z, z * 1.1, d * z * 2.6, 0); c.fill(); c.shadowBlur = 0; ball("#ff9a2e", "#fff3c4"); }
+    else if (s.shape === "shock") { c.rotate(-s.rot); c.strokeStyle = "#ffffff"; c.shadowColor = "#b9b0ea"; c.shadowBlur = 14; c.lineWidth = 5; c.lineCap = "round"; c.beginPath(); c.arc(s.vx < 0 ? z : -z, z, z * 1.6, s.vx < 0 ? 3.3 : 4.6, s.vx < 0 ? 4.8 : 6.1); c.stroke(); }
+    else ball("#b04dff", "#f3c9ff");
+    c.restore();
+  }
+  function duelDraw(r, dt) {
+    const c = r.ctx, G = duelGeo(r), f = r.f, dpr = r.dpr;
+    if (r.cv.width !== Math.round(G.W * dpr)) { r.cv.width = Math.round(G.W * dpr); r.cv.height = Math.round(DUEL_H * dpr); }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, G.W, DUEL_H);
+    if (r.live && f.wind > 0) { // the heavy attack is coming: the rival glows, a ring closes on you
+      const p = 1 - f.wind / 2200, pulse = 0.5 + 0.5 * Math.sin(r.sim / 60);
+      const g = c.createRadialGradient(G.fx, G.y, 6, G.fx, G.y, 62);
+      g.addColorStop(0, "rgba(255, 70, 90, " + (0.25 + 0.35 * p) + ")"); g.addColorStop(1, "rgba(255, 70, 90, 0)");
+      c.fillStyle = g; c.fillRect(G.fx - 70, G.y - 70, 140, 140);
+      c.strokeStyle = "rgba(255, 93, 108, " + (0.5 + 0.5 * pulse) + ")"; c.lineWidth = 4;
+      c.beginPath(); c.arc(G.mx, G.y, 30 + 54 * (1 - p), 0, 6.283); c.stroke();
+      c.font = "800 " + (30 + 6 * pulse) + "px system-ui, sans-serif"; c.textAlign = "center"; c.fillStyle = "#ff5d6c"; c.strokeStyle = "#3a0a14"; c.lineWidth = 5;
+      c.strokeText("!", G.fx, G.y - 58); c.fillText("!", G.fx, G.y - 58);
+    }
+    if (r.live && r.burn > 0) { c.fillStyle = "rgba(255, 120, 40, .8)"; for (let i = 0; i < 4; i++) { const a = r.sim / 90 + i * 1.7; c.beginPath(); c.arc(G.fx + Math.sin(a) * 22, G.y + 10 - ((r.sim / 14 + i * 17) % 50), 3.5, 0, 6.283); c.fill(); } }
+    for (let i = 0; i < r.fx.length; i++) {
+      const s = r.fx[i];
+      if (!r.live && s.k === "shot") { r.fx.splice(i--, 1); continue; } // nothing lands once the round is over
+      s.age += dt;
+      let dead = s.life && s.age >= s.life;
+      const u = s.life ? Math.min(1, s.age / s.life) : 0;
+      if (s.k === "shot") {
+        s.x += s.vx * dt; s.vy += s.g * dt; s.y += s.vy * dt; s.rot += s.spin * dt;
+        if (s.path === "wave") s.y = s.y0 + Math.sin(s.age / 90) * 26;
+        for (let k = 3; k >= 1; k--) { c.globalAlpha = 0.14 * (4 - k); duelShape(c, Object.assign({}, s, { x: s.x - s.vx * k * 22, y: s.y - s.vy * k * 22, size: s.size * (1 - k * 0.14) })); }
+        c.globalAlpha = 1;
+        duelShape(c, s);
+        const toFoe = s.to === "foe", hit = s.path === "drop" ? s.y >= G.y - 6 : toFoe ? s.x >= G.fx - 12 : s.x <= G.mx + 12;
+        if (hit) { dead = true; if (toFoe) duelHitFoe(r, s.dmg, s.big); else duelHitMe(r, s.dmg, s.big); }
+        else if (s.age > 4000 || s.y > DUEL_H + 30) dead = true;
+      } else if (s.k === "slash") {
+        c.save(); c.translate(s.x, s.y); c.rotate(s.a); c.globalAlpha = 1 - u;
+        c.strokeStyle = s.col; c.shadowColor = s.col; c.shadowBlur = 14; c.lineCap = "round";
+        for (let k = -1; k <= 1; k++) { c.lineWidth = 5 - Math.abs(k) * 1.5; c.beginPath(); c.arc(-60 + k * 9, k * 9, 70, -0.5 + u * 0.3, -0.5 + Math.min(1, u * 2.5)); c.stroke(); }
+        c.restore();
+      } else if (s.k === "ring") {
+        c.globalAlpha = 1 - u; c.strokeStyle = s.col; c.lineWidth = s.w; c.beginPath(); c.arc(s.x, s.y, s.r0 + (s.r1 - s.r0) * u, 0, 6.283); c.stroke(); c.globalAlpha = 1;
+      } else if (s.k === "burst") {
+        c.fillStyle = s.col; c.globalAlpha = 1 - u;
+        s.parts.forEach((p) => { c.beginPath(); c.arc(s.x + p[0] * s.age, s.y + p[1] * s.age + 0.0004 * s.age * s.age, p[2] * (1 - u * 0.5), 0, 6.283); c.fill(); });
+        c.globalAlpha = 1;
+      } else if (s.k === "num") {
+        const pop = Math.min(1, s.age / 90);
+        c.globalAlpha = u > 0.7 ? (1 - u) / 0.3 : 1;
+        c.font = "800 " + Math.round((s.big ? 26 : 17) * (0.6 + 0.4 * pop)) + "px system-ui, sans-serif"; c.textAlign = "center";
+        c.lineWidth = 4; c.strokeStyle = "rgba(20, 12, 50, .9)"; c.fillStyle = s.col;
+        c.strokeText(s.text, s.x, s.y - 34 * u); c.fillText(s.text, s.x, s.y - 34 * u);
+        c.globalAlpha = 1;
+      } else if (s.k === "beam") {
+        const me = s.from === "me", x0 = me ? G.mx + 26 : G.fx - 26, x1 = me ? G.W + 10 : -10, y = G.y - (me ? 14 : 2);
+        const w = (me ? 30 : 22) * Math.sin(Math.PI * Math.min(1, u * 1.15)) * (0.85 + 0.15 * Math.sin(s.age / 18));
+        c.shadowColor = s.col; c.shadowBlur = 24; c.fillStyle = s.col; c.fillRect(Math.min(x0, x1), y - w / 2, Math.abs(x1 - x0), w);
+        c.shadowBlur = 0; c.fillStyle = s.core; c.fillRect(Math.min(x0, x1), y - w / 5, Math.abs(x1 - x0), w / 2.5);
+        c.beginPath(); c.arc(x0, y, w * 0.8, 0, 6.283); c.fill();
+      }
+      c.shadowBlur = 0;
+      if (dead) { const j = r.fx.indexOf(s); if (j >= 0) { r.fx.splice(j, 1); if (j <= i) i--; } }
+    }
+  }
   function startDuel() {
     if (vocab().length < 8) { toast("Not enough words"); return; }
-    const r = gameStart("duel", { hp: 100, max: 100, dmg: 12, slow: 1, leech: 0, stun: 0, round: 0, won: 0, charge: 0, last: 0, owned: [] });
+    const r = gameStart("duel", { hp: 100, max: 100, pow: 1, autoEvery: 1100, autoT: 600, leech: 0, stun: 0, round: 0, won: 0, energy: 0, dizzy: 0, burn: 0, sim: 0, stop: 0, last: 0, live: false, fx: [], q: [], owned: [], deck: [] });
     $("runFill").parentNode.classList.add("off");
     const scene = el("div", "duel"), bars = el("div", "duel-bars"), arena = el("div", "duel-arena");
     const side = (name, foe) => {
@@ -3645,98 +3991,70 @@
     const a = side("You"), b = side("", true);
     r.meNum = a[2]; r.meBar = a[3];
     r.foeName = b[1]; r.foeNum = b[2]; r.foeBar = b[3];
+    r.pips = el("span", "rush-pips duel-energy");
+    for (let i = 0; i < 5; i++) r.pips.appendChild(el("i"));
     r.powers = el("div", "duel-powers");
-    a[0].appendChild(r.powers);
-    const ch = el("div", "duel-charge");
-    r.chargeEl = el("i");
-    ch.appendChild(r.chargeEl);
-    b[0].appendChild(ch);
+    a[0].append(r.pips, r.powers);
     r.meEl = el("div", "duel-cat me");
     r.meEl.innerHTML = mascot("happy", 76);
     r.cat = r.meEl;
     r.foeEl = el("div", "duel-cat foe");
-    arena.append(el("i", "duel-far"), el("i", "duel-ground"), r.meEl, r.foeEl);
+    r.cv = el("canvas", "duel-fx");
+    r.ctx = r.cv.getContext("2d");
+    r.dpr = Math.min(2, window.devicePixelRatio || 1);
+    arena.append(el("i", "duel-far"), el("i", "duel-mid"), el("i", "duel-ground"), r.meEl, r.foeEl, r.cv);
     r.arena = arena;
-    r.deck = [];
     scene.append(bars, arena);
     r.box.append(scene, r.stage);
     mkMount(r.meEl.firstElementChild, "enter");
     duelFoe(r);
     const frame = (now) => {
       if (rush !== r) return;
-      if (!r.lock && r.foeHp > 0) r.charge += Math.min(now - r.last, 200) / (r.foeT * r.slow);
+      const dt = Math.min(now - r.last, 50);
       r.last = now;
-      r.chargeEl.style.transform = "scaleX(" + Math.min(1, r.charge) + ")";
-      if (r.charge >= 1) {
-        duelStrike(r);
-        if (r.hp <= 0) { r.lock = true; setTimeout(() => { if (rush === r) duelOver(); }, 800); }
+      if (r.stop > 0) r.stop -= dt;
+      else {
+        if (r.live && !document.hidden) duelTick(r, dt);
+        if (r.ctx) duelDraw(r, dt);
       }
       requestAnimationFrame(frame);
     };
+    r.last = performance.now();
+    requestAnimationFrame(frame);
     // the words of this fight and what they mean, before anything starts
     const list = el("div", "words");
     list.appendChild(wordChips(duelWords(r, 10)));
     r.stage.append(el("div", "duel-won", "Your words for this fight"), list,
-      btn("btn btn-primary wide big duel-go", "Fight", () => { if (rush === r) rushCount(r, () => { r.last = performance.now(); duelAsk(); requestAnimationFrame(frame); }); }));
-  }
-  function duelStrike(r) {
-    r.charge = 0;
-    const block = r.guard, dmg = r.foeDmg;
-    r.guard = false;
-    if (!block) r.hp -= dmg;
-    const dead = r.hp <= 0;
-    duelAnim(r.foeEl, "hit");
-    duelShot(r, r.foeEl, r.meEl, " foe", () => {
-      if (block) { sfx("pick"); rushBanner(r, "Blocked"); return; }
-      duelAnim(r.meEl, "hurt");
-      rushFloat("-" + dmg, r.meEl, "bad");
-      sfx(dead ? "over" : "bad");
-      gameFlash();
-      duelBars(r);
-    });
+      btn("btn btn-primary wide big duel-go", "Fight", () => { if (rush === r) rushCount(r, () => { r.live = true; duelAsk(); }); }));
   }
   function duelAsk() {
     const r = rush;
-    if (!r) return;
+    if (!r || !r.live) return;
     r.lock = false;
-    const st = r.stage;
-    const q = gameAsk(r, (ok, hit) => {
+    const st = r.stage, t0 = performance.now();
+    const q = gameAsk(r, (ok) => {
+      if (!r.live) return;
       r.lock = true;
-      if (!ok) { // a wrong answer lets the rival strike at once
-        r.streak = 0;
-        gameShake(st);
-        duelStrike(r);
-        setTimeout(() => { if (rush === r) { if (r.hp > 0) duelAsk(); else duelOver(); } }, 1100);
-        return;
-      }
-      r.right++;
-      r.streak++;
-      r.top = Math.max(r.top, r.streak);
-      const crit = r.crit && r.streak % 3 === 0, d = r.dmg * (crit ? 2 : 1);
-      r.foeHp -= d;
-      r.hp = Math.min(r.max, r.hp + r.leech);
-      r.charge = Math.max(0, r.charge - r.stun);
-      const dead = r.foeHp <= 0;
-      duelAnim(r.meEl, "hit");
-      duelShot(r, r.meEl, r.foeEl, crit ? " big" : "", () => {
-        rushFloat("-" + d, r.foeEl);
-        spark(r.foeEl, ["#ff9a2e", "#ffd27a", "#ffffff"]);
-        if (crit) { sfx("stage"); rushBanner(r, "Double hit"); } else sfx("pair");
-        duelBars(r);
-        if (dead) duelWin(r); else duelAnim(r.foeEl, "hurt");
-      });
-      if (!dead) setTimeout(() => { if (rush === r) duelAsk(); }, 320);
+      if (ok) duelSpecial(r, performance.now() - t0 < 2500); else { gameShake(st); duelFumble(r); }
+      setTimeout(() => { if (rush === r) duelAsk(); }, ok ? 380 : 1500);
     });
     st.innerHTML = "";
     st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in");
     st.append(q.prompt, q.grid);
   }
   function duelWin(r) {
+    r.live = false;
+    r.lock = true;
+    r.q = [];
     r.won++;
     r.hp = Math.min(r.max, r.hp + 15);
+    duelAct(r.foeEl, "fKo");
     r.foeEl.classList.add("ko");
     sfx("done");
-    spark(r.foeEl, ["#ffc233", "#ffffff", "#ff5d6c"]);
+    duelShake(r, true);
+    const G = duelGeo(r);
+    duelBurst(r, G.fx, G.y, "#ffc233", 26, 0.3);
+    r.fx.push({ k: "ring", x: G.fx, y: G.y, r0: 10, r1: 110, col: "#ffffff", w: 6, age: 0, life: 420 });
     duelBars(r);
     setTimeout(() => {
       if (rush !== r) return;
@@ -3760,13 +4078,13 @@
           r.foeEl.className = "duel-cat foe";
           r.foeEl.innerHTML = "";
           r.arena.classList.add("running");
-          r.meEl.classList.add("run");
+          duelAct(r.meEl, "fRun");
+          duelBars(r);
           setTimeout(() => {
             if (rush !== r) return;
             r.arena.classList.remove("running");
-            r.meEl.classList.remove("run");
             duelFoe(r);
-            setTimeout(() => { if (rush === r) duelAsk(); }, 500);
+            setTimeout(() => { if (rush === r) { r.live = true; r.autoT = 500; duelAsk(); } }, 500);
           }, reduceMotion ? 0 : 1400);
         });
         b.append(el("b", null, p[0]), el("span", null, p[1]));
@@ -3775,7 +4093,7 @@
       st.appendChild(pick);
       const fresh = duelWords(r, 2);
       if (fresh.length) { const d = el("div", "words"); d.appendChild(wordChips(fresh)); st.append(el("div", "duel-new", "New words next round"), d); }
-    }, 900);
+    }, 1000);
   }
   function duelOver() {
     const r = rush;
