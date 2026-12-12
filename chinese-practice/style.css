@@ -1280,13 +1280,13 @@ html.swipe-on .topbar { background: var(--bg); box-shadow: -14px 0 10px var(--bg
 
 /* flashcards: a faint glow rising from the bottom of the screen, behind everything. Two still pictures, orange and
    green, one over the other: only their opacity changes. Green shows for a moment after a right answer. */
-#aura { position: fixed; left: 0; right: 0; bottom: 0; height: 48vh; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .6s ease; }
+#aura { position: fixed; left: 0; right: 0; bottom: 0; height: 36vh; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .6s ease; }
 body.in-run.glow #aura { opacity: 1; }
 #aura::before, #aura::after { content: ""; position: absolute; inset: 0; }
-#aura::before { background: radial-gradient(190% 100% at 50% 100%, color-mix(in srgb, var(--brand) 34%, transparent) 0%, color-mix(in srgb, var(--brand) 14%, transparent) 40%, transparent 74%); animation: auraBreath 7s ease-in-out infinite alternate; }
-#aura::after { background: radial-gradient(190% 100% at 50% 100%, color-mix(in srgb, var(--go) 50%, var(--bg)) 0%, color-mix(in srgb, var(--go) 20%, var(--bg)) 40%, transparent 76%); opacity: 0; transition: opacity 2.8s ease-in; }
+#aura::before { background: radial-gradient(190% 100% at 50% 100%, color-mix(in srgb, var(--brand) 19%, transparent) 0%, color-mix(in srgb, var(--brand) 8%, transparent) 40%, transparent 74%); animation: auraBreath 5s ease-in-out infinite alternate; }
+#aura::after { background: radial-gradient(190% 100% at 50% 100%, color-mix(in srgb, var(--go) 30%, var(--bg)) 0%, color-mix(in srgb, var(--go) 12%, var(--bg)) 40%, transparent 76%); opacity: 0; transition: opacity 2.8s ease-in; }
 #aura.ok::after { opacity: 1; transition: opacity .28s ease-out; }
-@keyframes auraBreath { from { opacity: .7; } to { opacity: 1; } }
+@keyframes auraBreath { from { opacity: .4; } to { opacity: 1; } }
 /* the buttons under a card let the glow through: frosted instead of solid */
 #view-run.cards .actions { background: transparent; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 @media (prefers-reduced-motion: reduce) { #aura::before { animation: none; } #aura, #aura::after, #aura.ok::after { transition: none; } }
