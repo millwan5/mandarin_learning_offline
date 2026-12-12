@@ -1809,7 +1809,11 @@
     $("backNow").hidden = !session.back;
     $("cardFind").innerHTML = ICON.search;
     $("cardFind").onclick = openLookup;
-    $("cardFind").hidden = !revealed; // looking a word up before answering would give the card away
+    $("cardFind").hidden = !revealed;
+    if (!session.back && !session.o.free && !tourSeen(revealed ? "back" : "front")) {
+      const was = current, shown = revealed;
+      setTimeout(() => { if (current === was && revealed === shown && currentView === "run" && !busy && $("lookup") === null && $("detailSheet").hidden) startTour(shown ? "back" : "front"); }, 650);
+    } // looking a word up before answering would give the card away
     renderDots();
     const slot = $("cardSaveSlot");
     slot.innerHTML = "";
@@ -3023,6 +3027,7 @@
     input.setAttribute("autocapitalize", "off"); input.setAttribute("autocorrect", "off");
     input.setAttribute("enterkeyhint", "done");
     input.placeholder = "Pinyin, no tones needed";
+    if (!tourSeen("word")) setTimeout(() => { if (input.isConnected && currentView === "run") startTour("word"); }, 700);
     input.setAttribute("aria-label", input.placeholder);
     const check = btn("btn btn-primary wide", "Check");
     check.type = "submit";
@@ -4984,7 +4989,7 @@
   function initTabSwipe() {
     let id = null, sx = 0, sy = 0, dx = 0, drag = false, busy = false, view = null, peek = null, peekTo = null;
     let lx = 0, lt = 0, vx = 0; // finger speed, px per ms
-    const own = ".nv-strip:not(.fill), .chips.scroll, .list.paged, input, textarea, select, .seg, .card, .mascot, .tabbar, .sheet, .update, .goal-pop";
+    const own = ".nv-strip:not(.fill), .chips.scroll, .list.paged, input, textarea, select, .seg, .card, .mascot, .tabbar, .sheet, .update, .goal-pop, .tour";
     const GAP = 12; // a sliver of space between two pages
     const span = () => window.innerWidth + GAP;
     const dropPeek = () => {
@@ -5164,6 +5169,131 @@
   }
 
   /* ---------------- wire up ---------------- */
+  /* ---------------- tour: the cat shows you around ---------------- */
+  // Each step: [view to open or "", what to point at (a selector or a function) or "", what the cat says].
+  // A step whose target is missing or hidden is left out. Which tours were seen is kept in localStorage
+  // under "shuoba.tour", outside the backup: a tour is about the device's first look, not about progress.
+  const TOURS = {
+    app: [
+      ["today", "", "Hi, I'm Manda! Let me show you around. It only takes a minute."],
+      ["today", "#btnStart", "Tap Start once a day. You get a few flashcards and then a short quiz."],
+      ["today", () => $("goalFill").parentNode.parentNode, "This is today's goal. The bar fills up while you practise."],
+      ["today", "#levelCard", "Every new phrase or word you learn is worth a point. Collect enough and you move up a level."],
+      ["today", "#weekStrip", "This is your week. Practise a little every day and your streak keeps growing."],
+      ["practice", "#modeList .nv-hero", "Flashcards are the main thing here. You read the English, say it in Mandarin out loud, then check the answer."],
+      ["practice", "#modeList .nv-strip", "There are other ways to practise too: quizzes, dialogues, grammar patterns and a game. Slide this row sideways to see them all."],
+      ["practice", "#modeList .nv-row", "Whatever you get wrong is collected here, so you can go over it again."],
+      ["practice", "#filterBtn", "If you only want one topic or one level, pick it here."],
+      ["words", "#wordModes .nv-hero", "This is where you learn single words. You see the English and type the pinyin. Don't worry about small typos."],
+      ["words", "#wordModes .nv-strip", "Say it is the same practice without typing. Linking words covers words like \"although\" and \"anyway\". Word Rush is a 60 second race."],
+      ["words", "#wordModes .nv-cells", "Words you pick on a flashcard wait in To learn. Once you know a word well, it leaves the list by itself."],
+      ["library", ".tab[data-view=library]", "The Library keeps everything you have learned and saved. You can add your own phrases there too."],
+      ["dict", "#view-dict .search", "There is also a full dictionary. Search in English or pinyin, for single words or whole sentences."],
+      ["today", "#btnSettings", "Settings are here: your daily goal, dark mode, sounds and backups."],
+      ["today", "", "One last thing: you can swipe left and right to move between pages. That's all. Let's get started!"],
+    ],
+    front: [
+      ["", "#card", "Say this in Mandarin, out loud. Then tap the card to see the answer."],
+    ],
+    back: [
+      ["", "#cardListen", "Listen to how it should sound. Slow plays it again at an easier speed."],
+      ["", "#cardWords", "Tap a word to hear it on its own. You can add it to your To learn list, and for many words I show similar and opposite ones."],
+      ["", "#cardFind", "Curious about another word? Look it up here. Your card will wait for you."],
+      ["", "#cardSaveSlot", "The bookmark saves the whole phrase, so you can find it again later."],
+      ["", "#cardActions", "Now be honest: did you get it? A card you missed comes back later in the round."],
+      ["", "#runSegs", "Tapped the wrong button? Tap one of these bars to go back to that card and change your answer."],
+    ],
+    word: [
+      ["", ".recall-area input", "Type the word in pinyin. You can leave out the tone marks, and a small typo still counts."],
+    ],
+  };
+  let tour = null;
+  function tourFlags() { try { return JSON.parse(localStorage.getItem("shuoba.tour") || "{}") || {}; } catch (e) { return null; } }
+  function tourSeen(key) { const f = tourFlags(); return !f || !!f[key]; }
+  function tourMark(key, on) { const f = tourFlags(); if (!f) return; if (on) f[key] = 1; else delete f[key]; try { localStorage.setItem("shuoba.tour", JSON.stringify(f)); } catch (e) { /* optional */ } }
+  function tourNode(step) {
+    const t = step[1], n = !t ? null : typeof t === "function" ? t() : document.querySelector(t);
+    return n && n.offsetParent !== null && !n.hidden ? n : null;
+  }
+  function startTour(key, force) {
+    if (tour || (!force && tourSeen(key))) return;
+    tourMark(key, true); // skipping it counts as seen
+    const root = el("div", "tour"), hole = el("div", "tour-hole"), bub = el("div", "tour-bubble");
+    const cat = el("div", "tour-cat"), text = el("p", "tour-text"), row = el("div", "tour-row"), count = el("span", "tour-count");
+    cat.innerHTML = mascot("happy", 64);
+    const skip = btn("tour-skip", "Skip", (e) => { e.stopPropagation(); endTour(); });
+    const back = btn("btn tour-back", "Back", (e) => { e.stopPropagation(); tourGo(tour.i - 1, -1); });
+    const next = btn("btn btn-primary tour-next", "Next", (e) => { e.stopPropagation(); tourGo(tour.i + 1, 1); });
+    row.append(skip, count, back, next);
+    const say = el("div", "tour-say");
+    say.append(text, row);
+    bub.append(cat, say);
+    bub.onclick = (e) => e.stopPropagation();
+    root.append(hole, bub);
+    root.onclick = () => tourGo(tour.i + 1, 1); // a tap anywhere else moves on
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-label", "Tour");
+    document.body.appendChild(root);
+    mkMount(cat.firstElementChild, key === "app" ? "wave" : null);
+    tour = { key, steps: TOURS[key], i: -1, root, hole, bub, text, count, back, next, skip, t: 0 };
+    tourGo(0, 1);
+  }
+  function endTour() {
+    if (!tour) return;
+    const t = tour;
+    tour = null;
+    clearTimeout(t.t);
+    leave(t.root, 200);
+    setTimeout(() => t.root.remove(), 220);
+    if (t.key === "app" && currentView !== "today") show("today");
+    if (t.key === "back") window.scrollTo(0, 0);
+  }
+  function tourGo(i, dir) {
+    const t = tour;
+    if (!t) return;
+    if (i < 0) return;
+    if (i >= t.steps.length) return endTour();
+    const step = t.steps[i], moved = step[0] && currentView !== step[0];
+    if (moved) show(step[0]);
+    clearTimeout(t.t);
+    // a page that has just opened is still sliding in: measure once it has settled
+    t.t = setTimeout(() => {
+      if (tour !== t) return;
+      let node = tourNode(step);
+      if (step[1] && !node) return tourGo(i + dir, dir); // nothing to point at on this screen: leave the step out
+      t.i = i;
+      const last = !t.steps.slice(i + 1).some((s) => !s[1] || tourNode(s) || s[0]);
+      t.text.textContent = step[2];
+      t.count.textContent = t.steps.length > 1 ? i + 1 + " of " + t.steps.length : "";
+      t.back.hidden = i === 0;
+      t.skip.hidden = last;
+      t.next.textContent = last ? (t.steps.length > 1 ? "Done" : "Got it") : "Next";
+      if (node) {
+        const r0 = node.getBoundingClientRect(), vh0 = window.innerHeight;
+        if (r0.top < 70 || r0.bottom > vh0 - 70) node.scrollIntoView({ block: r0.height > vh0 * 0.5 ? "start" : "center" });
+      }
+      const vv = window.visualViewport, vh = vv ? vv.height : window.innerHeight, vw = window.innerWidth, h = t.hole.style, b = t.bub;
+      let top, bottom;
+      if (node) {
+        const r = node.getBoundingClientRect(), pad = 6;
+        top = Math.max(4, r.top - pad); bottom = Math.min(vh - 4, r.bottom + pad);
+        const left = Math.max(4, r.left - pad), right = Math.min(vw - 4, r.right + pad);
+        h.top = top + "px"; h.left = left + "px"; h.width = right - left + "px"; h.height = bottom - top + "px";
+        h.borderRadius = Math.min(22, (bottom - top) / 2) + "px";
+      } else {
+        h.top = vh * 0.38 + "px"; h.left = vw / 2 + "px"; h.width = "0px"; h.height = "0px";
+      }
+      const bh = b.offsetHeight;
+      // the bubble goes where there is more room: under the thing it talks about, or above it
+      let y = !node ? vh * 0.38 - bh / 2 : vh - bottom >= bh + 28 || vh - bottom > top ? bottom + 14 : top - bh - 14;
+      y = Math.max(10, Math.min(vh - bh - 10, y));
+      b.style.top = y + "px";
+      b.classList.toggle("below", !!node && y > top);
+      t.root.classList.add("on");
+      swapIn(t.text);
+    }, moved ? 420 : t.i < 0 ? 60 : 0);
+  }
+
   function init() {
     $("streakIcon").innerHTML = ICON.flame;
     $("btnSettings").innerHTML = ICON.gear;
@@ -5199,6 +5329,7 @@
     $("filterBtn").onclick = () => openSheet("filterSheet");
     $("wfilterBtn").onclick = () => openSheet("wfilterSheet");
 
+    $("btnTour").onclick = () => { ["app", "front", "back", "word"].forEach((k) => tourMark(k, false)); show("today"); setTimeout(() => startTour("app", true), 450); };
     $("btnQuit").onclick = exitRun;
     $("card").onclick = reveal;
     $("card").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); reveal(); } };
@@ -5327,8 +5458,10 @@
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate, mascotAct: (name, opt) => { let n = 0; mkRigs.forEach((r) => { if (r.root.isConnected && mkPlay(r, name, opt)) n++; }); return n; }, mascotActs: () => Object.keys(MK_ACTS), get mascotRigs() { return Array.from(mkRigs); },
     vocab, wordPlan, enMatches, pinyinCheck, levelAt, levelInfo, toLearn, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get quiz() { return quiz; }, get state() { return state; }, get all() { return ALL; },
-    sfx, SBUF, resumable, resumeRun, novelFirst, dictSearch, dictEntry, DICT, sentSearch, sentEntry, SENT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
+    startTour, endTour, sfx, SBUF, resumable, resumeRun, novelFirst, dictSearch, dictEntry, DICT, sentSearch, sentEntry, SENT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
   };
 
   init();
+  // the first time the app opens, the cat offers to show you around
+  setTimeout(() => { if (currentView === "today" && $("backdrop").hidden && $("updateBar").hidden) startTour("app"); }, 900);
 })();

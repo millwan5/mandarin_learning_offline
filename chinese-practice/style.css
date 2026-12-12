@@ -1259,3 +1259,21 @@ html.swipe-on .topbar { background: var(--bg); box-shadow: -14px 0 10px var(--bg
 .rel-chip:active { transform: scale(.95); }
 .card-find[hidden] { display: none; }
 .card-find { animation: pill-in .25s ease both; }
+
+/* the tour: the cat points at one thing at a time */
+.tour { position: fixed; inset: 0; z-index: 90; cursor: pointer; animation: fade .25s ease both; }
+.tour.leaving { animation: fadeOut .2s ease forwards; pointer-events: none; }
+.tour-hole { position: fixed; top: 38%; left: 50%; width: 0; height: 0; border-radius: 18px; box-shadow: 0 0 0 200vmax rgba(18, 12, 6, .66); pointer-events: none; }
+.tour.on .tour-hole { transition: top .32s cubic-bezier(.3, .8, .3, 1), left .32s cubic-bezier(.3, .8, .3, 1), width .32s cubic-bezier(.3, .8, .3, 1), height .32s cubic-bezier(.3, .8, .3, 1); }
+.tour-bubble { position: fixed; left: 12px; right: 12px; top: 40%; max-width: 440px; margin: 0 auto; display: flex; align-items: flex-end; gap: 4px; cursor: default; opacity: 0; }
+.tour.on .tour-bubble { opacity: 1; transition: top .32s cubic-bezier(.3, .8, .3, 1), opacity .2s ease; }
+.tour-cat { flex: none; width: 64px; margin-bottom: -4px; }
+.tour-say { position: relative; flex: 1; min-width: 0; background: var(--surface); color: var(--text); border: 2px solid var(--line); border-radius: 18px; padding: 12px 14px 10px; box-shadow: 0 6px 22px rgba(0, 0, 0, .25); }
+.tour-say::before { content: ""; position: absolute; left: -8px; bottom: 22px; width: 13px; height: 13px; background: var(--surface); border-left: 2px solid var(--line); border-bottom: 2px solid var(--line); transform: rotate(45deg); border-radius: 0 0 0 3px; }
+.tour-text { margin: 0 0 10px; font-size: 1rem; line-height: 1.4; font-weight: 600; text-align: left; }
+.tour-row { display: flex; align-items: center; gap: 8px; }
+.tour-count { margin-right: auto; font-size: .8rem; font-weight: 700; color: var(--muted); }
+.tour-skip { border: 0; background: none; padding: 8px 6px 8px 0; font: inherit; font-size: .84rem; font-weight: 700; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.tour-skip[hidden], .tour-back[hidden] { display: none; }
+.tour-row .btn { width: auto; height: 38px; min-height: 0; padding: 0 16px; font-size: .92rem; --edge: 3px; }
+@media (prefers-reduced-motion: reduce) { .tour, .tour.on .tour-hole, .tour.on .tour-bubble { animation: none; transition: none; } }
