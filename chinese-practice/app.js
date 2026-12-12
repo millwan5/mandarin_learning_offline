@@ -3825,7 +3825,7 @@
       (typeof SIMILAR === "undefined" ? [] : SIMILAR).forEach((g) => { const ws = g.split(" "); ws.forEach((a) => ws.forEach((b) => add(REL.s, a, b))); });
       (typeof OPPOSITE === "undefined" ? [] : OPPOSITE).forEach((g) => { const ws = g.split(" "); add(REL.o, ws[0], ws[1]); add(REL.o, ws[1], ws[0]); });
     }
-    const list = (m) => (m.get(h) || []).map(relWord).filter(Boolean).slice(0, 4);
+    const list = (m) => (m.get(h) || []).map(relWord).filter(Boolean).slice(0, 8);
     return { s: list(REL.s), o: list(REL.o) };
   }
   // "Similar" and "Opposite" as two short lines of chips, or null when the word has neither
@@ -3848,7 +3848,11 @@
   }
   // Look up a word or a phrase without leaving the card: the dictionary when it is on the device, else the word list
   function lookupWords(raw) {
-    if (DICT.rows) return dictSearch(raw, "all").slice(0, 8).map(dictEntry);
+    if (DICT.rows) {
+      // words of the course come first: they are the everyday ones
+      const hits = dictSearch(raw, "all").slice(0, 40).map(dictEntry), inCourse = (d) => (vocab() && VMAP.has(d.h) ? 0 : 1);
+      return hits.map((d, i) => [inCourse(d), i, d]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+    }
     const q = fold(raw.trim()), qp = q.replace(/[^a-z]/g, "").replace(/v/g, "u"), out = [];
     const wb = new RegExp("(^|[^a-z])" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z])");
     vocab().forEach((w, i) => {
@@ -3857,44 +3861,73 @@
       const s = w.h === raw.trim() || (qp && p === qp) || first === q ? 100 : qp.length > 1 && p.startsWith(qp) ? 55 : wb.test(e) ? 50 : q.length > 2 && e.includes(q) ? 15 : 0;
       if (s) out.push([s * 1e6 - i, w]);
     });
-    return out.sort((a, b) => b[0] - a[0]).slice(0, 8).map((x) => Object.assign({}, x[1], { full: x[1].e }));
+    return out.sort((a, b) => b[0] - a[0]).slice(0, 40).map((x) => Object.assign({}, x[1], { full: x[1].e }));
   }
   function lookupPhrases(raw) {
     const q = fold(raw.trim()), out = [];
     if (q.length < 3) return out;
     const qp = q.replace(/[^a-z]/g, "");
-    for (let i = 0; i < ALL.length && out.length < 3; i++) {
+    for (let i = 0; i < ALL.length && out.length < 5; i++) {
       const p = ALL[i];
       if (fold(p.english).includes(q) || fold(p.pinyin).replace(/[^a-z]/g, "").includes(qp)) out.push(p);
     }
     return out;
   }
+  // A full page laid over the card, with the field at the top: on a phone the keyboard covers the lower half of the
+  // screen, so the page is sized to the part that stays visible and the results scroll inside it.
   let lookupLast = "";
+  function closeLookup() {
+    const n = $("lookup");
+    if (!n || n._leaving) return;
+    if (window.visualViewport) visualViewport.removeEventListener("resize", n._fit);
+    n.querySelector("input").blur();
+    leave(n, 200);
+    setTimeout(() => n.remove(), 220);
+    sfx("close");
+  }
   function openLookup() {
-    const b = $("detailBody");
-    b.innerHTML = "";
-    const box = el("div", "search lookup"), inp = el("input"), info = el("p", "muted small lookup-info"), ul = el("ul", "list lookup-list"), ph = el("div", "mini-list");
+    if ($("lookup")) return;
+    const page = el("div", "lookup-page"), head = el("div", "lookup-head"), body = el("div", "lookup-body");
+    page.id = "lookup";
+    page.setAttribute("role", "dialog");
+    page.setAttribute("aria-label", "Look up");
+    const back = btn("icon-btn ghost", null, closeLookup);
+    back.innerHTML = ICON.back || ICON.close;
+    back.setAttribute("aria-label", "Back to my card");
+    const box = el("div", "search"), inp = el("input"), info = el("p", "muted small lookup-info"), ul = el("ul", "list lookup-list"), ph = el("div", "mini-list");
     box.innerHTML = ICON.search;
     inp.type = "search"; inp.placeholder = "English or pinyin"; inp.value = lookupLast;
     inp.setAttribute("autocomplete", "off"); inp.setAttribute("autocapitalize", "off"); inp.setAttribute("autocorrect", "off"); inp.spellcheck = false;
     inp.setAttribute("aria-label", "Look up");
+    inp.setAttribute("enterkeyhint", "search");
     box.appendChild(inp);
+    head.append(back, box);
+    body.append(info, ph, ul);
+    page.append(head, body);
     let t = 0;
     const run = () => {
       const q = inp.value.trim();
       lookupLast = q;
       ul.innerHTML = ""; ph.innerHTML = "";
+      body.scrollTop = 0;
       if (!q) { info.textContent = "Find any word or phrase. Your card stays where it is."; return; }
       const ws = lookupWords(q), ps = lookupPhrases(q);
       info.textContent = ws.length || ps.length ? "" : "Nothing found.";
-      ws.forEach((d) => ul.appendChild(dictRow(d)));
+      info.hidden = !info.textContent;
       if (ps.length) { ph.appendChild(el("h2", "panel-h", "Phrases")); ps.forEach((p) => ph.appendChild(miniRow(p))); }
+      ws.forEach((d) => ul.appendChild(dictRow(d)));
     };
-    inp.oninput = () => { clearTimeout(t); t = setTimeout(run, 140); };
-    b.append(box, info, ul, ph);
-    if (!DICT.rows) { loadDict(DICT); const wait = setInterval(() => { if (!inp.isConnected || DICT.rows || DICT.failed) { clearInterval(wait); if (inp.isConnected && DICT.rows) run(); } }, 300); }
+    inp.oninput = () => { info.hidden = false; clearTimeout(t); t = setTimeout(run, 140); };
+    inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); else if (e.key === "Escape") closeLookup(); };
+    // dragging the results puts the keyboard away, as phone apps do
+    body.addEventListener("touchmove", () => { if (document.activeElement === inp) inp.blur(); }, { passive: true });
+    page._fit = () => { const v = window.visualViewport; if (v) { page.style.height = v.height + "px"; page.style.top = v.offsetTop + "px"; } };
+    if (window.visualViewport) visualViewport.addEventListener("resize", page._fit);
+    document.body.appendChild(page);
+    page._fit();
+    if (!DICT.rows) { loadDict(DICT); const wait = setInterval(() => { if (!page.isConnected || DICT.rows || DICT.failed) { clearInterval(wait); if (page.isConnected && DICT.rows) run(); } }, 300); }
     run();
-    openSheet("detailSheet");
+    sfx("open");
     inp.focus();
   }
 

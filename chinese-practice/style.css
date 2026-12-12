@@ -1237,9 +1237,16 @@ html.swipe-on .topbar { background: var(--bg); box-shadow: -14px 0 10px var(--bg
 .card-find:active { transform: scale(.9); }
 .back-now:not([hidden]) + .card-find { margin-left: 0; }
 .card-status { min-height: 34px; }
-.lookup { margin-top: 4px; }
-.lookup-info { margin: 10px 2px 4px; min-height: 1.2em; text-align: left; }
+.lookup-page { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: 34; display: flex; flex-direction: column; background: var(--bg); animation: lookIn .22s cubic-bezier(.2, .8, .3, 1) both; }
+.lookup-page.leaving { animation: fadeOut .2s ease forwards; pointer-events: none; }
+@keyframes lookIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.lookup-head { flex: none; display: flex; align-items: center; gap: 6px; max-width: 560px; width: 100%; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 16px 10px 6px; }
+.lookup-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; max-width: 560px; width: 100%; margin: 0 auto; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
+.lookup-info { margin: 6px 2px 8px; text-align: left; }
 .lookup-list { margin: 0; }
+.lookup-body .panel-h { margin: 6px 0 8px; }
+.lookup-body .mini-list { margin-bottom: 12px; }
+@media (prefers-reduced-motion: reduce) { .lookup-page { animation: none; } }
 .gl-bar { flex-wrap: wrap; gap: 8px; }
 .rel { flex-basis: 100%; display: grid; gap: 6px; text-align: left; margin-top: 12px; animation: fade .2s ease backwards; }
 .gl-bar .rel { margin-top: 0; }
