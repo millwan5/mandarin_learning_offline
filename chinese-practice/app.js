@@ -1370,6 +1370,7 @@
   function enterRun(back) {
     runBack = back || "today";
     runPts = levelInfo().pts;
+    document.body.classList.remove("arcade");
     sfx("start");
     combo(false);
     hideSheet();
@@ -1380,6 +1381,7 @@
   function exitRun() {
     hush();
     rushClean();
+    document.body.classList.remove("arcade");
     hideSheet();
     const paused = (session && current || wsess) && resumable();
     session = null; quiz = null; dlg = null; current = null; game = null; wsess = null; rush = null;
@@ -3093,6 +3095,13 @@
     document.body.appendChild(f);
     setTimeout(() => f.remove(), 900);
   }
+  // a short red flash around the screen edge when a life, a step or time is lost
+  function gameFlash() {
+    if (reduceMotion) return;
+    const f = el("div", "hit-flash");
+    document.body.appendChild(f);
+    setTimeout(() => f.remove(), 500);
+  }
   function rushBanner(r, text) {
     const b = el("div", "rush-banner", text);
     r.box.appendChild(b);
@@ -3112,6 +3121,7 @@
     const r = rush = { kind: "sprint", score: 0, streak: 0, top: 0, right: 0, level: 0, spent: 0, last: 0, missed: [], recent: [], lock: true, marks: [], real: 0 };
     const ghost = (state.game.ghost || []).length ? state.game.ghost : null;
     enterRun("words");
+    document.body.classList.add("arcade"); // the games get their own night scene, in light and dark mode alike
     showRunPart("quizBox");
     $("runFill").parentNode.classList.add("timer");
     $("runFill").style.width = "100%";
@@ -3227,6 +3237,7 @@
         r.scoreEl.textContent = String(r.score);
         r.scoreEl.classList.remove("bump"); void r.scoreEl.offsetWidth; r.scoreEl.classList.add("bump");
         rushFloat("+" + gain, hit);
+        spark(hit);
         rushHud(r);
         if (r.streak % 5 === 0) { // a full combo: the multiplier steps up (to ×4) and the clock gives two seconds back
           const now = rushMult(r);
@@ -3248,6 +3259,7 @@
         noteMiss(rec);
         rushHud(r);
         rushFloat("-3s", $("runCount"), "bad");
+        gameFlash();
         st.classList.remove("in"); void st.offsetWidth; st.classList.add("shake");
         rushCat(r, "startle");
       }
@@ -3293,6 +3305,7 @@
     session = null; quiz = null; dlg = null; game = null; wsess = null;
     const r = rush = Object.assign({ kind, score: 0, streak: 0, top: 0, right: 0, level: 0, missed: [], recent: [], lock: true }, extra);
     enterRun("words");
+    document.body.classList.add("arcade");
     showRunPart("quizBox");
     r.box = $("quizBox");
     r.box.innerHTML = "";
@@ -3310,8 +3323,9 @@
     const grid = optionGrid(w, dir, (ok) => {
       if (rush !== r) return;
       buzz(ok ? 6 : 30);
-      if (!ok) gameMiss(r, w);
-      done(ok, grid.querySelector(ok ? ".right" : ".wrong"));
+      const hit = grid.querySelector(ok ? ".right" : ".wrong");
+      if (ok) spark(hit); else gameMiss(r, w);
+      done(ok, hit);
     });
     return { w, prompt, grid };
   }
@@ -3320,6 +3334,7 @@
     const rec = wprog(w.h);
     rec.missed++;
     noteMiss(rec);
+    gameFlash();
   }
   function gameShake(node) { node.classList.remove("in", "shake"); void node.offsetWidth; node.classList.add("shake"); }
   function gameEnd(r, o) {
@@ -3340,34 +3355,66 @@
     const i = Math.min(state.game.race || 0, RIVALS.length - 1), rv = RIVALS[i];
     const r = gameStart("race", { i, rv, me: 0, him: 0, level: Math.min(i, 3), last: 0 });
     setRunProgress(0, RACE_STEPS);
-    const track = el("div", "race");
-    const lane = (name, sub, hue) => {
-      const l = el("div", "race-lane"), run = el("div", "race-run"), cat = el("div", "race-cat");
-      const who = el("div", "race-who");
-      who.appendChild(el("b", null, name));
-      if (sub) who.appendChild(el("span", null, sub));
+    const track = el("div", "race"), hud = el("div", "race-hud"), scene = el("div", "race-scene");
+    r.placeEl = el("b", "race-place first", "1st");
+    r.gapEl = el("span", "race-gap", "Neck and neck");
+    hud.append(r.placeEl, r.gapEl);
+    const lane = (name, hue) => {
+      const l = el("div", "race-lane"), cat = el("div", "race-cat");
       cat.innerHTML = mascot("happy", 42);
-      if (hue) cat.firstElementChild.style.filter = "hue-rotate(" + hue + "deg)";
-      run.append(cat, el("i", "race-flag"));
-      l.append(who, run);
-      track.appendChild(l);
+      if (hue) {
+        const m = cat.firstElementChild;
+        cat.classList.add("rival");
+        m.style.filter = "hue-rotate(" + hue + "deg)";
+        m.style.animationDuration = Math.round(rv[3] * 90) + "ms"; // a faster rival also trots faster
+      }
+      l.append(el("span", "race-tag", name), cat, el("i", "race-flag"));
+      scene.appendChild(l);
       return cat;
     };
-    r.himEl = lane(rv[0], rv[1], rv[2]);
-    r.meEl = lane("You", "");
+    r.himEl = lane(rv[0] + " · " + rv[1], rv[2]);
+    r.meEl = lane("You");
+    track.append(hud, scene);
     r.box.append(track, r.stage);
     mkMount(r.meEl.firstElementChild, "enter");
-    const place = (node, steps) => { node.style.transform = "translateX(" + Math.min(1, steps / RACE_STEPS) * (node.parentNode.clientWidth - 42) + "px)"; };
+    const place = (node, steps) => { node.style.transform = "translateX(" + Math.min(1, steps / RACE_STEPS) * (node.parentNode.clientWidth - 62) + "px)"; };
     r.place = () => { place(r.meEl, r.me); setRunProgress(r.me, RACE_STEPS); };
+    const standing = () => {
+      const lead = r.me - r.him, n = Math.ceil(Math.abs(lead)), txt = Math.abs(lead) < 0.5 ? "Neck and neck" : n + (lead > 0 ? " ahead" : " behind");
+      if (txt === r.gapTxt) return;
+      r.gapTxt = txt;
+      r.gapEl.textContent = txt;
+      const first = lead >= -0.5;
+      if (first !== r.first) {
+        r.first = first;
+        r.placeEl.textContent = first ? "1st" : "2nd";
+        r.placeEl.className = "race-place" + (first ? " first" : "");
+        if (!reduceMotion) { void r.placeEl.offsetWidth; r.placeEl.classList.add("swap"); }
+      }
+    };
     const frame = (now) => {
       if (rush !== r) return;
       r.him += Math.min(now - r.last, 200) / (rv[3] * 1000); // stands still while the app is away
       r.last = now;
       place(r.himEl, r.him);
+      standing();
       if (r.him >= RACE_STEPS) { raceOver(false); return; }
       requestAnimationFrame(frame);
     };
-    rushCount(r, () => { r.last = performance.now(); raceAsk(); requestAnimationFrame(frame); });
+    const count = () => rushCount(r, () => { r.last = performance.now(); raceAsk(); requestAnimationFrame(frame); });
+    if (reduceMotion) return count();
+    // the two racers face each other before the countdown
+    const vs = el("div", "vs"), side = (name, hue) => {
+      const d = el("div", "vs-side");
+      d.innerHTML = mascot("happy", 84);
+      if (hue) d.firstElementChild.style.filter = "hue-rotate(" + hue + "deg)";
+      d.appendChild(el("b", null, name));
+      return d;
+    };
+    vs.append(side("You"), el("i", "vs-mark", "VS"), side(rv[0], rv[2]));
+    r.stage.appendChild(vs);
+    sfx("stage");
+    setTimeout(() => { if (rush === r) count(); }, 1500);
   }
   function raceAsk() {
     const r = rush;
@@ -3469,9 +3516,11 @@
       dropHud(r);
       setTimeout(() => { if (rush === r) { if (r.lives > 0) dropAsk(); else dropOver(); } }, 1200);
     };
-    const item = el("div", "drop-item");
+    const item = el("div", "drop-item"), chip = el("div", "drop-chip"), floor = el("i", "drop-floor");
+    item.appendChild(chip);
     const q = gameAsk(r, (ok, hit) => {
       r.lock = true;
+      floor.style.animationPlayState = "paused";
       const t = r.anim.currentTime || 0, leftPart = Math.max(0, 1 - t / r.fall);
       r.anim.pause();
       if (!ok) { gameShake(st); return lose(item); }
@@ -3489,12 +3538,13 @@
       dropHud(r);
       setTimeout(() => { if (rush === r) dropAsk(); }, 320);
     });
-    item.appendChild(q.prompt);
+    chip.appendChild(q.prompt);
     f.innerHTML = "";
-    f.appendChild(item);
+    f.append(floor, item);
     st.innerHTML = "";
     st.appendChild(q.grid);
     r.fall = Math.max(2600, 7500 - r.level * 550);
+    floor.style.animationDuration = r.fall + "ms";
     const drop = Math.max(0, f.clientHeight - item.offsetHeight - 6);
     r.anim = item.animate([{ transform: "translateY(0)" }, { transform: "translateY(" + drop + "px)" }], { duration: r.fall, easing: "cubic-bezier(.45, 0, .9, .7)", fill: "forwards" });
     r.anim.onfinish = () => {
