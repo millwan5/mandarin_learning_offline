@@ -1809,6 +1809,7 @@
     $("backNow").hidden = !session.back;
     $("cardFind").innerHTML = ICON.search;
     $("cardFind").onclick = openLookup;
+    $("cardFind").hidden = !revealed; // looking a word up before answering would give the card away
     renderDots();
     const slot = $("cardSaveSlot");
     slot.innerHTML = "";

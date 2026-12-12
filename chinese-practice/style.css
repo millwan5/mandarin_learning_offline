@@ -1257,3 +1257,5 @@ html.swipe-on .topbar { background: var(--bg); box-shadow: -14px 0 10px var(--bg
 .rel-chip b { font-weight: 800; }
 .rel-chip span { color: var(--muted); font-size: .8rem; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rel-chip:active { transform: scale(.95); }
+.card-find[hidden] { display: none; }
+.card-find { animation: pill-in .25s ease both; }
