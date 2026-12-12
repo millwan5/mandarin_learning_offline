@@ -4989,7 +4989,6 @@
     const b = document.querySelector("#view-" + currentView + " .subhead [data-back]");
     return b ? b.dataset.back : null;
   }
-  let slideTo = () => false;
   function initTabSwipe() {
     let id = null, sx = 0, sy = 0, dx = 0, drag = false, busy = false, view = null, peek = null, peekTo = null;
     let lx = 0, lt = 0, vx = 0; // finger speed, px per ms
@@ -5080,21 +5079,6 @@
         if (go) show(to, true);
         busy = false;
       }, ms + 20);
-    };
-    // a tap on a tab moves the pages the same way, so it looks like one strip of pages however you get there
-    slideTo = (to) => {
-      const a = SWIPE_ORDER.indexOf(currentView), b = SWIPE_ORDER.indexOf(to);
-      if (busy || reduceMotion || a < 0 || b < 0 || a === b || !$("backdrop").hidden) return false;
-      view = document.querySelector(".view.active");
-      const dir = b > a ? 1 : -1;
-      setPeek(to);
-      if (!peek) return false;
-      view.classList.add("swiping");
-      document.documentElement.classList.add("swipe-on");
-      place(0, dir);
-      void view.offsetWidth;
-      settle(view, peek, to, dir, true, 520);
-      return true;
     };
     document.addEventListener("pointerup", end);
     document.addEventListener("pointercancel", end);
@@ -5331,7 +5315,7 @@
     CATEGORIES.forEach((c) => { const o = el("option", null, c); o.value = c; $("addCategory").appendChild(o); });
     fillListen($("cardListen"), () => (current ? current.hanzi : ""));
 
-    document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { buzz(6); const to = t.dataset.view === "library" && state.settings.libTop === "dict" ? "dict" : t.dataset.view; if (!slideTo(to)) { if (!t.classList.contains("active")) sfx("tap"); show(to); } }));
+    document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { buzz(6); const to = t.dataset.view === "library" && state.settings.libTop === "dict" ? "dict" : t.dataset.view; if (!t.classList.contains("active")) sfx("tap"); show(to); }));
     document.querySelectorAll(".lib-top .seg-btn").forEach((b) => (b.onclick = () => { state.settings.libTop = b.dataset.top; save(); sfx("pick"); show(b.dataset.top); }));
     document.querySelectorAll("#themeSeg .seg-btn").forEach((b) => (b.onclick = () => { state.settings.theme = b.dataset.theme; save(); sfx("pick"); applyTheme(); renderSwitches(); }));
     if (darkQuery) { const f = () => applyTheme(); if (darkQuery.addEventListener) darkQuery.addEventListener("change", f); else if (darkQuery.addListener) darkQuery.addListener(f); }
