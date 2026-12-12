@@ -5116,7 +5116,10 @@
     document.querySelectorAll(".sheet.plain").forEach((s) => {
       let y0 = null, x0 = 0, dy = 0, on = false, lastY = 0, lastT = 0, v = 0;
       const scrolled = (n) => { for (; n && n !== s.parentNode; n = n.parentNode) if (n.scrollTop > 0) return true; return false; };
-      const start = (x, y, t) => { if (s._leaving || scrolled(t)) return; y0 = y; x0 = x; dy = 0; on = false; lastY = y; lastT = performance.now(); v = 0; };
+      // a sheet whose content is longer than the sheet scrolls: there only its top strip pulls it down,
+      // so a finger moving down on the list always scrolls the list and never drags the sheet away
+      const longer = (y) => s.scrollHeight > s.clientHeight + 4 && y - s.getBoundingClientRect().top > 56;
+      const start = (x, y, t) => { if (s._leaving || scrolled(t) || longer(y)) return; y0 = y; x0 = x; dy = 0; on = false; lastY = y; lastT = performance.now(); v = 0; };
       const move = (x, y, e, handle) => {
         if (y0 === null) return;
         const d = y - y0;
