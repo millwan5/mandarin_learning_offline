@@ -760,7 +760,7 @@
       daily: {},         // "YYYY-MM-DD" -> seconds practiced
       metDays: [],       // days the goal was reached
       dialogs: {},       // dialogue id -> times completed
-      game: { best: 0, stage: 0, plays: 0, rush: 0 }, // Climb and Word Rush records
+      game: { best: 0, stage: 0, plays: 0, rush: 0 }, // Climb and Word Rush records (also race, drop and ghost once played)
       words: {},         // word (characters) -> { box, due, seen, got, missed, known, flag, last, missAt }
       pat: {},           // pattern key -> { box, due, ok, seen, missed, missAt, last }
       dict: {},          // words and chunks the learner saved: characters -> [pinyin, short English, id of the phrase it came from]
@@ -815,7 +815,8 @@
     if (typeof out.settings.wtopic !== "string") out.settings.wtopic = "";
     if (![1, 2, 3, 4].includes(out.settings.wlevel)) out.settings.wlevel = 1;
     if (!["new", "learning", "known"].includes(out.settings.wlist)) out.settings.wlist = "new";
-    if (isObj(s.game)) ["best", "stage", "plays", "rush"].forEach((k) => { if (Number.isFinite(s.game[k]) && s.game[k] > 0) out.game[k] = Math.floor(s.game[k]); });
+    if (isObj(s.game)) ["best", "stage", "plays", "rush", "race", "drop"].forEach((k) => { if (Number.isFinite(s.game[k]) && s.game[k] > 0) out.game[k] = Math.floor(s.game[k]); });
+    if (isObj(s.game) && Array.isArray(s.game.ghost)) out.game.ghost = s.game.ghost.filter((x) => Number.isFinite(x) && x >= 0).slice(0, 12);
     if (out.settings.filter !== "all" && !CATEGORIES.includes(out.settings.filter)) out.settings.filter = "all";
     if (![0, 1, 2, 3].includes(out.settings.level)) out.settings.level = 0;
     if (![10, 15, 20].includes(out.settings.goal)) out.settings.goal = 15;
@@ -3078,12 +3079,6 @@
   const RUSH_MS = 60000;
   const RUSH_MEDALS = [[600, "Gold"], [350, "Silver"], [150, "Bronze"]];
   function rushMedal(score) { const m = RUSH_MEDALS.find((x) => score >= x[0]); return m ? m[1] : ""; }
-  // what to aim for next, for the start sheet and the result screen
-  function rushGoal(score) {
-    const next = RUSH_MEDALS.slice().reverse().find((x) => score < x[0]);
-    const have = rushMedal(score);
-    return (score ? "Best " + score + (have ? " · " + have : "") : "") + (next ? (score ? " · " : "") + next[1] + " at " + next[0] : "");
-  }
   function rushClean() {
     $("runCount").classList.remove("low");
     $("runFill").parentNode.classList.remove("timer", "low");
@@ -3114,7 +3109,8 @@
   function startRush() {
     if (vocab().length < 8) { toast("Not enough words"); return; }
     session = null; quiz = null; dlg = null; game = null; wsess = null;
-    const r = rush = { score: 0, streak: 0, top: 0, right: 0, level: 0, spent: 0, last: 0, missed: [], recent: [], lock: true };
+    const r = rush = { kind: "sprint", score: 0, streak: 0, top: 0, right: 0, level: 0, spent: 0, last: 0, missed: [], recent: [], lock: true, marks: [], real: 0 };
+    const ghost = (state.game.ghost || []).length ? state.game.ghost : null;
     enterRun("words");
     showRunPart("quizBox");
     $("runFill").parentNode.classList.add("timer");
@@ -3130,14 +3126,22 @@
     r.cat = el("div", "rush-cat");
     r.cat.innerHTML = mascot("happy", 64);
     r.scoreEl = el("b", "rush-score", "0");
-    hud.append(left, r.cat, r.scoreEl);
+    const side = el("div", "drop-right");
+    r.ghostEl = el("span", "rush-ghost");
+    side.append(r.scoreEl, r.ghostEl);
+    hud.append(left, r.cat, side);
     r.stage = el("div", "rush-stage");
     box.append(hud, r.stage);
     mkMount(r.cat.firstElementChild, "enter");
     const frame = (now) => {
       if (rush !== r) return;
-      if (!r.lock) r.spent += Math.min(now - r.last, 200); // pauses while an answer is shown or the app is away
+      if (!r.lock) { const d = Math.min(now - r.last, 200); r.spent += d; r.real += d; } // pauses while an answer is shown or the app is away
       r.last = now;
+      while (r.marks.length < 12 && r.real >= (r.marks.length + 1) * 5000) r.marks.push(r.score);
+      if (ghost) {
+        const d = Math.round((r.score - ghostAt(ghost, r.real)) / 10) * 10;
+        if (d !== r.gap) { r.gap = d; r.ghostEl.textContent = d > 0 ? d + " ahead" : d < 0 ? -d + " behind" : "Level with your best"; r.ghostEl.className = "rush-ghost" + (d > 0 ? " up" : d < 0 ? " down" : ""); }
+      }
       const left = Math.max(0, 1 - r.spent / RUSH_MS), secs = Math.ceil(left * RUSH_MS / 1000);
       $("runFill").style.width = left * 100 + "%";
       if (secs !== r.secs) {
@@ -3157,17 +3161,28 @@
       rushNext();
       requestAnimationFrame(frame);
     };
-    if (reduceMotion) return go();
-    // three, two, one
+    rushCount(r, go);
+  }
+  // three, two, one
+  function rushCount(r, go, host) {
+    host = host || r.stage;
+    const run = () => { if (rush !== r) return; host.innerHTML = ""; go(); };
+    if (reduceMotion) return run();
     let n = 3;
     const step = () => {
       if (rush !== r) return;
-      r.stage.innerHTML = "";
-      r.stage.appendChild(el("div", "rush-count", n ? String(n) : "Go"));
+      host.innerHTML = "";
+      host.appendChild(el("div", "rush-count", n ? String(n) : "Go"));
       sfx(n ? "pick" : "start");
-      if (n-- > 0) setTimeout(step, 620); else setTimeout(go, 420);
+      if (n-- > 0) setTimeout(step, 620); else setTimeout(run, 420);
     };
     step();
+  }
+  // your best run so far, as the score it had every five seconds: the run to beat
+  function ghostAt(g, spent) {
+    const k = Math.min(spent / 5000, g.length), lo = Math.floor(k);
+    const a = lo ? g[lo - 1] : 0, b = lo < g.length ? g[lo] : g[g.length - 1];
+    return a + (b - a) * (k - lo);
   }
   // starts on the commonest words and reaches further down the list as you keep scoring
   function rushPick(r) {
@@ -3247,7 +3262,7 @@
     rushClean();
     const rec = state.game;
     const before = rec.rush || 0, best = r.score > before;
-    if (best) rec.rush = r.score;
+    if (best) { rec.rush = r.score; while (r.marks.length < 12) r.marks.push(r.score); rec.ghost = r.marks; }
     save();
     logSession("rush", r.right + r.missed.length, r.right, r.missed.map((w) => "w:" + w.h));
     const sections = [];
@@ -3263,6 +3278,268 @@
       tiles: [["Score", String(r.score), "gold"], ["Best combo", String(r.top), "blue"], ["Best", String(rec.rush || 0), "green"]],
       sections, cheer: (best && r.score > 0) || newMedal, perfect: newMedal, buttons
     });
+  }
+
+  /* ---------------- word games: Race (against a rival) and Drop (catch the word) ---------------- */
+  // Both reuse the `rush` variable (r.kind says which), so leaving the screen clears them the same way.
+  // name, what it means, hue shift of the cat drawing, seconds the rival needs for one step
+  const RIVALS = [["Wūguī", "Tortoise", 150, 4.4], ["Xióngmāo", "Panda", 200, 3.8], ["Tùzi", "Rabbit", 260, 3.3], ["Hóuzi", "Monkey", 300, 2.9],
+    ["Mǎ", "Horse", 90, 2.6], ["Lǎohǔ", "Tiger", 330, 2.3], ["Lǎoyīng", "Eagle", 230, 2.1], ["Lóng", "Dragon", 120, 1.9]];
+  const RACE_STEPS = 12;
+  const DROP_MEDALS = [[700, "Gold"], [400, "Silver"], [150, "Bronze"]];
+  function dropMedal(score) { const m = DROP_MEDALS.find((x) => score >= x[0]); return m ? m[1] : ""; }
+  function raceNext() { return RIVALS[Math.min(state.game.race || 0, RIVALS.length - 1)]; }
+  function gameStart(kind, extra) {
+    session = null; quiz = null; dlg = null; game = null; wsess = null;
+    const r = rush = Object.assign({ kind, score: 0, streak: 0, top: 0, right: 0, level: 0, missed: [], recent: [], lock: true }, extra);
+    enterRun("words");
+    showRunPart("quizBox");
+    r.box = $("quizBox");
+    r.box.innerHTML = "";
+    r.stage = el("div", "rush-stage");
+    return r;
+  }
+  // one question: the prompt and the four answers, not yet on the page
+  function gameAsk(r, done) {
+    const w = rushPick(r);
+    r.recent.push(w);
+    if (r.recent.length > 10) r.recent.shift();
+    const dir = r.level >= 2 && Math.random() < 0.5 ? "en2zh" : "zh2en";
+    const prompt = dir === "en2zh" ? el("div", "prompt-en rush-en", w.e) : wordFace(w, true);
+    if (dir === "zh2en") speak(w.h, true);
+    const grid = optionGrid(w, dir, (ok) => {
+      if (rush !== r) return;
+      buzz(ok ? 6 : 30);
+      if (!ok) gameMiss(r, w);
+      done(ok, grid.querySelector(ok ? ".right" : ".wrong"));
+    });
+    return { w, prompt, grid };
+  }
+  function gameMiss(r, w) {
+    if (!r.missed.includes(w)) r.missed.push(w);
+    const rec = wprog(w.h);
+    rec.missed++;
+    noteMiss(rec);
+  }
+  function gameShake(node) { node.classList.remove("in", "shake"); void node.offsetWidth; node.classList.add("shake"); }
+  function gameEnd(r, o) {
+    rush = null;
+    rushClean();
+    save();
+    logSession("rush", r.right + r.missed.length, r.right, r.missed.map((w) => "w:" + w.h));
+    const sections = [];
+    if (r.missed.length) { const d = el("div", "words"); d.appendChild(wordChips(r.missed)); sections.push(["Missed", d]); }
+    const buttons = [[o.again, "btn-primary", o.fn], ["Done", "", exitRun]];
+    if (r.missed.length) buttons.splice(1, 0, ["Practise missed", "", () => { const list = r.missed.slice(0, 10); list.forEach((w) => setFlag(w, true)); startWords({ only: list }); }]);
+    panel({ title: o.title, text: o.text, mood: o.win ? "cheer" : "happy", tiles: o.tiles, sections, cheer: o.win, perfect: o.big, buttons });
+  }
+
+  // Race: twelve right answers to the finish line; the rival never stops running
+  function startRace() {
+    if (vocab().length < 8) { toast("Not enough words"); return; }
+    const i = Math.min(state.game.race || 0, RIVALS.length - 1), rv = RIVALS[i];
+    const r = gameStart("race", { i, rv, me: 0, him: 0, level: Math.min(i, 3), last: 0 });
+    setRunProgress(0, RACE_STEPS);
+    const track = el("div", "race");
+    const lane = (name, sub, hue) => {
+      const l = el("div", "race-lane"), run = el("div", "race-run"), cat = el("div", "race-cat");
+      const who = el("div", "race-who");
+      who.appendChild(el("b", null, name));
+      if (sub) who.appendChild(el("span", null, sub));
+      cat.innerHTML = mascot("happy", 42);
+      if (hue) cat.firstElementChild.style.filter = "hue-rotate(" + hue + "deg)";
+      run.append(cat, el("i", "race-flag"));
+      l.append(who, run);
+      track.appendChild(l);
+      return cat;
+    };
+    r.himEl = lane(rv[0], rv[1], rv[2]);
+    r.meEl = lane("You", "");
+    r.box.append(track, r.stage);
+    mkMount(r.meEl.firstElementChild, "enter");
+    const place = (node, steps) => { node.style.transform = "translateX(" + Math.min(1, steps / RACE_STEPS) * (node.parentNode.clientWidth - 42) + "px)"; };
+    r.place = () => { place(r.meEl, r.me); setRunProgress(r.me, RACE_STEPS); };
+    const frame = (now) => {
+      if (rush !== r) return;
+      r.him += Math.min(now - r.last, 200) / (rv[3] * 1000); // stands still while the app is away
+      r.last = now;
+      place(r.himEl, r.him);
+      if (r.him >= RACE_STEPS) { raceOver(false); return; }
+      requestAnimationFrame(frame);
+    };
+    rushCount(r, () => { r.last = performance.now(); raceAsk(); requestAnimationFrame(frame); });
+  }
+  function raceAsk() {
+    const r = rush;
+    if (!r) return;
+    const st = r.stage;
+    const q = gameAsk(r, (ok, hit) => {
+      if (ok) {
+        r.right++;
+        r.me++;
+        r.streak++;
+        r.top = Math.max(r.top, r.streak);
+        if (r.right % 5 === 0) r.level++;
+        sfx("pair");
+        rushFloat("+1", hit);
+        rushCat({ cat: r.meEl }, "hop");
+      } else {
+        r.me = Math.max(0, r.me - 1); // a miss costs a step, and the rival keeps going while you look at the answer
+        r.streak = 0;
+        sfx("bad");
+        rushFloat("-1", hit, "bad");
+        gameShake(st);
+        rushCat({ cat: r.meEl }, "startle");
+      }
+      r.place();
+      if (r.me >= RACE_STEPS) { setTimeout(() => { if (rush === r) raceOver(true); }, 450); return; }
+      setTimeout(() => { if (rush === r) raceAsk(); }, ok ? 220 : 1100);
+    });
+    st.innerHTML = "";
+    st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in");
+    st.append(q.prompt, q.grid);
+  }
+  function raceOver(win) {
+    const r = rush;
+    if (!r) return;
+    const rec = state.game, first = win && r.i === (rec.race || 0) && r.i < RIVALS.length;
+    if (first) rec.race = r.i + 1;
+    const beaten = Math.min(rec.race || 0, RIVALS.length), next = RIVALS[beaten], short = Math.max(1, Math.ceil(RACE_STEPS - r.me));
+    const lead = Math.max(1, Math.floor(RACE_STEPS - r.him));
+    sfx(win ? "perfect" : "over");
+    gameEnd(r, {
+      title: win ? "You beat " + r.rv[0] : r.rv[0] + " wins",
+      text: win ? (next ? "Next up: " + next[0] + ", the " + next[1].toLowerCase() + "." : "Every rival beaten.") : "You were " + plural(short, "step") + " short.",
+      win, big: first,
+      tiles: [[win ? "Won by" : "Short by", String(win ? lead : short), "gold"], ["Right", String(r.right), "blue"], ["Rivals beaten", beaten + "/" + RIVALS.length, "green"]],
+      again: win ? (next ? "Next rival" : "Race again") : "Rematch", fn: startRace
+    });
+  }
+
+  // Drop: the word falls; answer before it lands. Three lives, and it falls faster as you go.
+  function startDrop() {
+    if (vocab().length < 8) { toast("Not enough words"); return; }
+    const r = gameStart("drop", { lives: 3 });
+    $("runFill").style.width = "0%";
+    $("runCount").textContent = "Speed 1";
+    const hud = el("div", "rush-hud"), left = el("div", "rush-combo");
+    r.hearts = el("div", "hearts");
+    r.multEl = el("b", "rush-mult", "×1");
+    r.pips = el("span", "rush-pips");
+    for (let i = 0; i < 5; i++) r.pips.appendChild(el("i"));
+    left.append(r.hearts, r.pips);
+    r.cat = el("div", "rush-cat");
+    r.cat.innerHTML = mascot("happy", 64);
+    const right = el("div", "drop-right");
+    r.scoreEl = el("b", "rush-score", "0");
+    right.append(r.scoreEl, r.multEl);
+    hud.append(left, r.cat, right);
+    r.field = el("div", "drop-field");
+    r.stage.classList.add("drop-stage");
+    r.box.append(hud, r.field, r.stage);
+    mkMount(r.cat.firstElementChild, "enter");
+    dropHud(r);
+    r.vis = () => { if (rush !== r) return document.removeEventListener("visibilitychange", r.vis); if (r.anim && !r.lock) { if (document.hidden) r.anim.pause(); else r.anim.play(); } };
+    document.addEventListener("visibilitychange", r.vis);
+    r.stage.hidden = true;
+    r.field.appendChild(el("div", "rush-count"));
+    rushCount(r, () => { r.stage.hidden = false; dropAsk(); }, r.field);
+  }
+  function dropHud(r) {
+    r.hearts.innerHTML = "";
+    for (let i = 0; i < 3; i++) { const h = el("span", i < r.lives ? "" : "lost"); h.innerHTML = ICON.heart; r.hearts.appendChild(h); }
+    r.hearts.setAttribute("aria-label", r.lives + " of 3 lives left");
+    rushHud(r);
+    r.scoreEl.textContent = String(r.score);
+    $("runCount").textContent = "Speed " + (r.level + 1);
+    $("runFill").style.width = (r.right % 4) / 4 * 100 + "%";
+  }
+  function dropAsk() {
+    const r = rush;
+    if (!r) return;
+    r.lock = false;
+    const st = r.stage, f = r.field;
+    const lose = (item) => {
+      r.lives--;
+      r.streak = 0;
+      sfx(r.lives > 0 ? "bad" : "over");
+      item.classList.add("lost");
+      r.hearts.classList.remove("hit"); void r.hearts.offsetWidth; r.hearts.classList.add("hit");
+      rushCat(r, "startle");
+      dropHud(r);
+      setTimeout(() => { if (rush === r) { if (r.lives > 0) dropAsk(); else dropOver(); } }, 1200);
+    };
+    const item = el("div", "drop-item");
+    const q = gameAsk(r, (ok, hit) => {
+      r.lock = true;
+      const t = r.anim.currentTime || 0, leftPart = Math.max(0, 1 - t / r.fall);
+      r.anim.pause();
+      if (!ok) { gameShake(st); return lose(item); }
+      const mult = rushMult(r), gain = (10 + Math.round(10 * leftPart)) * mult; // the higher you catch it, the more it is worth
+      r.right++;
+      r.streak++;
+      r.top = Math.max(r.top, r.streak);
+      r.score += gain;
+      if (r.right % 4 === 0) r.level++;
+      item.classList.add("caught");
+      r.scoreEl.classList.remove("bump"); void r.scoreEl.offsetWidth; r.scoreEl.classList.add("bump");
+      rushFloat("+" + gain, hit);
+      if (r.streak % 5 === 0) { sfx("stage"); rushBanner(r, "Combo ×" + rushMult(r)); spark(r.multEl, ["#f5a524", "#ffd27a", "#ffffff"]); rushCat(r, "spin"); }
+      else { sfx("pair"); rushCat(r, "hop"); }
+      dropHud(r);
+      setTimeout(() => { if (rush === r) dropAsk(); }, 320);
+    });
+    item.appendChild(q.prompt);
+    f.innerHTML = "";
+    f.appendChild(item);
+    st.innerHTML = "";
+    st.appendChild(q.grid);
+    r.fall = Math.max(2600, 7500 - r.level * 550);
+    const drop = Math.max(0, f.clientHeight - item.offsetHeight - 6);
+    r.anim = item.animate([{ transform: "translateY(0)" }, { transform: "translateY(" + drop + "px)" }], { duration: r.fall, easing: "cubic-bezier(.45, 0, .9, .7)", fill: "forwards" });
+    r.anim.onfinish = () => {
+      if (rush !== r || r.lock) return;
+      r.lock = true;
+      q.grid.dataset.done = "1";
+      [...q.grid.children].forEach((n) => { n.disabled = true; });
+      q.grid.querySelector("[data-ok]").classList.add("right");
+      buzz(30);
+      gameMiss(r, q.w);
+      lose(item);
+    };
+  }
+  function dropOver() {
+    const r = rush;
+    if (!r) return;
+    const rec = state.game, before = rec.drop || 0, best = r.score > before;
+    if (best) rec.drop = r.score;
+    const medal = dropMedal(r.score), newMedal = medal && medal !== dropMedal(before);
+    const next = DROP_MEDALS.slice().reverse().find((x) => r.score < x[0]);
+    gameEnd(r, {
+      title: newMedal ? medal + " medal" : best && r.score > 0 ? "New best score" : "Out of lives",
+      text: next ? (next[0] - r.score) + " more for " + next[1] : "Gold. Nothing left to prove.",
+      win: (best && r.score > 0) || newMedal, big: newMedal,
+      tiles: [["Score", String(r.score), "gold"], ["Caught", String(r.right), "blue"], ["Best", String(rec.drop || 0), "green"]],
+      again: "Play again", fn: startDrop
+    });
+  }
+  function bestLine(score, medals) {
+    if (!score) return "";
+    const m = medals.find((x) => score >= x[0]);
+    return "Best " + score + (m ? " · " + m[1] : "");
+  }
+  function openRushSheet() {
+    $("cardSheetTitle").textContent = "Word Rush";
+    $("cardSheetInfo").textContent = ABOUT.rush;
+    const box = $("cardModes"), g = state.game, beaten = Math.min(g.race || 0, RIVALS.length);
+    box.innerHTML = "";
+    const go = (fn) => () => { closeSheets(); fn(); };
+    box.append(
+      modeRow("rush", "Sprint", bestLine(g.rush, RUSH_MEDALS) || "60 seconds against your best run", go(startRush)),
+      modeRow("trouble", "Race", beaten >= RIVALS.length ? "All " + RIVALS.length + " rivals beaten" : "Rival " + (beaten + 1) + " of " + RIVALS.length + ": " + raceNext()[0] + ", the " + raceNext()[1].toLowerCase(), go(startRace)),
+      modeRow("heart", "Drop", bestLine(g.drop, DROP_MEDALS) || "Catch each word before it lands", go(startDrop))
+    );
+    openSheet("cardSheet");
   }
 
   /* ---------------- words tab ---------------- */
@@ -3300,7 +3577,7 @@
     menu.appendChild(navStrip([
       navTile("say", "Say it", null, () => openStart("Say it", "say", () => startWords({ mode: "review", say: true }))),
       navTile("link", "Linking words", linkKnown ? linkKnown + " / " + link.length : null, () => openStart("Linking words", "link", () => startWords({ topic: "linking" }))),
-      navTile("rush", "Word Rush", state.game.rush ? "Best " + state.game.rush : null, () => openStart("Word Rush", "rush", startRush, rushGoal(state.game.rush || 0)))
+      navTile("rush", "Word Rush", state.game.rush ? "Best " + state.game.rush : null, openRushSheet)
     ], true));
     const allKnown = v.filter(wordKnown).length;
     menu.appendChild(navCells([
@@ -4679,7 +4956,7 @@
     words: "See the English, type the pinyin. Small typos are forgiven.",
     say: "See the English, say it out loud, then check yourself. No typing.",
     link: "The words that join ideas: but, so, actually, anyway.",
-    rush: "60 seconds. Answer fast, build a combo and beat your best.",
+    rush: "Three games on the same words. Each one keeps score.",
     learn: "Words you picked. Each one leaves the list after " + LEARN_RUNS + " right answers."
   };
   // an activity that starts straight away gets a small sheet first: its name, one line, Start
@@ -5192,7 +5469,7 @@
       ["practice", "#modeList .nv-row", "Whatever you get wrong is collected here, so you can go over it again."],
       ["practice", "#filterBtn", "If you only want one topic or one level, pick it here."],
       ["words", "#wordModes .nv-hero", "This is where you learn single words. You see the English and type the pinyin. Don't worry about small typos."],
-      ["words", "#wordModes .nv-strip", "Say it is the same practice without typing. Linking words covers words like \"although\" and \"anyway\". Word Rush is a 60 second race."],
+      ["words", "#wordModes .nv-strip", "Say it is the same practice without typing. Linking words covers words like \"although\" and \"anyway\". Word Rush has three quick games."],
       ["words", "#wordModes .nv-cells", "Words you pick on a flashcard wait in To learn. Once you know a word well, it leaves the list by itself."],
       ["library", ".tab[data-view=library]", "The Library keeps everything you have learned and saved. You can add your own phrases there too."],
       ["dict", "#view-dict .search", "There is also a full dictionary. Search in English or pinyin, for single words or whole sentences."],

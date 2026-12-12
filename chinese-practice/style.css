@@ -1290,3 +1290,32 @@ body.in-run.glow #aura { opacity: 1; }
 /* the buttons under a card let the glow through: frosted instead of solid */
 #view-run.cards .actions { background: transparent; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 @media (prefers-reduced-motion: reduce) { #aura::before { animation: none; } #aura, #aura::after, #aura.ok::after { transition: none; } }
+
+/* ---- word games: Race and Drop, and the best-run line in Sprint ---- */
+.drop-right { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.rush-ghost { font-size: .82rem; font-weight: 800; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rush-ghost.up { color: var(--go-text); }
+.rush-ghost.down { color: var(--bad-text); }
+.race { display: grid; gap: 8px; margin-bottom: 6px; }
+.race-lane { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 8px; }
+.race-who { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.race-who b { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race-who span { font-size: .8rem; font-weight: 700; color: var(--muted); }
+.race-run { position: relative; height: 46px; border-bottom: 4px solid var(--line); border-radius: 0 0 4px 4px; }
+.race-cat { position: absolute; left: 0; bottom: -2px; width: 42px; height: 42px; will-change: transform; }
+.race-lane:last-child .race-cat { transition: transform .35s cubic-bezier(.3, 1.4, .5, 1); }
+.race-cat .mascot { margin: 0; }
+.race-flag { position: absolute; right: 0; bottom: 0; width: 5px; height: 40px; border-radius: 3px; background: repeating-linear-gradient(var(--text) 0 6px, var(--surface) 6px 12px); opacity: .55; }
+.race + .rush-stage { min-height: 300px; }
+.race + .rush-stage .wface { margin: 10px 0 14px; }
+.race + .rush-stage .rush-en { margin: 16px 0 14px; }
+.drop-field { position: relative; height: 176px; margin: 2px 0 12px; border-bottom: 4px solid var(--line); border-radius: 0 0 6px 6px; overflow: hidden; }
+.drop-field .rush-count { height: 100%; }
+.drop-item { position: absolute; left: 0; right: 0; top: 0; margin: 0 auto; width: max-content; max-width: 92%; padding: 8px 18px; border-radius: 18px; background: var(--surface); border: 2px solid var(--line); box-shadow: 0 4px 0 var(--line); text-align: center; will-change: transform; }
+.drop-item .wface, .drop-item .rush-en { margin: 0; }
+.drop-item .rush-en { font-size: 1.3rem; }
+.drop-item .wface.big .pinyin { font-size: 1.5rem; }
+.drop-item.caught { border-color: var(--go); background: var(--go-soft); box-shadow: 0 4px 0 var(--go); opacity: 0; transition: opacity .3s ease .05s; }
+.drop-item.lost { border-color: var(--bad); background: var(--bad-soft); box-shadow: 0 4px 0 var(--bad); }
+.drop-stage { min-height: 150px; }
+@media (prefers-reduced-motion: reduce) { .race-lane:last-child .race-cat, .drop-item.caught { transition: none; } }
