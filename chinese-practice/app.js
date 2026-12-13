@@ -3694,7 +3694,7 @@
     { l: ["fire", "line", 5, 1200, 1, 11], h: ["breath", 30] }
   ];
   const DUEL_H = 250;
-  function duelGeo(r) { const W = r.arena.clientWidth, g = DUEL_H - 20; return { W, g, mx: W * 0.2, fx: W * 0.8, y: g - 36 }; }
+  function duelGeo(r) { const W = r.arena.clientWidth, g = DUEL_H - 20; return { W, g, mx: W * 0.2, fx: W * 0.8, y: g - 28 }; } // g is the ground line; the feet end at 88% of a fighter's box, so the box sits 10 px below it
   function duelRig(node) { const m = node.firstElementChild; return m && m.mk; }
   function duelAct(node, name) { const g = duelRig(node); if (g) mkPlay(g, name); }
   function duelAfter(r, ms, fn) { r.q.push({ at: r.sim + ms, fn }); }
