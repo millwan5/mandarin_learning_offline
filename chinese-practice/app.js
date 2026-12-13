@@ -3083,6 +3083,7 @@
   function rushClean() {
     $("runCount").classList.remove("low");
     $("runFill").parentNode.classList.remove("timer", "low", "off");
+    vsClean();
   }
   // a short red flash around the screen edge when a life, a step or time is lost
   function gameFlash() {
@@ -3304,7 +3305,7 @@
     if (!r.f.wind) duelAct(r.foeEl, "fHurt");
     if (big) duelShake(r, true);
     duelBars(r);
-    if (r.foeHp <= 0) { if (!reduceMotion) r.slow = 380; duelWin(r); }
+    if (r.foeHp <= 0) { if (!reduceMotion) r.slow = 380; if (r.vs) vsEnd(r, 0); else duelWin(r); }
   }
   function duelHitMe(r, d, big) {
     if (!r.live) return;
@@ -3324,9 +3325,11 @@
     r.fx.push({ k: "glow", x: G.mx, y: G.y, age: 0, life: 130 });
     if (big) duelDust(r, G.mx, 4, -1); else sfx("hit");
     if (r.dizzy <= 0) duelAct(r.meEl, "fHurt");
-    if (big) { duelShake(r, true); gameFlash(); sfx(r.hp > 0 ? "bad" : "over"); }
+    if (big && r.vs) { duelShake(r, true); sfx("slam"); }
+    else if (big) { duelShake(r, true); gameFlash(); sfx(r.hp > 0 ? "bad" : "over"); }
     duelBars(r);
-    if (r.hp <= 0) {
+    if (r.hp <= 0 && r.vs) { if (!reduceMotion) r.slow = 380; vsEnd(r, 1); }
+    else if (r.hp <= 0) {
       r.live = false;
       r.lock = true;
       duelAct(r.meEl, "fKo");
@@ -3340,7 +3343,8 @@
     r.meNum.textContent = Math.max(0, Math.ceil(r.hp));
     r.foeBar.style.width = r.foeBar.previousSibling.style.width = Math.max(0, r.foeHp / r.foeMax) * 100 + "%";
     r.foeNum.textContent = Math.max(0, Math.ceil(r.foeHp));
-    [...r.pips.children].forEach((p, i) => p.classList.toggle("on", i < r.energy));
+    [...r.pips.children].forEach((p, i) => p.classList.toggle("on", i < (r.vs ? r.pl[0].energy : r.energy)));
+    if (r.pips2) [...r.pips2.children].forEach((p, i) => p.classList.toggle("on", i < r.pl[1].energy));
   }
   // new words for the fight, ones not in it yet
   function duelWords(r, n) {
@@ -3745,6 +3749,7 @@
   function duelShell() {
     session = null; quiz = null; dlg = null; game = null; wsess = null; rush = null;
     if (!document.body.classList.contains("arcade")) { enterRun("words"); document.body.classList.add("arcade"); }
+    vsClean();
     showRunPart("quizBox");
     const box = $("quizBox");
     box.innerHTML = "";
@@ -3806,7 +3811,9 @@
       face.innerHTML = mascot("happy", 68, FIGHTERS[s.i]);
       card.append(info, face);
       if (g.pw.length) { const pw = el("div", "dm-pw"); powerLine(g.pw).split(" · ").forEach((x) => pw.appendChild(el("span", null, x))); card.appendChild(pw); }
-      card.appendChild(btn("btn btn-primary wide big", cleared ? "Fight again" : "Fight", () => startDuel(n)));
+      const go = el("div", "dm-go");
+      go.append(btn("btn btn-primary big", cleared ? "Fight again" : "Fight", () => startDuel(n)), btn("btn big", "2 players", () => startVs()));
+      card.appendChild(go);
       swapIn(card);
     };
     for (let k = 0; k < 8; k++) {
@@ -3908,7 +3915,7 @@
     const ov = el("div", "duel-pause"), card = el("div", "duel-pause-card");
     card.append(el("b", null, "Paused"),
       btn("btn btn-primary wide big", "Resume", () => { r.paused = false; r.last = performance.now(); ov.remove(); }),
-      btn("btn wide", "Leave the fight", () => duelMap(r.n)));
+      btn("btn wide", "Leave the fight", () => duelMap(r.n || 0)));
     ov.appendChild(card);
     r.box.appendChild(ov);
   }
@@ -3990,6 +3997,159 @@
     r.arena.classList.add("running");
     duelAct(r.meEl, "fRun");
     setTimeout(() => { if (rush === r) startDuel(r.n + 1, null, true); }, reduceMotion ? 0 : 1400);
+  }
+  /* Two players on one phone, held sideways: the cat on the left, a rival animal on the right, each with their own
+     questions under their fighter. It reuses the fight's drawing and hit code (r.vs marks it); nothing is saved,
+     logged or counted as a miss, because the second player is somebody else. */
+  function vsSpecial(r, p, fast) {
+    const G = duelGeo(r), me = p === 0, node = me ? r.meEl : r.foeEl, hit = me ? duelHitFoe : duelHitMe, s = r.pl[p], crit = fast ? 1.5 : 1, dir = me ? 1 : -1;
+    s.streak++;
+    s.energy = Math.min(5, s.energy + 1);
+    if (s.energy >= 5) {
+      s.energy = 0;
+      duelAct(node, "fCast");
+      duelCall(r, me ? "Citrus beam" : "Fire blast", me ? "" : "red");
+      sfx("perfect");
+      r.fx.push({ k: "charge", x: me ? G.mx + 30 : G.fx - 30, y: G.y - 12, age: 0, life: 300 });
+      duelAfter(r, 300, () => { r.fx.push(me ? { k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 } : { k: "beam", from: "foe", col: "#ff5a1f", core: "#ffe08a", age: 0, life: 700 }); duelShake(r); duelZoom(r); });
+      duelAfter(r, 420, () => hit(r, 40 * crit, true));
+    } else if (s.streak % 3 === 0) {
+      duelAct(node, "fBarrage");
+      sfx("stage");
+      for (let k = 0; k < 5; k++) duelAfter(r, 200 + k * 80, () => duelShot(r, { to: me ? "foe" : "me", shape: me ? "mandarin" : r.shape, path: "arc", dmg: 20 * crit / 5, size: 11, h: 40 + k * 16, speed: 0.6, big: k === 4 }));
+    } else {
+      const reach = (G.fx - G.mx - 46) * dir;
+      duelAct(node, "fSlash");
+      duelDash(node, [[-14 * dir, 0, 70], [reach, 0, 190], [reach, 0, 470], [0, 0, 700]]);
+      duelAfter(r, 70, () => duelLines(r, me ? G.mx : G.fx, me ? G.fx - 40 : G.mx + 40));
+      sfx("pair");
+      for (let k = 0; k < 3; k++) duelAfter(r, 170 + k * 100, () => { r.fx.push({ k: "slash", x: me ? G.fx : G.mx, y: G.y, a: (0.8 - k * 0.8) * dir, col: fast ? "#ffd24a" : "#ffb347", age: 0, life: 220 }); hit(r, 12 * crit / 3, k === 2); });
+    }
+    if (fast) duelNum(r, me ? G.mx : G.fx, G.y - 70, "Fast", "#ffd24a", false);
+    duelBars(r);
+  }
+  function vsTick(r, dt) {
+    r.sim += dt;
+    for (let i = 0; i < r.q.length; i++) if (r.q[i].at <= r.sim) { const e = r.q.splice(i--, 1)[0]; e.fn(); if (!r.live) return; }
+    r.pl.forEach((s, p) => {
+      if (s.dizzy > 0) { s.dizzy -= dt; return; }
+      if ((s.autoT -= dt) > 0) return;
+      s.autoT = 1200;
+      duelAct(p ? r.foeEl : r.meEl, "fThrow");
+      duelAfter(r, 110, () => duelShot(r, { to: p ? "me" : "foe", shape: p ? r.shape : "mandarin", path: "arc", dmg: 2, size: 8, h: 26, speed: 0.62 }));
+    });
+    r.dizzy = r.pl[0].dizzy;
+  }
+  function vsAsk(r, p) {
+    const s = r.pl[p], w = rushPick(s), dir = Math.random() < 0.5 ? "en2zh" : "zh2en", t0 = performance.now();
+    s.recent.push(w);
+    if (s.recent.length > 8) s.recent.shift();
+    const grid = optionGrid(w, dir, (ok) => {
+      if (rush !== r || !r.live) return;
+      buzz(ok ? 6 : 30);
+      if (ok) vsSpecial(r, p, performance.now() - t0 < 2500);
+      else {
+        s.streak = 0; s.energy = 0; s.dizzy = 1500;
+        duelAct(p ? r.foeEl : r.meEl, "fDizzy");
+        sfx("bad");
+        s.pan.classList.remove("shake"); void s.pan.offsetWidth; s.pan.classList.add("shake");
+        duelBars(r);
+      }
+      setTimeout(() => { if (rush === r && r.live) vsAsk(r, p); }, ok ? 380 : 1500);
+    });
+    s.pan.innerHTML = "";
+    s.pan.append(dir === "en2zh" ? el("div", "prompt-en rush-en", w.e) : wordFace(w, true), grid);
+  }
+  function vsEnd(r, winner) {
+    r.live = false;
+    r.over = true;
+    r.q = [];
+    r.wins[winner]++;
+    const up = winner ? r.foeEl : r.meEl, down = winner ? r.meEl : r.foeEl;
+    duelAct(down, "fKo");
+    down.classList.add("ko");
+    setTimeout(() => { if (rush === r) duelAct(up, "fWin"); }, 420);
+    sfx("done");
+    duelShake(r, true);
+    setTimeout(() => {
+      if (rush !== r) return;
+      r.pl.forEach((s, p) => { s.pan.innerHTML = ""; s.pan.appendChild(el("div", "duel-verdict" + (p === winner ? "" : " lost"), p === winner ? "You win" : "You lose")); });
+      r.mid.innerHTML = "";
+      r.mid.append(el("b", "vs-score", r.wins[0] + " : " + r.wins[1]), btn("btn btn-primary wide", "Rematch", () => startVs(r.wins)), btn("btn wide", "Map", () => duelMap()));
+      swapIn(r.mid);
+    }, 1100);
+  }
+  function vsClean() { document.querySelectorAll(".vs-wrap").forEach((n) => n.remove()); }
+  function startVs(wins) {
+    if (vocab().length < 8) { toast("Not enough words"); return; }
+    duelShell();
+    const i = Math.floor(Math.random() * RIVALS.length), wrap = el("div", "vs-wrap");
+    const turn = () => wrap.classList.toggle("turn", window.innerHeight > window.innerWidth); // the app is locked upright, so the screen is turned for a phone held sideways
+    turn();
+    const r = rush = { kind: "duel", vs: true, box: wrap, hp: 150, max: 150, foeHp: 150, foeMax: 150, dizzy: 0, burn: 0, sim: 0, stop: 0, slow: 0, last: 0, live: false, paused: false, over: false, fx: [], q: [],
+      wins: wins || [0, 0], shape: MOVES[i].l[0], f: { mv: MOVES[i], mul: 1, boss: false, wind: 0, stagger: 0 },
+      pl: [0, 1].map((p) => ({ streak: 0, energy: 0, dizzy: 0, autoT: 700 + p * 600, level: 2, recent: [], pan: el("div", "vs-pan") })) };
+    const scene = r.scene = el("div", "duel"), bars = el("div", "duel-bars"), arena = r.arena = el("div", "duel-arena z" + Math.floor(Math.random() * 4));
+    const side = (name, foe, shapes) => {
+      const d = el("div", "duel-side" + (foe ? " foe" : "")), top = el("div", "duel-top"), num = el("span"), hp = el("div", "duel-hp"), fill = el("i"), face = el("span", "duel-face"), pips = el("span", "duel-energy");
+      face.innerHTML = mascot("happy", 30, shapes);
+      top.append(face, el("b", null, name), num);
+      hp.append(el("b"), fill);
+      for (let k = 0; k < 5; k++) pips.appendChild(el("i"));
+      d.append(top, hp, pips);
+      return [d, num, fill, pips];
+    };
+    const a = side("Player 1"), b = side("Player 2", true, FIGHTERS[i]);
+    r.meNum = a[1]; r.meBar = a[2]; r.pips = a[3];
+    r.foeNum = b[1]; r.foeBar = b[2]; r.pips2 = b[3];
+    const pause = btn("duel-pause-btn", null, () => duelPause(r));
+    pause.innerHTML = "<i></i><i></i>";
+    pause.setAttribute("aria-label", "Pause");
+    bars.append(a[0], pause, b[0]);
+    r.meEl = el("div", "duel-cat me");
+    r.meEl.innerHTML = mascot("happy", 76);
+    r.foeEl = el("div", "duel-cat foe in");
+    r.foeEl.innerHTML = mascot("happy", 76, FIGHTERS[i]);
+    r.cv = el("canvas", "duel-fx");
+    r.ctx = r.cv.getContext("2d");
+    r.dpr = Math.min(2, window.devicePixelRatio || 1);
+    arena.append(el("i", "duel-far"), el("i", "duel-mid"), el("i", "duel-ground"), r.meEl, r.foeEl, r.cv);
+    scene.append(arena, bars);
+    r.mid = el("div", "vs-mid");
+    const low = el("div", "vs-low");
+    low.append(r.pl[0].pan, r.pl[1].pan, r.mid);
+    wrap.append(scene, low);
+    document.body.appendChild(wrap);
+    DUEL_H = arena.clientHeight || 180;
+    mkMount(r.meEl.firstElementChild, "enter");
+    mkMount(r.foeEl.firstElementChild);
+    duelBars(r);
+    // two fingers at once make no click on a phone, so the answers also listen for the touch itself
+    wrap.addEventListener("pointerdown", (e) => { const o = e.target.closest && e.target.closest(".vs-pan .opt"); if (o && !o.disabled && e.pointerType === "touch") { e.preventDefault(); o.click(); } });
+    const frame = (now) => {
+      if (rush !== r || !wrap.isConnected) return;
+      let dt = Math.min(now - r.last, 50);
+      r.last = now;
+      turn();
+      if (!r.paused) {
+        if (r.slow > 0) { r.slow -= dt; dt *= 0.3; }
+        if (r.stop > 0) r.stop -= dt;
+        else {
+          if (r.live && !document.hidden) vsTick(r, dt);
+          duelDraw(r, dt);
+        }
+      }
+      requestAnimationFrame(frame);
+    };
+    r.last = performance.now();
+    requestAnimationFrame(frame);
+    r.mid.append(el("span", "vs-hint", "One player on each side"), btn("btn btn-primary wide big", "Start", () => {
+      if (rush !== r || r.started) return;
+      r.started = true;
+      r.mid.innerHTML = "";
+      duelCall(r, "Fight");
+      setTimeout(() => { if (rush === r) { r.live = true; vsAsk(r, 0); vsAsk(r, 1); } }, reduceMotion ? 0 : 750);
+    }), btn("btn wide", "Map", () => duelMap()));
   }
   // the Duel card on the Words tab: a slice of the night scene with your cat facing the next rival
   function navDuel() {

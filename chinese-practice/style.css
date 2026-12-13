@@ -1374,7 +1374,8 @@ body.arcade .link-btn { color: var(--muted); }
 .dm-pw { grid-column: 1 / -1; display: flex; gap: 6px; margin: 10px -16px 0; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
 .dm-pw::-webkit-scrollbar { display: none; }
 .dm-pw span { flex: none; padding: 4px 10px; border-radius: 999px; font-size: .78rem; font-weight: 800; white-space: nowrap; color: var(--gold-text); background: rgba(255, 194, 51, .14); border: 1.5px solid rgba(255, 194, 51, .35); }
-.dm-card > .btn { grid-column: 1 / -1; margin-top: 12px; }
+.dm-go { grid-column: 1 / -1; margin-top: 12px; display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.dm-go .btn { width: 100%; white-space: nowrap; }
 .dm-card .duel-pick { grid-column: 1 / -1; }
 
 /* the fight */
@@ -1430,7 +1431,7 @@ body.arcade .link-btn { color: var(--muted); }
 .duel-cat.foe .mascot { transform: scaleX(-1); }
 .duel-cat.foe.boss .mascot { transform: scale(-1.4, 1.4); transform-origin: 50% 88%; }
 .duel-cat.foe.in { animation: vsIn2 .4s cubic-bezier(.3, 1.4, .5, 1) both; }
-.duel-cat.ko { animation: duelKo .9s ease-in both; }
+.duel-cat.ko, .duel-cat.foe.in.ko { animation: duelKo .9s ease-in both; }
 @keyframes duelKo { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .duel-arena.shake2, .duel-arena.zoom, .duel-arena.running i, .duel-intro { animation: none; } }
 .duel-energy { display: flex; gap: 4px; margin-top: 6px; }
@@ -1486,3 +1487,26 @@ body.arcade .duel + .rush-stage .options:not(.pats) .opt { min-height: 72px; }
 .nv-strip.fill.two .nv-pic { align-self: auto; width: 54px; height: 54px; margin: 0; padding: 5px; }
 .nv-strip.fill.two .nv-title { padding: 0; }
 @media (prefers-reduced-motion: reduce) { .dm-node, .dm-node.now::before, .dm-you, .duel-title, .duel-call, .duel-verdict, .d-stars.pop i.on, .duel-pause { animation: none; } }
+/* two players on one phone held sideways: the whole screen is turned a quarter when the page itself is upright */
+.vs-wrap { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 35; display: flex; flex-direction: column; gap: 8px; padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); touch-action: none; -webkit-user-select: none; user-select: none; color: #fff; background: radial-gradient(120% 60% at 50% 100%, #5a2d8f 0, transparent 70%), linear-gradient(#120d30, #241a5c); }
+.vs-wrap.turn { width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); padding: 8px max(10px, env(safe-area-inset-bottom)) 8px max(10px, env(safe-area-inset-top)); }
+.vs-wrap .duel { margin: 0; flex: 0 0 47%; min-height: 0; }
+.vs-wrap .duel-arena { height: 100%; }
+.vs-wrap .duel-bars { grid-template-columns: minmax(0, 240px) 40px minmax(0, 240px); justify-content: space-between; }
+.vs-wrap .duel-call { top: 34%; }
+.duel-call.red { color: #ff9a6a; -webkit-text-stroke-color: #4a0c0c; text-shadow: 0 5px 0 #4a0c0c; }
+.vs-low { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.vs-pan { min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+.vs-pan.shake { animation: shake .35s ease both; }
+.vs-pan > .wface, .vs-pan > .rush-en { flex: 1; min-height: 0; margin: 0; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 1.25rem; font-weight: 800; text-align: center; line-height: 1.15; }
+.vs-pan .wface.big .pinyin { font-size: 1.5rem; }
+.vs-pan .wface .hanzi { font-size: 1rem; margin: 0; }
+.vs-pan .options { gap: 6px; }
+body.arcade .vs-pan .opt { min-height: 50px; padding: 4px 8px; font-size: .92rem; border-radius: 14px; box-shadow: 0 4px 0 #130d3a; }
+body.arcade .vs-pan .opt:active:not(:disabled) { transform: translateY(4px); }
+.vs-pan .duel-verdict { margin: auto; font-size: 2rem; }
+.vs-mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 190px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; text-align: center; }
+.vs-mid:empty { display: none; }
+.vs-hint { font-size: .9rem; font-weight: 800; color: var(--muted); }
+.vs-score { font-size: 2rem; line-height: 1; color: var(--gold); text-shadow: 0 3px 0 #7a3b00; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .vs-pan.shake { animation: none; } }
