@@ -760,7 +760,7 @@
       daily: {},         // "YYYY-MM-DD" -> seconds practiced
       metDays: [],       // days the goal was reached
       dialogs: {},       // dialogue id -> times completed
-      game: { best: 0, stage: 0, plays: 0, rush: 0 }, // Climb and Word Rush records (also race, drop and ghost once played)
+      game: { best: 0, stage: 0, plays: 0, rush: 0 }, // Climb and Duel records (duel, st and pw once played; rush, race, drop and ghost are from the removed games)
       words: {},         // word (characters) -> { box, due, seen, got, missed, known, flag, last, missAt }
       pat: {},           // pattern key -> { box, due, ok, seen, missed, missAt, last }
       dict: {},          // words and chunks the learner saved: characters -> [pinyin, short English, id of the phrase it came from]
@@ -816,6 +816,8 @@
     if (![1, 2, 3, 4].includes(out.settings.wlevel)) out.settings.wlevel = 1;
     if (!["new", "learning", "known"].includes(out.settings.wlist)) out.settings.wlist = "new";
     if (isObj(s.game)) ["best", "stage", "plays", "rush", "race", "drop", "duel"].forEach((k) => { if (Number.isFinite(s.game[k]) && s.game[k] > 0) out.game[k] = Math.floor(s.game[k]); });
+    if (isObj(s.game) && Array.isArray(s.game.st)) out.game.st = s.game.st.slice(0, 2000).map((x) => (x === 1 || x === 2 || x === 3 ? x : 0));
+    if (isObj(s.game) && Array.isArray(s.game.pw)) out.game.pw = s.game.pw.filter((x) => typeof x === "string").slice(0, 2000);
     if (isObj(s.game) && Array.isArray(s.game.ghost)) out.game.ghost = s.game.ghost.filter((x) => Number.isFinite(x) && x >= 0).slice(0, 12);
     if (out.settings.filter !== "all" && !CATEGORIES.includes(out.settings.filter)) out.settings.filter = "all";
     if (![0, 1, 2, 3].includes(out.settings.level)) out.settings.level = 0;
@@ -3076,24 +3078,11 @@
     });
   }
 
-  /* ---------------- word rush: 60 seconds of quick-fire words ---------------- */
+  /* ---------------- Duel: the word game (the variable keeps its old name, rush) ---------------- */
   let rush = null;
-  const RUSH_MS = 60000;
-  const RUSH_MEDALS = [[600, "Gold"], [350, "Silver"], [150, "Bronze"]];
-  function rushMedal(score) { const m = RUSH_MEDALS.find((x) => score >= x[0]); return m ? m[1] : ""; }
   function rushClean() {
     $("runCount").classList.remove("low");
     $("runFill").parentNode.classList.remove("timer", "low", "off");
-    document.querySelectorAll(".rush-float").forEach((n) => n.remove());
-  }
-  // a number that floats up from a spot on the screen and fades
-  function rushFloat(text, node, cls) {
-    if (reduceMotion || !node) return;
-    const r = node.getBoundingClientRect(), f = el("span", "rush-float" + (cls ? " " + cls : ""), text);
-    f.style.left = r.left + r.width / 2 + "px";
-    f.style.top = (cls ? r.bottom + 2 : r.top - 16) + "px";
-    document.body.appendChild(f);
-    setTimeout(() => f.remove(), 900);
   }
   // a short red flash around the screen edge when a life, a step or time is lost
   function gameFlash() {
@@ -3101,98 +3090,6 @@
     const f = el("div", "hit-flash");
     document.body.appendChild(f);
     setTimeout(() => f.remove(), 500);
-  }
-  function rushBanner(r, text) {
-    const b = el("div", "rush-banner", text);
-    r.box.appendChild(b);
-    setTimeout(() => b.remove(), 1000);
-  }
-  function rushCat(r, act) { const c = r.cat.firstElementChild; if (c && c.mk) mkPlay(c.mk, act); }
-  function rushMult(r) { return 1 + Math.min(3, Math.floor(r.streak / 5)); }
-  function rushHud(r) {
-    const m = rushMult(r), into = r.streak % 5;
-    r.multEl.textContent = "×" + m;
-    r.multEl.className = "rush-mult" + (m > 1 ? " on" : "") + (m >= 4 ? " max" : "");
-    [...r.pips.children].forEach((p, i) => p.classList.toggle("on", r.streak >= 15 || i < into));
-  }
-  function startRush() {
-    if (vocab().length < 8) { toast("Not enough words"); return; }
-    session = null; quiz = null; dlg = null; game = null; wsess = null;
-    const r = rush = { kind: "sprint", score: 0, streak: 0, top: 0, right: 0, level: 0, spent: 0, last: 0, missed: [], recent: [], lock: true, marks: [], real: 0 };
-    const ghost = (state.game.ghost || []).length ? state.game.ghost : null;
-    enterRun("words");
-    document.body.classList.add("arcade"); // the games get their own night scene, in light and dark mode alike
-    showRunPart("quizBox");
-    $("runFill").parentNode.classList.add("timer");
-    $("runFill").style.width = "100%";
-    $("runCount").textContent = RUSH_MS / 1000 + "s";
-    const box = r.box = $("quizBox");
-    box.innerHTML = "";
-    const hud = el("div", "rush-hud"), left = el("div", "rush-combo");
-    r.multEl = el("b", "rush-mult", "×1");
-    r.pips = el("span", "rush-pips");
-    for (let i = 0; i < 5; i++) r.pips.appendChild(el("i"));
-    left.append(r.multEl, r.pips);
-    r.cat = el("div", "rush-cat");
-    r.cat.innerHTML = mascot("happy", 64);
-    r.scoreEl = el("b", "rush-score", "0");
-    const side = el("div", "drop-right");
-    r.ghostEl = el("span", "rush-ghost");
-    side.append(r.scoreEl, r.ghostEl);
-    hud.append(left, r.cat, side);
-    r.stage = el("div", "rush-stage");
-    box.append(hud, r.stage);
-    mkMount(r.cat.firstElementChild, "enter");
-    const frame = (now) => {
-      if (rush !== r) return;
-      if (!r.lock) { const d = Math.min(now - r.last, 200); r.spent += d; r.real += d; } // pauses while an answer is shown or the app is away
-      r.last = now;
-      while (r.marks.length < 12 && r.real >= (r.marks.length + 1) * 5000) r.marks.push(r.score);
-      if (ghost) {
-        const d = Math.round((r.score - ghostAt(ghost, r.real)) / 10) * 10;
-        if (d !== r.gap) { r.gap = d; r.ghostEl.textContent = d > 0 ? d + " ahead" : d < 0 ? -d + " behind" : "Level with your best"; r.ghostEl.className = "rush-ghost" + (d > 0 ? " up" : d < 0 ? " down" : ""); }
-      }
-      const left = Math.max(0, 1 - r.spent / RUSH_MS), secs = Math.ceil(left * RUSH_MS / 1000);
-      $("runFill").style.width = left * 100 + "%";
-      if (secs !== r.secs) {
-        r.secs = secs;
-        const rc = $("runCount"), low = secs <= 10;
-        rc.textContent = secs + "s";
-        rc.classList.toggle("low", low);
-        $("runFill").parentNode.classList.toggle("low", low);
-        if (low && secs > 0 && !reduceMotion) { rc.classList.remove("beat"); void rc.offsetWidth; rc.classList.add("beat"); }
-      }
-      if (left <= 0) { rushOver(); return; }
-      requestAnimationFrame(frame);
-    };
-    const go = () => {
-      if (rush !== r) return;
-      r.last = performance.now();
-      rushNext();
-      requestAnimationFrame(frame);
-    };
-    rushCount(r, go);
-  }
-  // three, two, one
-  function rushCount(r, go, host) {
-    host = host || r.stage;
-    const run = () => { if (rush !== r) return; host.innerHTML = ""; go(); };
-    if (reduceMotion) return run();
-    let n = 3;
-    const step = () => {
-      if (rush !== r) return;
-      host.innerHTML = "";
-      host.appendChild(el("div", "rush-count", n ? String(n) : "Go"));
-      sfx(n ? "pick" : "start");
-      if (n-- > 0) setTimeout(step, 620); else setTimeout(run, 420);
-    };
-    step();
-  }
-  // your best run so far, as the score it had every five seconds: the run to beat
-  function ghostAt(g, spent) {
-    const k = Math.min(spent / 5000, g.length), lo = Math.floor(k);
-    const a = lo ? g[lo - 1] : 0, b = lo < g.length ? g[lo] : g[g.length - 1];
-    return a + (b - a) * (k - lo);
   }
   // starts on the commonest words and reaches further down the list as you keep scoring
   function rushPick(r) {
@@ -3208,110 +3105,9 @@
     }
     return v[Math.floor(Math.random() * reach)];
   }
-  function rushNext() {
-    const r = rush;
-    if (!r) return;
-    r.lock = false;
-    const w = rushPick(r);
-    r.recent.push(w);
-    if (r.recent.length > 10) r.recent.shift();
-    const dir = r.level >= 2 && Math.random() < 0.5 ? "en2zh" : "zh2en";
-    const st = r.stage;
-    st.innerHTML = "";
-    st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in");
-    rushHud(r);
-    if (dir === "en2zh") st.appendChild(el("div", "prompt-en rush-en", w.e));
-    else { st.appendChild(wordFace(w, true)); speak(w.h, true); }
-    const grid = optionGrid(w, dir, (ok) => {
-      if (rush !== r) return;
-      r.lock = true;
-      buzz(ok ? 6 : 30);
-      const hit = grid.querySelector(ok ? ".right" : ".wrong");
-      if (ok) {
-        const mult = rushMult(r), gain = 10 * mult;
-        r.right++;
-        r.streak++;
-        r.top = Math.max(r.top, r.streak);
-        r.score += gain;
-        if (r.right % 5 === 0) r.level++;
-        r.scoreEl.textContent = String(r.score);
-        r.scoreEl.classList.remove("bump"); void r.scoreEl.offsetWidth; r.scoreEl.classList.add("bump");
-        rushFloat("+" + gain, hit);
-        spark(hit);
-        rushHud(r);
-        if (r.streak % 5 === 0) { // a full combo: the multiplier steps up (to ×4) and the clock gives two seconds back
-          const now = rushMult(r);
-          r.spent = Math.max(0, r.spent - 2000);
-          sfx("stage");
-          rushBanner(r, now > mult ? "Combo ×" + now : "On fire");
-          rushFloat("+2s", $("runCount"), "time");
-          spark(r.multEl, ["#f5a524", "#ffd27a", "#ffffff"]);
-          rushCat(r, "spin");
-        } else { sfx("pair"); rushCat(r, "hop"); }
-      } else {
-        sfx("bad");
-        if (r.streak >= 5) rushBanner(r, "Combo lost");
-        r.streak = 0;
-        r.spent += 3000;
-        if (!r.missed.includes(w)) r.missed.push(w);
-        const rec = wprog(w.h);
-        rec.missed++;
-        noteMiss(rec);
-        rushHud(r);
-        rushFloat("-3s", $("runCount"), "bad");
-        gameFlash();
-        st.classList.remove("in"); void st.offsetWidth; st.classList.add("shake");
-        rushCat(r, "startle");
-      }
-      setTimeout(() => { if (rush === r) rushNext(); }, ok ? 300 : 1100);
-    });
-    st.appendChild(grid);
-  }
-  function rushOver() {
-    const r = rush;
-    if (!r) return;
-    rush = null;
-    rushClean();
-    const rec = state.game;
-    const before = rec.rush || 0, best = r.score > before;
-    if (best) { rec.rush = r.score; while (r.marks.length < 12) r.marks.push(r.score); rec.ghost = r.marks; }
-    save();
-    logSession("rush", r.right + r.missed.length, r.right, r.missed.map((w) => "w:" + w.h));
-    const sections = [];
-    if (r.missed.length) { const d = el("div", "words"); d.appendChild(wordChips(r.missed)); sections.push(["Missed", d]); }
-    const buttons = [["Play again", "btn-primary", startRush], ["Done", "", exitRun]];
-    if (r.missed.length) buttons.splice(1, 0, ["Practise missed", "", () => { const list = r.missed.slice(0, 10); list.forEach((w) => setFlag(w, true)); startWords({ only: list }); }]);
-    const medal = rushMedal(r.score), newMedal = medal && medal !== rushMedal(before);
-    const next = RUSH_MEDALS.slice().reverse().find((x) => r.score < x[0]);
-    panel({
-      title: newMedal ? medal + " medal" : best && r.score > 0 ? "New best score" : "Time's up",
-      text: next ? (next[0] - r.score) + " more for " + next[1] : "Gold. Nothing left to prove.",
-      mood: best && r.score > 0 ? "cheer" : "happy",
-      tiles: [["Score", String(r.score), "gold"], ["Best combo", String(r.top), "blue"], ["Best", String(rec.rush || 0), "green"]],
-      sections, cheer: (best && r.score > 0) || newMedal, perfect: newMedal, buttons
-    });
-  }
-
-  /* ---------------- word games: Race (against a rival) and Drop (catch the word) ---------------- */
-  // Both reuse the `rush` variable (r.kind says which), so leaving the screen clears them the same way.
-  // name, what it means, hue shift of the cat drawing, seconds the rival needs for one step
+  // the rivals: name, what it means (the two numbers belonged to the Race game and are unused)
   const RIVALS = [["Wūguī", "Tortoise", 150, 4.4], ["Xióngmāo", "Panda", 200, 3.8], ["Tùzi", "Rabbit", 260, 3.3], ["Hóuzi", "Monkey", 300, 2.9],
     ["Mǎ", "Horse", 90, 2.6], ["Lǎohǔ", "Tiger", 330, 2.3], ["Lǎoyīng", "Eagle", 230, 2.1], ["Lóng", "Dragon", 120, 1.9]];
-  const RACE_STEPS = 12;
-  const DROP_MEDALS = [[700, "Gold"], [400, "Silver"], [150, "Bronze"]];
-  function dropMedal(score) { const m = DROP_MEDALS.find((x) => score >= x[0]); return m ? m[1] : ""; }
-  function raceNext() { return RIVALS[Math.min(state.game.race || 0, RIVALS.length - 1)]; }
-  function gameStart(kind, extra) {
-    session = null; quiz = null; dlg = null; game = null; wsess = null;
-    const r = rush = Object.assign({ kind, score: 0, streak: 0, top: 0, right: 0, level: 0, missed: [], recent: [], lock: true }, extra);
-    enterRun("words");
-    document.body.classList.add("arcade");
-    showRunPart("quizBox");
-    r.box = $("quizBox");
-    r.box.innerHTML = "";
-    r.stage = el("div", "rush-stage");
-    return r;
-  }
   // one question: the prompt and the four answers, not yet on the page
   function gameAsk(r, done) {
     let w = rushPick(r);
@@ -3341,242 +3137,6 @@
     gameFlash();
   }
   function gameShake(node) { node.classList.remove("in", "shake"); void node.offsetWidth; node.classList.add("shake"); }
-  function gameEnd(r, o) {
-    rush = null;
-    rushClean();
-    save();
-    logSession("rush", r.right + r.missed.length, r.right, r.missed.map((w) => "w:" + w.h));
-    const sections = [];
-    if (r.missed.length) { const d = el("div", "words"); d.appendChild(wordChips(r.missed)); sections.push(["Missed", d]); }
-    const buttons = [[o.again, "btn-primary", o.fn], ["Done", "", exitRun]];
-    if (r.missed.length) buttons.splice(1, 0, ["Practise missed", "", () => { const list = r.missed.slice(0, 10); list.forEach((w) => setFlag(w, true)); startWords({ only: list }); }]);
-    panel({ title: o.title, text: o.text, mood: o.win ? "cheer" : "happy", tiles: o.tiles, sections, cheer: o.win, perfect: o.big, buttons });
-  }
-
-  // Race: twelve right answers to the finish line; the rival never stops running
-  function startRace() {
-    if (vocab().length < 8) { toast("Not enough words"); return; }
-    const i = Math.min(state.game.race || 0, RIVALS.length - 1), rv = RIVALS[i];
-    const r = gameStart("race", { i, rv, me: 0, him: 0, level: Math.min(i, 3), last: 0 });
-    setRunProgress(0, RACE_STEPS);
-    const track = el("div", "race"), hud = el("div", "race-hud"), scene = el("div", "race-scene");
-    r.placeEl = el("b", "race-place first", "1st");
-    r.gapEl = el("span", "race-gap", "Neck and neck");
-    hud.append(r.placeEl, r.gapEl);
-    const lane = (name, hue) => {
-      const l = el("div", "race-lane"), cat = el("div", "race-cat");
-      cat.innerHTML = mascot("happy", 42);
-      if (hue) {
-        const m = cat.firstElementChild;
-        cat.classList.add("rival");
-        m.style.filter = "hue-rotate(" + hue + "deg)";
-        m.style.animationDuration = Math.round(rv[3] * 90) + "ms"; // a faster rival also trots faster
-      }
-      l.append(el("span", "race-tag", name), cat, el("i", "race-flag"));
-      scene.appendChild(l);
-      return cat;
-    };
-    r.himEl = lane(rv[0] + " · " + rv[1], rv[2]);
-    r.meEl = lane("You");
-    track.append(hud, scene);
-    r.box.append(track, r.stage);
-    mkMount(r.meEl.firstElementChild, "enter");
-    const place = (node, steps) => { node.style.transform = "translateX(" + Math.min(1, steps / RACE_STEPS) * (node.parentNode.clientWidth - 62) + "px)"; };
-    r.place = () => { place(r.meEl, r.me); setRunProgress(r.me, RACE_STEPS); };
-    const standing = () => {
-      const lead = r.me - r.him, n = Math.ceil(Math.abs(lead)), txt = Math.abs(lead) < 0.5 ? "Neck and neck" : n + (lead > 0 ? " ahead" : " behind");
-      if (txt === r.gapTxt) return;
-      r.gapTxt = txt;
-      r.gapEl.textContent = txt;
-      const first = lead >= -0.5;
-      if (first !== r.first) {
-        r.first = first;
-        r.placeEl.textContent = first ? "1st" : "2nd";
-        r.placeEl.className = "race-place" + (first ? " first" : "");
-        if (!reduceMotion) { void r.placeEl.offsetWidth; r.placeEl.classList.add("swap"); }
-      }
-    };
-    const frame = (now) => {
-      if (rush !== r) return;
-      r.him += Math.min(now - r.last, 200) / (rv[3] * 1000); // stands still while the app is away
-      r.last = now;
-      place(r.himEl, r.him);
-      standing();
-      if (r.him >= RACE_STEPS) { raceOver(false); return; }
-      requestAnimationFrame(frame);
-    };
-    const count = () => rushCount(r, () => { r.last = performance.now(); raceAsk(); requestAnimationFrame(frame); });
-    if (reduceMotion) return count();
-    // the two racers face each other before the countdown
-    const vs = el("div", "vs"), side = (name, hue) => {
-      const d = el("div", "vs-side");
-      d.innerHTML = mascot("happy", 84);
-      if (hue) d.firstElementChild.style.filter = "hue-rotate(" + hue + "deg)";
-      d.appendChild(el("b", null, name));
-      return d;
-    };
-    vs.append(side("You"), el("i", "vs-mark", "VS"), side(rv[0], rv[2]));
-    r.stage.appendChild(vs);
-    sfx("stage");
-    setTimeout(() => { if (rush === r) count(); }, 1500);
-  }
-  function raceAsk() {
-    const r = rush;
-    if (!r) return;
-    const st = r.stage;
-    const q = gameAsk(r, (ok, hit) => {
-      if (ok) {
-        r.right++;
-        r.me++;
-        r.streak++;
-        r.top = Math.max(r.top, r.streak);
-        if (r.right % 5 === 0) r.level++;
-        sfx("pair");
-        rushFloat("+1", hit);
-        rushCat({ cat: r.meEl }, "hop");
-      } else {
-        r.me = Math.max(0, r.me - 1); // a miss costs a step, and the rival keeps going while you look at the answer
-        r.streak = 0;
-        sfx("bad");
-        rushFloat("-1", hit, "bad");
-        gameShake(st);
-        rushCat({ cat: r.meEl }, "startle");
-      }
-      r.place();
-      if (r.me >= RACE_STEPS) { setTimeout(() => { if (rush === r) raceOver(true); }, 450); return; }
-      setTimeout(() => { if (rush === r) raceAsk(); }, ok ? 220 : 1100);
-    });
-    st.innerHTML = "";
-    st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in");
-    st.append(q.prompt, q.grid);
-  }
-  function raceOver(win) {
-    const r = rush;
-    if (!r) return;
-    const rec = state.game, first = win && r.i === (rec.race || 0) && r.i < RIVALS.length;
-    if (first) rec.race = r.i + 1;
-    const beaten = Math.min(rec.race || 0, RIVALS.length), next = RIVALS[beaten], short = Math.max(1, Math.ceil(RACE_STEPS - r.me));
-    const lead = Math.max(1, Math.floor(RACE_STEPS - r.him));
-    sfx(win ? "perfect" : "over");
-    gameEnd(r, {
-      title: win ? "You beat " + r.rv[0] : r.rv[0] + " wins",
-      text: win ? (next ? "Next up: " + next[0] + ", the " + next[1].toLowerCase() + "." : "Every rival beaten.") : "You were " + plural(short, "step") + " short.",
-      win, big: first,
-      tiles: [[win ? "Won by" : "Short by", String(win ? lead : short), "gold"], ["Right", String(r.right), "blue"], ["Rivals beaten", beaten + "/" + RIVALS.length, "green"]],
-      again: win ? (next ? "Next rival" : "Race again") : "Rematch", fn: startRace
-    });
-  }
-
-  // Drop: the word falls; answer before it lands. Three lives, and it falls faster as you go.
-  function startDrop() {
-    if (vocab().length < 8) { toast("Not enough words"); return; }
-    const r = gameStart("drop", { lives: 3 });
-    $("runFill").style.width = "0%";
-    $("runCount").textContent = "Speed 1";
-    const hud = el("div", "rush-hud"), left = el("div", "rush-combo");
-    r.hearts = el("div", "hearts");
-    r.multEl = el("b", "rush-mult", "×1");
-    r.pips = el("span", "rush-pips");
-    for (let i = 0; i < 5; i++) r.pips.appendChild(el("i"));
-    left.append(r.hearts, r.pips);
-    r.cat = el("div", "rush-cat");
-    r.cat.innerHTML = mascot("happy", 64);
-    const right = el("div", "drop-right");
-    r.scoreEl = el("b", "rush-score", "0");
-    right.append(r.scoreEl, r.multEl);
-    hud.append(left, r.cat, right);
-    r.field = el("div", "drop-field");
-    r.stage.classList.add("drop-stage");
-    r.box.append(hud, r.field, r.stage);
-    mkMount(r.cat.firstElementChild, "enter");
-    dropHud(r);
-    r.vis = () => { if (rush !== r) return document.removeEventListener("visibilitychange", r.vis); if (r.anim && !r.lock) { if (document.hidden) r.anim.pause(); else r.anim.play(); } };
-    document.addEventListener("visibilitychange", r.vis);
-    r.stage.hidden = true;
-    r.field.appendChild(el("div", "rush-count"));
-    rushCount(r, () => { r.stage.hidden = false; dropAsk(); }, r.field);
-  }
-  function dropHud(r) {
-    r.hearts.innerHTML = "";
-    for (let i = 0; i < 3; i++) { const h = el("span", i < r.lives ? "" : "lost"); h.innerHTML = ICON.heart; r.hearts.appendChild(h); }
-    r.hearts.setAttribute("aria-label", r.lives + " of 3 lives left");
-    rushHud(r);
-    r.scoreEl.textContent = String(r.score);
-    $("runCount").textContent = "Speed " + (r.level + 1);
-    $("runFill").style.width = (r.right % 4) / 4 * 100 + "%";
-  }
-  function dropAsk() {
-    const r = rush;
-    if (!r) return;
-    r.lock = false;
-    const st = r.stage, f = r.field;
-    const lose = (item) => {
-      r.lives--;
-      r.streak = 0;
-      sfx(r.lives > 0 ? "bad" : "over");
-      item.classList.add("lost");
-      r.hearts.classList.remove("hit"); void r.hearts.offsetWidth; r.hearts.classList.add("hit");
-      rushCat(r, "startle");
-      dropHud(r);
-      setTimeout(() => { if (rush === r) { if (r.lives > 0) dropAsk(); else dropOver(); } }, 1200);
-    };
-    const item = el("div", "drop-item"), chip = el("div", "drop-chip"), floor = el("i", "drop-floor");
-    item.appendChild(chip);
-    const q = gameAsk(r, (ok, hit) => {
-      r.lock = true;
-      floor.style.animationPlayState = "paused";
-      const t = r.anim.currentTime || 0, leftPart = Math.max(0, 1 - t / r.fall);
-      r.anim.pause();
-      if (!ok) { gameShake(st); return lose(item); }
-      const mult = rushMult(r), gain = (10 + Math.round(10 * leftPart)) * mult; // the higher you catch it, the more it is worth
-      r.right++;
-      r.streak++;
-      r.top = Math.max(r.top, r.streak);
-      r.score += gain;
-      if (r.right % 4 === 0) r.level++;
-      item.classList.add("caught");
-      r.scoreEl.classList.remove("bump"); void r.scoreEl.offsetWidth; r.scoreEl.classList.add("bump");
-      rushFloat("+" + gain, hit);
-      if (r.streak % 5 === 0) { sfx("stage"); rushBanner(r, "Combo ×" + rushMult(r)); spark(r.multEl, ["#f5a524", "#ffd27a", "#ffffff"]); rushCat(r, "spin"); }
-      else { sfx("pair"); rushCat(r, "hop"); }
-      dropHud(r);
-      setTimeout(() => { if (rush === r) dropAsk(); }, 320);
-    });
-    chip.appendChild(q.prompt);
-    f.innerHTML = "";
-    f.append(floor, item);
-    st.innerHTML = "";
-    st.appendChild(q.grid);
-    r.fall = Math.max(2600, 7500 - r.level * 550);
-    floor.style.animationDuration = r.fall + "ms";
-    const drop = Math.max(0, f.clientHeight - item.offsetHeight - 6);
-    r.anim = item.animate([{ transform: "translateY(0)" }, { transform: "translateY(" + drop + "px)" }], { duration: r.fall, easing: "cubic-bezier(.45, 0, .9, .7)", fill: "forwards" });
-    r.anim.onfinish = () => {
-      if (rush !== r || r.lock) return;
-      r.lock = true;
-      q.grid.dataset.done = "1";
-      [...q.grid.children].forEach((n) => { n.disabled = true; });
-      q.grid.querySelector("[data-ok]").classList.add("right");
-      buzz(30);
-      gameMiss(r, q.w);
-      lose(item);
-    };
-  }
-  function dropOver() {
-    const r = rush;
-    if (!r) return;
-    const rec = state.game, before = rec.drop || 0, best = r.score > before;
-    if (best) rec.drop = r.score;
-    const medal = dropMedal(r.score), newMedal = medal && medal !== dropMedal(before);
-    const next = DROP_MEDALS.slice().reverse().find((x) => r.score < x[0]);
-    gameEnd(r, {
-      title: newMedal ? medal + " medal" : best && r.score > 0 ? "New best score" : "Out of lives",
-      text: next ? (next[0] - r.score) + " more for " + next[1] : "Gold. Nothing left to prove.",
-      win: (best && r.score > 0) || newMedal, big: newMedal,
-      tiles: [["Score", String(r.score), "gold"], ["Caught", String(r.right), "blue"], ["Best", String(rec.drop || 0), "green"]],
-      again: "Play again", fn: startDrop
-    });
-  }
   // Duel: a battle that runs by itself. Both cats attack all the time; a right answer is your special move.
   // Fighting poses for the cat rig (same shape as MK_ACTS above; the rival is the same rig, mirrored).
   Object.assign(MK_ACTS, {
@@ -3670,13 +3230,13 @@
       } };
     }
   });
-  // name, what it does, effect, true when it can be owned only once
+  // name, what it does, effect on the fight at its start, true when it can be owned only once. Won powers are kept for good.
   const POWERS = [
     ["Sharp claws", "Special attacks hit 25% harder", (r) => { r.pow += 0.25; }],
-    ["Thick fur", "+30 health, filled up", (r) => { r.max += 30; r.hp += 30; }],
-    ["Fish snack", "Heal 50 health now", (r) => { r.hp = Math.min(r.max, r.hp + 50); }],
-    ["Quick paws", "Your own shots come 25% faster", (r) => { r.autoEvery *= 0.75; }],
-    ["Shield", "Blocks the first heavy attack of every round", (r) => { r.shield = true; }, true],
+    ["Thick fur", "30 more health", (r) => { r.max += 30; }],
+    ["Head start", "Start every fight with 2 energy", (r) => { r.head += 2; }, true],
+    ["Quick paws", "Your own shots come 20% faster", (r) => { r.autoEvery *= 0.8; }],
+    ["Shield", "Blocks the first heavy attack of a fight", (r) => { r.shield = true; }, true],
     ["Double shot", "You throw two mandarins at a time", (r) => { r.double = true; }, true],
     ["Bite back", "Special attacks heal 4 health", (r) => { r.leech += 4; }],
     ["Long stun", "A parry stuns the rival 1 second longer", (r) => { r.stun += 1000; }],
@@ -3693,7 +3253,7 @@
     { l: ["feather", "drop", 3, 1300, 2, 11], h: ["dive", 26] },
     { l: ["fire", "line", 5, 1200, 1, 11], h: ["breath", 30] }
   ];
-  const DUEL_H = 250;
+  let DUEL_H = 290; // the arena height, read from the page when a fight starts
   function duelGeo(r) { const W = r.arena.clientWidth, g = DUEL_H - 20; return { W, g, mx: W * 0.2, fx: W * 0.8, y: g - 28 }; } // g is the ground line; the feet end at 88% of a fighter's box, so the box sits 10 px below it
   function duelRig(node) { const m = node.firstElementChild; return m && m.mk; }
   function duelAct(node, name) { const g = duelRig(node); if (g) mkPlay(g, name); }
@@ -3772,7 +3332,7 @@
       duelAct(r.meEl, "fKo");
       r.meEl.classList.add("ko");
       if (!big) sfx("over");
-      setTimeout(() => { if (rush === r) duelOver(); }, 1000);
+      setTimeout(() => { if (rush === r) duelLose(r); }, 1000);
     }
   }
   function duelBars(r) {
@@ -3790,24 +3350,16 @@
     return out;
   }
   function duelFoe(r) {
-    const n = ++r.round, i = (n - 1) % RIVALS.length, rv = RIVALS[i], boss = n % 4 === 0, mul = 1 + 0.12 * (n - 1), mv = MOVES[i];
-    r.foeMax = r.foeHp = Math.round((70 + 30 * (n - 1)) * (boss ? 1.6 : 1));
-    r.f = { mv, mul, boss, lightT: 900, heavyT: 4200, heavyEvery: Math.max(5000, 8500 - 300 * (n - 1)), wind: 0, stagger: 0, again: false };
+    const s = r.s;
+    r.foeMax = r.foeHp = s.hp;
+    r.f = { mv: MOVES[s.i], mul: s.mul, boss: s.boss, lightT: 900, heavyT: 4200, heavyEvery: Math.max(5000, 8500 - 300 * (s.n - 1)), wind: 0, stagger: 0, again: false };
     r.guard = !!r.shield;
-    r.burn = 0;
-    r.level = n - 1;
-    r.foeName.textContent = rv[0] + (boss ? " · boss" : "");
-    r.foeEl.className = "duel-cat foe in" + (boss ? " boss" : "");
-    r.foeEl.innerHTML = mascot("happy", 76, FIGHTERS[i]);
-    r.foeFace.innerHTML = mascot("happy", 30, FIGHTERS[i]);
-    ["z0", "z1", "z2", "z3"].forEach((z) => r.arena.classList.remove(z));
-    r.arena.classList.add("z" + Math.floor((n - 1) / 2) % 4);
-    const strip = el("div", "duel-intro" + (boss ? " boss" : ""));
-    strip.append(el("b", null, rv[0]), el("span", null, (boss ? "Boss · " : "") + rv[1]));
-    r.arena.appendChild(strip);
-    setTimeout(() => strip.remove(), 1700);
+    r.foeName.textContent = s.rv[0];
+    r.foeEl.className = "duel-cat foe in" + (s.boss ? " boss" : "");
+    r.foeEl.innerHTML = mascot("happy", 76, FIGHTERS[s.i]);
+    r.foeFace.innerHTML = mascot("happy", 30, FIGHTERS[s.i]);
+    r.arena.classList.add("z" + s.zone);
     mkMount(r.foeEl.firstElementChild);
-    $("runCount").textContent = "Round " + n;
     duelBars(r);
   }
   // the rival's light attack
@@ -3851,7 +3403,7 @@
       f.heavyT = f.heavyEvery;
       f.stagger = 2000 + r.stun;
       duelAct(r.foeEl, "fStagger");
-      rushBanner(r, "Parry");
+      duelCall(r, "Parry", "blue");
       r.fx.push({ k: "ring", x: G.fx, y: G.y, r0: 16, r1: 80, col: "#7fd4ff", w: 6, age: 0, life: 360 });
       r.fx.push({ k: "star", x: G.fx - 26, y: G.y - 6, col: "#7fd4ff", size: 46, rot: 0.4, age: 0, life: 260 });
       if (!reduceMotion) r.slow = 160;
@@ -3862,7 +3414,7 @@
     if (r.energy >= 5) {
       r.energy = 0;
       duelAct(r.meEl, "fCast");
-      rushBanner(r, "Citrus beam");
+      duelCall(r, "Citrus beam");
       sfx("perfect");
       r.fx.push({ k: "charge", x: G.mx + 30, y: G.y - 12, age: 0, life: 300 });
       duelAfter(r, 300, () => { r.fx.push({ k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 }); duelShake(r); duelZoom(r); });
@@ -4158,49 +3710,178 @@
       if (dead) { const j = r.fx.indexOf(s); if (j >= 0) { r.fx.splice(j, 1); if (j <= i) i--; } }
     }
   }
-  function startDuel() {
+  // big game text over the arena ("Fight", "Parry", "Citrus beam"): no box, it belongs to the scene
+  function duelCall(r, text, cls) {
+    const c = el("div", "duel-call" + (cls ? " " + cls : ""), text);
+    r.scene.appendChild(c);
+    setTimeout(() => c.remove(), 1000);
+  }
+  /* The journey. Stage n fights rival (n - 1) % 8; every fourth stage is a boss; the scenery changes every two stages.
+     Kept in state.game: duel = stages cleared, st = stars per stage, pw = names of the powers won (they stay for good). */
+  const DUEL_ZONES = ["Bamboo forest", "Night market", "Mountain pass", "Temple"];
+  const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.5 1.2 6.4L12 17.1l-5.7 3.1 1.2-6.4L2.8 9.3l6.4-.8z"/></svg>';
+  function duelStage(n) {
+    const i = (n - 1) % RIVALS.length, boss = n % 4 === 0;
+    return { n, i, boss, rv: RIVALS[i], zone: Math.floor((n - 1) / 2) % 4, mul: 1 + 0.12 * (n - 1), hp: Math.round((120 + 30 * (n - 1)) * (boss ? 1.6 : 1)) };
+  }
+  function duelRec() {
+    const g = state.game;
+    if (!Array.isArray(g.st)) g.st = [];
+    if (!Array.isArray(g.pw)) g.pw = [];
+    for (let k = 0; k < (g.duel || 0); k++) if (!g.st[k]) g.st[k] = 1; // stages won before stars existed count one star
+    return g;
+  }
+  function starRow(n, cls) {
+    const d = el("span", "d-stars" + (cls ? " " + cls : ""));
+    for (let k = 0; k < 3; k++) { const s = el("i", k < n ? "on" : ""); s.innerHTML = STAR; d.appendChild(s); }
+    return d;
+  }
+  function powerLine(list) {
+    const count = {};
+    list.forEach((x) => { count[x] = (count[x] || 0) + 1; });
+    return Object.keys(count).map((x) => x + (count[x] > 1 ? " ×" + count[x] : "")).join(" · ");
+  }
+  // every Duel screen is drawn into the same box, in the night scene, without the usual session header
+  function duelShell() {
+    session = null; quiz = null; dlg = null; game = null; wsess = null; rush = null;
+    if (!document.body.classList.contains("arcade")) { enterRun("words"); document.body.classList.add("arcade"); }
+    showRunPart("quizBox");
+    const box = $("quizBox");
+    box.innerHTML = "";
+    return box;
+  }
+  // three powers to choose from; the one picked is kept for every later fight
+  function duelPowers(then) {
+    const g = duelRec(), wrap = el("div", "duel-pick"), pick = el("div", "options pats");
+    wrap.appendChild(el("div", "duel-lead", "Choose a power"));
+    shuffle(POWERS.filter((p) => !(p[3] && g.pw.includes(p[0])))).slice(0, 3).forEach((p) => {
+      const b = btn("opt", null, () => {
+        if (pick.dataset.done) return;
+        pick.dataset.done = "1";
+        g.pw.push(p[0]);
+        save();
+        sfx("ok");
+        b.classList.add("right");
+        setTimeout(() => { wrap.innerHTML = ""; wrap.appendChild(el("div", "duel-got", p[0])); then(); }, 420);
+      });
+      b.append(el("b", null, p[0]), el("span", null, p[1]));
+      pick.appendChild(b);
+    });
+    wrap.appendChild(pick);
+    return wrap;
+  }
+  // the map: eight stages on a path through the four places, the one to fight next marked by your cat
+  function duelMap(sel) {
+    const box = duelShell(), g = duelRec(), done = g.duel || 0, next = done + 1;
+    sel = Math.max(1, Math.min(sel || next, next));
+    const ch = Math.floor((sel - 1) / 8), first = ch * 8 + 1, chapters = Math.floor(done / 8) + 1;
+    const wrap = el("div", "dm"), head = el("div", "dm-head"), mid = el("div", "dm-mid");
+    const back = btn("dm-btn", null, exitRun);
+    back.innerHTML = ICON.cross;
+    back.setAttribute("aria-label", "Close");
+    const total = el("span", "dm-total");
+    total.innerHTML = STAR;
+    total.appendChild(document.createTextNode(g.st.reduce((a, b) => a + (b || 0), 0)));
+    if (chapters > 1) { // earlier journeys stay open for more stars
+      const turn = (d, ok) => { const b = btn("dm-turn" + (d < 0 ? " prev" : ""), null, () => duelMap(d < 0 ? first - 8 : Math.min(next, first + 8))); b.innerHTML = ICON.chevron; b.disabled = !ok; b.setAttribute("aria-label", d < 0 ? "Earlier journey" : "Later journey"); return b; };
+      mid.append(turn(-1, ch > 0), el("b", "dm-title", "Journey " + (ch + 1)), turn(1, ch < chapters - 1));
+    } else mid.appendChild(el("b", "dm-title", "Duel"));
+    head.append(back, mid, total);
+    const path = el("div", "dm-path"), xs = [40, 70, 40, 70, 40, 70, 40, 70], at = (k) => [xs[k], 89 - 11.2 * k];
+    for (let z = 3; z >= 0; z--) { const band = el("div", "dm-band z" + z); band.append(el("i", "duel-mid"), el("span", null, DUEL_ZONES[z])); path.appendChild(band); }
+    const curve = (a, b) => { let d = "M" + at(a).join(" "); for (let k = a; k < b; k++) { const p = at(k), q = at(k + 1), my = (p[1] + q[1]) / 2; d += " C" + p[0] + " " + my + " " + q[0] + " " + my + " " + q[0] + " " + q[1]; } return d; };
+    const reached = Math.max(0, Math.min(7, next - first));
+    const line = el("div", "dm-line");
+    line.innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="' + curve(0, 7) + '"/>' + (reached ? '<path class="on" d="' + curve(0, reached) + '"/>' : "") + "</svg>";
+    path.appendChild(line);
+    const card = el("div", "dm-card"), nodes = [];
+    const draw = (n) => {
+      const s = duelStage(n), cleared = n <= done;
+      nodes.forEach((b) => b.classList.toggle("sel", b.n === n));
+      card.innerHTML = "";
+      if (g.pw.length < done) { card.appendChild(duelPowers(() => setTimeout(() => draw(n), 500))); return; } // a power still to choose
+      const info = el("div", "dm-info"), face = el("span", "dm-rival" + (s.boss ? " boss" : ""));
+      info.append(el("span", "dm-stage" + (s.boss ? " boss" : ""), (s.boss ? "Boss · " : "") + "Stage " + n), el("b", "dm-name", s.rv[0]), el("span", "dm-sub", s.rv[1] + " · " + DUEL_ZONES[s.zone]));
+      if (cleared) info.appendChild(starRow(g.st[n - 1] || 1));
+      face.innerHTML = mascot("happy", 68, FIGHTERS[s.i]);
+      card.append(info, face);
+      if (g.pw.length) { const pw = el("div", "dm-pw"); powerLine(g.pw).split(" · ").forEach((x) => pw.appendChild(el("span", null, x))); card.appendChild(pw); }
+      card.appendChild(btn("btn btn-primary wide big", cleared ? "Fight again" : "Fight", () => startDuel(n)));
+      swapIn(card);
+    };
+    for (let k = 0; k < 8; k++) {
+      const n = first + k, s = duelStage(n), kind = n <= done ? "done" : n === next ? "now" : "lock", p = at(k);
+      const b = btn("dm-node " + kind + (s.boss ? " boss" : ""), null, () => { if (n > next) { b.classList.remove("no"); void b.offsetWidth; b.classList.add("no"); return; } draw(n); });
+      b.n = n;
+      b.style.left = p[0] + "%";
+      b.style.top = p[1] + "%";
+      b.style.animationDelay = k * 45 + "ms";
+      b.setAttribute("aria-label", "Stage " + n + ", " + s.rv[1] + (kind === "lock" ? ", locked" : ""));
+      const face = el("span", "dm-face");
+      face.innerHTML = mascot("happy", s.boss ? 50 : 42, FIGHTERS[s.i]);
+      b.appendChild(face);
+      if (kind === "done") b.appendChild(starRow(g.st[n - 1] || 1, "sm"));
+      path.appendChild(b);
+      nodes.push(b);
+      if (kind === "now") { const you = el("span", "dm-you"); you.innerHTML = mascot("happy", 40); you.style.left = p[0] + "%"; you.style.top = p[1] + "%"; path.appendChild(you); }
+    }
+    wrap.append(head, path, card);
+    box.appendChild(wrap);
+    draw(sel);
+  }
+  function startDuel(n, deck, ran) {
     if (vocab().length < 8) { toast("Not enough words"); return; }
-    const r = gameStart("duel", { hp: 100, max: 100, pow: 1, autoEvery: 1100, autoT: 600, leech: 0, stun: 0, round: 0, won: 0, energy: 0, dizzy: 0, burn: 0, sim: 0, stop: 0, last: 0, live: false, fx: [], q: [], owned: [], deck: [] });
-    $("runFill").parentNode.classList.add("off");
-    const scene = el("div", "duel"), bars = el("div", "duel-bars"), arena = el("div", "duel-arena");
+    const box = duelShell(), g = duelRec(), s = duelStage(n);
+    const r = rush = { kind: "duel", n, s, box, hp: 100, max: 100, pow: 1, autoEvery: 1100, autoT: 600, leech: 0, stun: 0, head: 0, energy: 0, dizzy: 0, burn: 0, sim: 0, stop: 0, slow: 0, last: 0,
+      live: false, paused: false, over: false, fx: [], q: [], deck: [], streak: 0, top: 0, right: 0, level: n - 1, missed: [], recent: [], lock: true };
+    g.pw.forEach((name) => { const p = POWERS.find((x) => x[0] === name); if (p) p[2](r); });
+    r.hp = r.max;
+    r.energy = Math.min(4, r.head);
+    const scene = r.scene = el("div", "duel"), bars = el("div", "duel-bars"), arena = r.arena = el("div", "duel-arena");
     const side = (name, foe) => {
       const d = el("div", "duel-side" + (foe ? " foe" : "")), top = el("div", "duel-top"), nm = el("b", null, name), num = el("span"), hp = el("div", "duel-hp"), fill = el("i"), face = el("span", "duel-face");
       top.append(face, nm, num);
       hp.append(el("b"), fill);
       d.append(top, hp);
-      bars.appendChild(d);
       return [d, nm, num, fill, face];
     };
     const a = side("You"), b = side("", true);
     r.meNum = a[2]; r.meBar = a[3];
     r.foeName = b[1]; r.foeNum = b[2]; r.foeBar = b[3]; r.foeFace = b[4];
     a[4].innerHTML = mascot("happy", 30);
-    r.pips = el("span", "rush-pips duel-energy");
+    r.pips = el("span", "duel-energy");
     for (let i = 0; i < 5; i++) r.pips.appendChild(el("i"));
-    r.powers = el("div", "duel-powers");
-    a[0].append(r.pips, r.powers);
+    a[0].appendChild(r.pips);
+    const pause = btn("duel-pause-btn", null, () => duelPause(r));
+    pause.innerHTML = "<i></i><i></i>";
+    pause.setAttribute("aria-label", "Pause");
+    bars.append(a[0], pause, b[0]);
     r.meEl = el("div", "duel-cat me");
     r.meEl.innerHTML = mascot("happy", 76);
-    r.cat = r.meEl;
     r.foeEl = el("div", "duel-cat foe");
     r.cv = el("canvas", "duel-fx");
     r.ctx = r.cv.getContext("2d");
     r.dpr = Math.min(2, window.devicePixelRatio || 1);
-    arena.append(el("i", "duel-far"), el("i", "duel-mid"), el("i", "duel-ground"), r.meEl, r.foeEl, r.cv);
-    r.arena = arena;
-    scene.append(bars, arena);
-    r.box.append(scene, r.stage);
-    mkMount(r.meEl.firstElementChild, "enter");
+    const title = el("div", "duel-title" + (s.boss ? " boss" : ""));
+    title.append(el("span", null, (s.boss ? "Boss · " : "") + "Stage " + n), el("b", null, s.rv[0]), el("span", null, s.rv[1] + " · " + DUEL_ZONES[s.zone]));
+    arena.append(el("i", "duel-far"), el("i", "duel-mid"), el("i", "duel-ground"), r.meEl, r.foeEl, r.cv, title);
+    scene.append(arena, bars);
+    r.stage = el("div", "rush-stage in");
+    box.append(scene, r.stage);
+    DUEL_H = arena.clientHeight || 290;
+    mkMount(r.meEl.firstElementChild, ran ? undefined : "enter");
     duelFoe(r);
     const frame = (now) => {
       if (rush !== r) return;
       let dt = Math.min(now - r.last, 50);
       r.last = now;
-      if (r.slow > 0) { r.slow -= dt; dt *= 0.3; } // slow motion on a parry and on the last hit
-      if (r.stop > 0) r.stop -= dt;
-      else {
-        if (r.live && !document.hidden) duelTick(r, dt);
-        if (r.ctx) duelDraw(r, dt);
+      if (!r.paused) {
+        if (r.slow > 0) { r.slow -= dt; dt *= 0.3; } // slow motion on a parry and on the last hit
+        if (r.stop > 0) r.stop -= dt;
+        else {
+          if (r.live && !document.hidden) duelTick(r, dt);
+          if (r.ctx) duelDraw(r, dt);
+        }
       }
       requestAnimationFrame(frame);
     };
@@ -4208,9 +3889,28 @@
     requestAnimationFrame(frame);
     // the words of this fight and what they mean, before anything starts
     const list = el("div", "words");
-    list.appendChild(wordChips(duelWords(r, 10)));
-    r.stage.append(el("div", "duel-won", "Your words for this fight"), list,
-      btn("btn btn-primary wide big duel-go", "Fight", () => { if (rush === r) rushCount(r, () => { r.live = true; duelAsk(); }); }));
+    if (deck && deck.length) r.deck = deck.slice(); else duelWords(r, 10);
+    list.appendChild(wordChips(r.deck));
+    r.stage.classList.add("prep");
+    r.stage.append(el("div", "duel-lead", "Your words for this fight"), list, btn("btn btn-primary wide big duel-go", "Fight", () => {
+      if (rush !== r || r.started) return;
+      r.started = true;
+      leave(title, 200);
+      r.stage.innerHTML = "";
+      r.stage.classList.remove("prep");
+      duelCall(r, "Fight");
+      setTimeout(() => { if (rush === r) { r.live = true; duelAsk(); } }, reduceMotion ? 0 : 750);
+    }));
+  }
+  function duelPause(r) {
+    if (rush !== r || r.paused || r.over) return;
+    r.paused = true;
+    const ov = el("div", "duel-pause"), card = el("div", "duel-pause-card");
+    card.append(el("b", null, "Paused"),
+      btn("btn btn-primary wide big", "Resume", () => { r.paused = false; r.last = performance.now(); ov.remove(); }),
+      btn("btn wide", "Leave the fight", () => duelMap(r.n)));
+    ov.appendChild(card);
+    r.box.appendChild(ov);
   }
   function duelAsk() {
     const r = rush;
@@ -4227,12 +3927,15 @@
     st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in");
     st.append(q.prompt, q.grid);
   }
+  function duelLog(r) {
+    save();
+    logSession("rush", r.right + r.missed.length, r.right, r.missed.map((w) => "w:" + w.h));
+  }
   function duelWin(r) {
     r.live = false;
     r.lock = true;
+    r.over = true;
     r.q = [];
-    r.won++;
-    r.hp = Math.min(r.max, r.hp + 15);
     duelAct(r.foeEl, "fKo");
     r.foeEl.classList.add("ko");
     setTimeout(() => { if (rush === r) duelAct(r.meEl, "fWin"); }, 420);
@@ -4242,78 +3945,63 @@
     duelBurst(r, G.fx, G.y, "#ffc233", 26, 0.3);
     r.fx.push({ k: "ring", x: G.fx, y: G.y, r0: 10, r1: 110, col: "#ffffff", w: 6, age: 0, life: 420 });
     duelBars(r);
-    setTimeout(() => {
-      if (rush !== r) return;
-      const st = r.stage, pick = el("div", "options pats");
-      st.innerHTML = "";
-      st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in");
-      st.appendChild(el("div", "duel-won", "Round " + r.round + " won. Pick a power."));
-      shuffle(POWERS.filter((p) => !(p[3] && r.owned.includes(p[0])))).slice(0, 3).forEach((p) => {
-        const b = btn("opt", null, () => {
-          if (rush !== r || pick.dataset.done) return;
-          pick.dataset.done = "1";
-          p[2](r);
-          r.owned.push(p[0]);
-          const count = {};
-          r.owned.forEach((x) => { count[x] = (count[x] || 0) + 1; });
-          r.powers.textContent = Object.keys(count).map((x) => x + (count[x] > 1 ? " ×" + count[x] : "")).join(" · ");
-          sfx("ok");
-          // run on to the next rival
-          st.innerHTML = "";
-          st.appendChild(el("div", "duel-next", "Round " + (r.round + 1)));
-          r.foeEl.className = "duel-cat foe";
-          r.foeEl.innerHTML = "";
-          r.arena.classList.add("running");
-          duelAct(r.meEl, "fRun");
-          duelBars(r);
-          setTimeout(() => {
-            if (rush !== r) return;
-            r.arena.classList.remove("running");
-            duelFoe(r);
-            setTimeout(() => { if (rush === r) { r.live = true; r.autoT = 500; duelAsk(); } }, 500);
-          }, reduceMotion ? 0 : 1400);
-        });
-        b.append(el("b", null, p[0]), el("span", null, p[1]));
-        pick.appendChild(b);
-      });
-      st.appendChild(pick);
-      const fresh = duelWords(r, 2);
-      if (fresh.length) { const d = el("div", "words"); d.appendChild(wordChips(fresh)); st.append(el("div", "duel-new", "New words next round"), d); }
-    }, 1000);
+    const g = duelRec(), first = r.n > (g.duel || 0), stars = r.hp >= r.max * 0.6 ? 3 : r.hp >= r.max * 0.3 ? 2 : 1;
+    if (first) g.duel = r.n;
+    if (stars > (g.st[r.n - 1] || 0)) g.st[r.n - 1] = stars;
+    duelLog(r);
+    setTimeout(() => { if (rush === r) duelEnd(r, true, stars, first); }, 1100);
   }
-  function duelOver() {
-    const r = rush;
-    if (!r) return;
-    const rec = state.game, before = rec.duel || 0, best = r.won > before;
-    if (best) rec.duel = r.won;
-    gameEnd(r, {
-      title: "Knocked out",
-      text: "Round " + r.round + ". " + (best ? "New best: " + plural(r.won, "round") + " won." : before ? "Your best is " + plural(before, "round") + " won." : "Win a round to set a best."),
-      win: best, big: best,
-      tiles: [["Rounds won", String(r.won), "gold"], ["Right", String(r.right), "blue"], ["Best", String(rec.duel || 0), "green"]],
-      again: "Fight again", fn: startDuel
-    });
+  function duelLose(r) {
+    r.over = true;
+    duelLog(r);
+    duelEnd(r, false);
   }
-  function bestLine(score, medals) {
-    if (!score) return "";
-    const m = medals.find((x) => score >= x[0]);
-    return "Best " + score + (m ? " · " + m[1] : "");
+  // the end of a fight, drawn under the arena: the verdict, stars, a power to choose after a first win, then where to go
+  function duelEnd(r, win, stars, first) {
+    const st = r.stage, g = duelRec(), s = r.s, foot = el("div", "duel-foot");
+    st.innerHTML = "";
+    st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in", "end");
+    st.appendChild(el("div", "duel-verdict" + (win ? "" : " lost"), win ? (first && s.i === RIVALS.length - 1 ? "Journey complete" : "Victory") : "Knocked out"));
+    if (win) {
+      const row = starRow(stars, "big pop");
+      [...row.children].forEach((x, k) => { x.style.animationDelay = 250 + k * 260 + "ms"; });
+      st.appendChild(row);
+      if (!reduceMotion) for (let k = 0; k < stars; k++) setTimeout(() => { if (rush === r) sfx("pick"); }, 300 + k * 260);
+    } else {
+      st.appendChild(el("div", "duel-sub", s.rv[0] + " had " + Math.max(1, Math.ceil(r.foeHp)) + " health left"));
+      if (r.missed.length) { const d = el("div", "words"); d.appendChild(wordChips(r.missed.slice(0, 6))); st.append(el("div", "duel-lead", "Missed"), d); }
+    }
+    const buttons = () => {
+      foot.append(win ? btn("btn btn-primary wide big", "Next stage", () => duelRunOn(r)) : btn("btn btn-primary wide big", "Try again", () => startDuel(r.n, r.deck)),
+        btn("btn wide", "Map", () => duelMap(win ? r.n + 1 : r.n)));
+      if (r.missed.length) foot.appendChild(btn("link-btn", "Practise " + plural(r.missed.length, "missed word"), () => { const list = r.missed.slice(0, 10); list.forEach((w) => setFlag(w, true)); startWords({ only: list }); }));
+      swapIn(foot);
+    };
+    if (win && g.pw.length < g.duel) st.appendChild(duelPowers(buttons)); else buttons();
+    st.appendChild(foot);
   }
-  function openRushSheet() {
-    $("cardSheetTitle").textContent = "Word Rush";
-    $("cardSheetInfo").textContent = ABOUT.rush;
-    const box = $("cardModes"), g = state.game, beaten = Math.min(g.race || 0, RIVALS.length);
-    box.innerHTML = "";
-    const go = (fn) => () => { closeSheets(); fn(); };
-    box.append(
-      modeRow("rush", "Sprint", bestLine(g.rush, RUSH_MEDALS) || "60 seconds against your best run", go(startRush)),
-      modeRow("trouble", "Race", beaten >= RIVALS.length ? "All " + RIVALS.length + " rivals beaten" : "Rival " + (beaten + 1) + " of " + RIVALS.length + ": " + raceNext()[0] + ", the " + raceNext()[1].toLowerCase(), go(startRace)),
-      modeRow("heart", "Drop", bestLine(g.drop, DROP_MEDALS) || "Catch each word before it lands", go(startDrop)),
-      modeRow("game", "Duel", g.duel ? "Best: " + plural(g.duel, "round") + " won" : "Fight rivals and win powers", go(startDuel))
-    );
-    openSheet("cardSheet");
+  // after a win the cat runs on to the next stage while the scenery scrolls past
+  function duelRunOn(r) {
+    if (r.running) return;
+    r.running = true;
+    r.stage.innerHTML = "";
+    r.foeEl.className = "duel-cat foe";
+    r.foeEl.innerHTML = "";
+    r.arena.classList.add("running");
+    duelAct(r.meEl, "fRun");
+    setTimeout(() => { if (rush === r) startDuel(r.n + 1, null, true); }, reduceMotion ? 0 : 1400);
   }
-
+  // the Duel card on the Words tab: a slice of the night scene with your cat facing the next rival
+  function navDuel() {
+    const g = duelRec(), next = (g.duel || 0) + 1, s = duelStage(next), b = btn("nv-duel", null, () => duelMap());
+    const t = el("span", "nv-text"), vs = el("span", "nv-duel-vs"), me = el("span"), foe = el("span", "foe");
+    t.append(el("b", "nv-title", "Duel"), el("span", "nv-duel-sub", "Stage " + next + " · " + s.rv[0]));
+    me.innerHTML = mascot("happy", 58);
+    foe.innerHTML = mascot("happy", 58, FIGHTERS[s.i]);
+    vs.append(me, el("i", null, "VS"), foe);
+    b.append(t, vs);
+    return b;
+  }
   /* ---------------- words tab ---------------- */
   let wordPage = 0;
   function wordRow(w) {
@@ -4348,9 +4036,10 @@
     const link = v.filter((w) => w.t === "linking"), linkKnown = link.filter(wordKnown).length;
     menu.appendChild(navStrip([
       navTile("say", "Say it", null, () => openStart("Say it", "say", () => startWords({ mode: "review", say: true }))),
-      navTile("link", "Linking words", linkKnown ? linkKnown + " / " + link.length : null, () => openStart("Linking words", "link", () => startWords({ topic: "linking" }))),
-      navTile("rush", "Word Rush", state.game.rush ? "Best " + state.game.rush : null, openRushSheet)
+      navTile("link", "Linking words", linkKnown ? linkKnown + " / " + link.length : null, () => openStart("Linking words", "link", () => startWords({ topic: "linking" })))
     ], true));
+    menu.lastChild.classList.add("two");
+    menu.appendChild(navDuel());
     const allKnown = v.filter(wordKnown).length;
     menu.appendChild(navCells([
       ["bookmark", "To learn", flagged, () => openStart("To learn", "learn", () => startWords({ only: flaggedWords() }))],
@@ -5311,7 +5000,7 @@
     const days = Math.round((startOfToday() - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
     return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 14 ? days + " days ago" : Math.round(days / 7) + " weeks ago";
   }
-  const MODE_NAMES = { cards: "Flashcards", learn: "Learn new", review: "Review", quiz: "Quiz", climb: "Climb", words: "Words", rush: "Word Rush", patterns: "Patterns", choice: "Which one?" };
+  const MODE_NAMES = { cards: "Flashcards", learn: "Learn new", review: "Review", quiz: "Quiz", climb: "Climb", words: "Words", rush: "Duel", patterns: "Patterns", choice: "Which one?" };
   function dayTitle(t) {
     const a = ago(t);
     if (a === "today" || a === "yesterday") return a[0].toUpperCase() + a.slice(1);
@@ -5728,7 +5417,6 @@
     words: "See the English, type the pinyin. Small typos are forgiven.",
     say: "See the English, say it out loud, then check yourself. No typing.",
     link: "The words that join ideas: but, so, actually, anyway.",
-    rush: "Four games on the same words. Each one keeps score.",
     learn: "Words you picked. Each one leaves the list after " + LEARN_RUNS + " right answers."
   };
   // an activity that starts straight away gets a small sheet first: its name, one line, Start
@@ -6241,7 +5929,8 @@
       ["practice", "#modeList .nv-row", "Whatever you get wrong is collected here, so you can go over it again."],
       ["practice", "#filterBtn", "If you only want one topic or one level, pick it here."],
       ["words", "#wordModes .nv-hero", "This is where you learn single words. You see the English and type the pinyin. Don't worry about small typos."],
-      ["words", "#wordModes .nv-strip", "Say it is the same practice without typing. Linking words covers words like \"although\" and \"anyway\". Word Rush has four quick games."],
+      ["words", "#wordModes .nv-strip", "Say it is the same practice without typing. Linking words covers words like \"although\" and \"anyway\"."],
+      ["words", "#wordModes .nv-duel", "And this is Duel, my game. You fight rivals with the words you know, one stage at a time."],
       ["words", "#wordModes .nv-cells", "Words you pick on a flashcard wait in To learn. Once you know a word well, it leaves the list by itself."],
       ["library", ".tab[data-view=library]", "The Library keeps everything you have learned and saved. You can add your own phrases there too."],
       ["dict", "#view-dict .search", "There is also a full dictionary. Search in English or pinyin, for single words or whole sentences."],
