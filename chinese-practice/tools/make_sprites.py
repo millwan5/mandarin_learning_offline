@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cut the hand-supplied pose sheets in ../art into the sprite atlases in sprites/.
   cat.png     6 x 4 frames (throw, claw dash, beam, reactions), from art/cat-poses.png; the win frame is from cat-poses-2.png
-  rivals.png  4 x 8 frames (one row per rival: stance, wind-up, heavy attack, hit), from art/rival-poses.png
+  rivals.png  4 x 8 frames (one row per rival: stance, wind-up, heavy attack, hit), from art/rival-poses.png, all turned to face left
   fx.png      the effects sheet with its black background turned into transparency, same layout (6 x 5)
 Character frames get a transparent background, are centred on their weight and stand on the bottom edge of their cell.
 Prints the cell sizes and effect boxes that app.js needs. Needs: pip install pillow numpy scipy.
@@ -13,7 +13,7 @@ from scipy import ndimage as nd
 
 ART, OUT, PAD = "../art/", "sprites/", 6
 
-def cut_white(path):
+def cut_white(path, pockets):
     """RGBA array: the white background reached from the border becomes transparent, edges are unmixed from white."""
     a = np.asarray(Image.open(path).convert("RGB")).astype(np.float32)
     white = a.min(axis=2) >= 250
@@ -22,7 +22,7 @@ def cut_white(path):
     bg = np.isin(lab, edge[edge > 0])
     # pockets of the same pure white closed in by a leaf or an arm are background too
     pure, n = nd.label((a.min(axis=2) >= 253) & ~bg)
-    if n:
+    if n and pockets:  # not for the rivals: the rabbit's belly is that white
         size = nd.sum(np.ones_like(pure), pure, range(1, n + 1))
         bg |= np.isin(pure, 1 + np.nonzero(size > 25)[0])
     fg = ~bg
@@ -39,8 +39,8 @@ def cut_white(path):
     rgb[rim] = F[rim]
     return np.dstack([rgb, alpha * 255]).astype(np.uint8), fg
 
-def frames(path, cols, rows):
-    rgba, fg = cut_white(path)
+def frames(path, cols, rows, pockets=True, flip=()):
+    rgba, fg = cut_white(path, pockets)
     H, W = fg.shape
     lab, n = nd.label(fg)
     out = {}
@@ -61,7 +61,10 @@ def frames(path, cols, rows):
         px[~m, 3] = 0
         big = max(parts)[2]
         ys, xs = np.nonzero(lab[y0:y1, x0:x1] == big)
-        cells[key] = (px, xs.mean(), ys.max() + 1)   # pixels, centre of weight (x), feet line (y) of the main shape
+        cx = xs.mean()
+        if key in flip:  # drawn facing the wrong way on the sheet
+            px, cx = px[:, ::-1].copy(), px.shape[1] - cx
+        cells[key] = (px, cx, ys.max() + 1)   # pixels, centre of weight (x), feet line (y) of the main shape
     return cells
 
 def atlas(cells, cols, rows, name):
@@ -109,5 +112,8 @@ def effects():
 cat = frames(ART + "cat-poses.png", 6, 4)
 cat[(3, 5)] = frames(ART + "cat-poses-2.png", 6, 4)[(3, 5)]   # the happier win pose
 atlas(cat, 6, 4, "cat.png")
-atlas(frames(ART + "rival-poses.png", 4, 8), 4, 8, "rivals.png")
+# every rival must face left. On the sheet the horse, tiger, eagle and dragon face right in all four frames,
+# the rabbit in its wind-up and kick, the monkey in its stance and wind-up.
+RIGHT = {(2, 1), (2, 2), (3, 0), (3, 1)} | {(r, c) for r in (4, 5, 6, 7) for c in range(4)}
+atlas(frames(ART + "rival-poses.png", 4, 8, pockets=False, flip=RIGHT), 4, 8, "rivals.png")
 effects()

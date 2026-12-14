@@ -3375,6 +3375,7 @@
     fDizzy: { f: [c_(3, 2, 1450)], m: SWAY, d: 1450 },
     fStagger: { f: [c_(3, 1, 420), c_(3, 2, 1500)], m: [[0, 0, 0, 0, "ease-out"], [0.1, -14, -16, 0, "ease-in"], [0.2, -18, 0, 0], [0.4, -22, 0, -6], [0.6, -14, 0, 6], [0.8, -18, 0, -4], [1, 0, 0, 0]], d: 1920 },
     fBlock: { f: [c_(3, 3, 460)], m: [[0, 0, 0, 0, "ease-out"], [0.25, -6, 0, 0, "ease-in-out"], [1, 0, 0, 0]], d: 460 },
+    enter: { f: [c_(1, 3, 260), c_(1, 4, 120), c_(1, 5, 100)], m: [[0, -70, 0, 0, "ease-out"], [0.3, -34, -16, 0, "ease-in"], [0.56, -6, 0, 0, "ease-out"], [1, 0, 0, 0]], d: 480 },
     fKo: { f: [c_(3, 1, 420), c_(3, 4, 0)], m: [[0, 0, 0, 0, "ease-out"], [0.22, -12, -30, -14, "ease-in"], [0.46, -24, 0, 0, "ease-out"], [0.62, -28, -8, 0, "ease-in"], [0.8, -30, 0, 0], [1, -30, 0, 0]], d: 900, hold: true },
     fWin: { f: [c_(3, 5, 1400)], m: [[0, 0, 0, 0, "ease-out"], [0.16, 0, -26, 0, "ease-in"], [0.34, 0, 0, 0, "ease-out"], [0.5, 0, -18, 0, "ease-in"], [0.66, 0, 0, 0], [1, 0, 0, 0]], d: 1400 },
     fRun: { f: [c_(1, 1, 140), c_(1, 3, 140), c_(1, 1, 140), c_(1, 3, 140), c_(1, 1, 140), c_(1, 3, 140), c_(1, 1, 140), c_(1, 3, 140), c_(1, 1, 140), c_(1, 3, 140)], m: [[0, 0, 0, 0], [0.1, 0, -5, 0], [0.2, 0, 0, 0], [0.3, 0, -5, 0], [0.4, 0, 0, 0], [0.5, 0, -5, 0], [0.6, 0, 0, 0], [0.7, 0, -5, 0], [0.8, 0, 0, 0], [0.9, 0, -5, 0], [1, 0, 0, 0]], d: 1400 }
@@ -3400,37 +3401,85 @@
     fBarrage: { f: [[1, 180], [2, 500]], m: HOP(30), d: 680 }
   };
   function sprFrame(s, f) {
-    const m = s.cat ? SPR.cat : SPR.foe, row = s.cat ? f[0] : s.row, col = s.cat ? f[1] : f;
+    const m = s.cat ? SPR.cat : SPR.foe, row = s.cat ? f[0] : s.row, col = s.cat ? f[1] : f, key = row * 8 + col;
+    if (s.shown === key) return;
+    s.shown = key;
     s.el.style.backgroundPosition = -col * m[0] + "px " + -row * m[1] + "px";
   }
-  // put a fighter in its box: "cat", or the rival's number
+  // put a fighter in its box: "cat", or the rival's number. The shadow stays on the ground under it.
   function sprMake(node, kind) {
-    node.innerHTML = '<div class="spr ' + (kind === "cat" ? "spr-cat" : "spr-foe") + '"></div>';
-    const s = node.spr = { el: node.firstElementChild, cat: kind === "cat", row: kind === "cat" ? 0 : kind, t: 0, anim: null, held: false };
+    node.innerHTML = '<i class="spr-sh"></i><div class="spr ' + (kind === "cat" ? "spr-cat" : "spr-foe") + '"></div>';
+    const s = node.spr = { node, sh: node.firstElementChild, el: node.lastElementChild, cat: kind === "cat", row: kind === "cat" ? 0 : kind, act: null, t: 0, len: 0, dash: null, flash: 0, idle: Math.random() * 1000, held: false, shown: -1, css: "" };
     sprFrame(s, s.cat ? [0, 0] : 0);
+    sprPose(s);
   }
-  function sprPlay(node, name) {
+  // start an act. ms stretches its last frame (a stagger lasts as long as the stun does).
+  function sprPlay(node, name, ms) {
     const s = node.spr, a = s && (s.cat ? CAT_ACT : FOE_ACT)[name];
     if (!a || s.held) return;
-    clearTimeout(s.t);
-    if (s.anim) s.anim.cancel();
-    let i = 0;
-    const step = () => {
-      const f = a.f[i++];
-      sprFrame(s, f[0]);
-      if (i < a.f.length) s.t = setTimeout(step, f[1]);
-      else if (!a.hold) s.t = setTimeout(() => sprFrame(s, s.cat ? [0, 0] : 0), f[1]);
-    };
-    step();
+    const sum = a.f.reduce((n, f) => n + f[1], 0);
+    s.act = a; s.t = 0; s.len = Math.max(ms || 0, a.d || sum); s.extra = Math.max(0, s.len - Math.max(a.d || 0, sum));
     s.held = !!a.hold; // a knocked-out fighter stays down
-    if (a.m && !reduceMotion && s.el.animate) {
-      s.anim = s.el.animate(a.m.map((k) => ({ offset: k[0], transform: "translate(" + k[1] + "px," + k[2] + "px) rotate(" + (k[3] || 0) + "deg)", easing: k[4] || "linear" })), { duration: a.d, fill: a.hold ? "forwards" : "none" });
+    if (/^f(Hurt|Stagger|Ko)$/.test(name)) s.flash = 90;
+    sprPose(s);
+  }
+  const SPR_EASE = { "ease-out": (p) => 1 - (1 - p) * (1 - p), "ease-in": (p) => p * p, "ease-in-out": (p) => p * p * (3 - 2 * p) };
+  // where a path [[at, x, y, turn, easing], ...] is at u
+  function sprAt(keys, u, out) {
+    let i = 1;
+    while (i < keys.length - 1 && keys[i][0] < u) i++;
+    const a = keys[i - 1], b = keys[i], e = SPR_EASE[a[4]];
+    let p = b[0] > a[0] ? Math.min(1, Math.max(0, (u - a[0]) / (b[0] - a[0]))) : 1;
+    if (e) p = e(p);
+    out.x += a[1] + (b[1] - a[1]) * p; out.y += a[2] + (b[2] - a[2]) * p; out.r += (a[3] || 0) + ((b[3] || 0) - (a[3] || 0)) * p;
+  }
+  // set the picture, its place and its shadow from the fighter's state
+  function sprPose(s) {
+    const o = { x: 0, y: 0, r: 0 }, a = s.act;
+    let sx = 1, sy = 1;
+    if (a) {
+      let t = s.t, i = 0;
+      while (i < a.f.length - 1 && t >= a.f[i][1]) t -= a.f[i++][1];
+      sprFrame(s, a.f[i][0]);
+      if (a.m && !reduceMotion) sprAt(a.m, Math.min(1, s.t / (a.d + s.extra)), o);
+    } else {
+      sprFrame(s, s.cat ? [0, 0] : 0);
+      if (!reduceMotion) { const b = Math.sin(s.idle / 270); sy = 1 + 0.018 * b; sx = 1 - 0.012 * b; } // breathing
     }
+    if (s.dash && !reduceMotion) {
+      const p = s.dash.pts, t = s.dash.t;
+      let i = 0;
+      while (i < p.length - 1 && p[i][2] < t) i++;
+      const x0 = i ? p[i - 1][0] : 0, y0 = i ? p[i - 1][1] : 0, t0 = i ? p[i - 1][2] : 0, q = SPR_EASE["ease-out"](Math.min(1, Math.max(0, (t - t0) / ((p[i][2] - t0) || 1))));
+      o.x += x0 + (p[i][0] - x0) * q; o.y += y0 + (p[i][1] - y0) * q;
+    }
+    const css = "translate(" + o.x.toFixed(1) + "px," + o.y.toFixed(1) + "px) rotate(" + o.r.toFixed(1) + "deg) scale(" + sx.toFixed(4) + "," + sy.toFixed(4) + ")";
+    if (css !== s.css) {
+      s.css = css;
+      s.el.style.transform = css;
+      const up = Math.min(1, Math.max(0, -o.y) / 60); // higher off the ground: a smaller, fainter shadow
+      s.sh.style.transform = "translateX(" + o.x.toFixed(1) + "px) scale(" + (1 - 0.4 * up).toFixed(3) + ")";
+      s.sh.style.opacity = (1 - 0.5 * up).toFixed(2);
+    }
+    const lit = s.flash > 0;
+    if (lit !== s.lit) { s.lit = lit; s.el.classList.toggle("lit", lit); }
+  }
+  // advance both fighters by the fight's own time, so hit-stop, slow motion and the pause hold them too
+  function sprTick(r, dt) {
+    [r.meEl, r.foeEl].forEach((node) => {
+      const s = node && node.spr;
+      if (!s || !s.el.isConnected) return;
+      s.idle += dt;
+      if (s.flash > 0) s.flash -= dt;
+      if (s.act) { s.t += dt; if (s.t >= s.len) { if (s.act.hold) s.t = s.len; else s.act = null; } }
+      if (s.dash) { s.dash.t += dt; if (s.dash.t >= s.dash.pts[s.dash.pts.length - 1][2]) { s.dash = null; node.style.zIndex = ""; } }
+      sprPose(s);
+    });
   }
   let DUEL_H = 290; // the arena height, read from the page when a fight starts
   function duelGeo(r) { const W = r.arena.clientWidth, g = DUEL_H - 20; return { W, g, mx: W * 0.2, fx: W * 0.8, y: g - 28 }; } // g is the ground line; the feet end at 88% of a fighter's box, so the box sits 10 px below it
   function duelRig(node) { const m = node.firstElementChild; return m && m.mk; }
-  function duelAct(node, name) { if (node.spr) return sprPlay(node, name); const g = duelRig(node); if (g) mkPlay(g, name); }
+  function duelAct(node, name, ms) { if (node.spr) return sprPlay(node, name, ms); const g = duelRig(node); if (g) mkPlay(g, name); }
   function duelAfter(r, ms, fn) { r.q.push({ at: r.sim + ms, fn }); }
   function duelShake(r, hard) {
     if (reduceMotion) return;
@@ -3439,6 +3488,7 @@
   }
   // move a fighter's box along points [x, y, ms] and back home
   function duelDash(node, pts) {
+    if (node.spr) { node.spr.dash = { pts, t: 0 }; node.style.zIndex = 3; return; } // the attacker passes in front
     if (reduceMotion || !node.animate) return;
     const total = pts[pts.length - 1][2], frames = [{ transform: "translate(0, 0)", offset: 0 }];
     pts.forEach((p) => frames.push({ transform: "translate(" + p[0] + "px, " + p[1] + "px)", offset: p[2] / total, easing: "ease-out" }));
@@ -3580,7 +3630,7 @@
       f.again = false;
       f.heavyT = f.heavyEvery;
       f.stagger = 2000 + r.stun;
-      duelAct(r.foeEl, "fStagger");
+      duelAct(r.foeEl, "fStagger", f.stagger);
       duelCall(r, "Parry", "blue");
       r.fx.push({ k: "ring", x: G.fx, y: G.y, r0: 16, r1: 80, col: "#7fd4ff", w: 6, age: 0, life: 360 });
       r.fx.push({ k: "star", x: G.fx - 26, y: G.y - 6, col: "#7fd4ff", size: 46, rot: 0.4, age: 0, life: 260 });
@@ -3720,7 +3770,7 @@
         if (hit) { dead = true; if (toFoe) duelHitFoe(r, s.dmg, s.big); else duelHitMe(r, s.dmg, s.big); }
         else if (s.age > 4000 || s.y > DUEL_H + 30) dead = true;
       } else if (s.k === "slash") { // three claw marks that snap in and fade
-        c.save(); c.translate(s.x, s.y); c.rotate(s.a * 0.6); c.globalAlpha = u < 0.5 ? 1 : 2 * (1 - u);
+        c.save(); c.translate(s.x, s.y); if (s.x < G.W / 2) c.scale(-1, 1); c.rotate(s.a * 0.6); c.globalAlpha = u < 0.5 ? 1 : 2 * (1 - u);
         fxPut(c, "13", 40 + 20 * Math.min(1, u * 4));
         c.restore(); c.globalAlpha = 1;
       } else if (s.k === "ring") {
@@ -3758,12 +3808,12 @@
         c.strokeText(s.text, s.x, s.y - 36 * u); c.fillText(s.text, s.x, s.y - 36 * u);
         c.globalAlpha = 1;
       } else if (s.k === "beam") {
-        const me = s.from === "me", dir = me ? 1 : -1, x0 = me ? G.mx + 30 : G.fx - 30, x1 = me ? G.fx : G.mx, len = Math.abs(x1 - x0), y = G.y - (me ? 12 : 4);
+        const me = s.from === "me", dir = me ? 1 : -1, x0 = me ? G.mx + 30 : G.fx - 30, x1 = me ? G.fx : G.mx, len = Math.abs(x1 - x0), y = G.y - (me ? 12 : f && f.boss ? 26 : 15);
         const k = Math.sin(Math.PI * Math.min(1, u * 1.1)), fl = 0.88 + 0.12 * Math.sin(s.age / 16);
         if (me) { // Citrus beam: thin line, full beam, thinning, sparks. The ends keep their shape and the middle stretches.
           const key = u < 0.1 ? "32" : u < 0.72 ? "33" : u < 0.9 ? "34" : "35", b = FX_BOX[key], h = (key === "33" ? 62 : key === "35" ? 22 : 34) * (key === "33" ? fl : 1), q = h / b[3], cap = Math.min(b[2] * 0.3, len / q / 2);
           if (fxLoad()) {
-            const y0 = y - h / 2, L = len + 26, xs = x0 - 16;
+            const y0 = y - h / 2, L = len + 8, xs = x0 + 6;
             c.drawImage(FX_IMG, b[0], b[1], cap, b[3], xs, y0, cap * q, h);
             c.drawImage(FX_IMG, b[0] + cap, b[1], b[2] - 2 * cap, b[3], xs + cap * q - 0.5, y0, L - 2 * cap * q + 1, h);
             c.drawImage(FX_IMG, b[0] + b[2] - cap, b[1], cap, b[3], xs + L - cap * q, y0, cap * q, h);
@@ -3931,6 +3981,7 @@
     bars.append(a[0], pause, b[0]);
     r.meEl = el("div", "duel-cat me");
     sprMake(r.meEl, "cat");
+    if (!ran) sprPlay(r.meEl, "enter");
     r.foeEl = el("div", "duel-cat foe");
     r.cv = el("canvas", "duel-fx");
     r.ctx = r.cv.getContext("2d");
@@ -3953,6 +4004,7 @@
         else {
           if (r.live && !document.hidden) duelTick(r, dt);
           if (r.ctx) duelDraw(r, dt);
+          sprTick(r, dt);
         }
       }
       requestAnimationFrame(frame);
@@ -4173,6 +4225,7 @@
     bars.append(a[0], pause, b[0]);
     r.meEl = el("div", "duel-cat me");
     sprMake(r.meEl, "cat");
+    sprPlay(r.meEl, "enter");
     r.foeEl = el("div", "duel-cat foe in");
     sprMake(r.foeEl, i);
     r.cv = el("canvas", "duel-fx");
@@ -4201,6 +4254,7 @@
         else {
           if (r.live && !document.hidden) vsTick(r, dt);
           duelDraw(r, dt);
+          sprTick(r, dt);
         }
       }
       requestAnimationFrame(frame);

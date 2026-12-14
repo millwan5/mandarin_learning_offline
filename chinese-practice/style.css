@@ -1427,12 +1427,12 @@ body.arcade .link-btn { color: var(--muted); }
 .duel-cat { position: absolute; bottom: 10px; width: 76px; height: 76px; z-index: 2; }
 .duel-cat .mascot { margin: 0; }
 /* fighters drawn frame by frame from the pose sheets; the feet stand 2 px above the picture's bottom edge */
-.spr { position: absolute; left: 50%; bottom: 7px; background-repeat: no-repeat; transform-origin: 50% 60%; animation: sprBob 1.7s ease-in-out infinite; }
+.spr { position: absolute; left: 50%; bottom: 7px; background-repeat: no-repeat; transform-origin: 50% 60%; will-change: transform; }
+.spr.lit { filter: brightness(1.7) saturate(.7); }
+.spr-sh { position: absolute; left: 50%; bottom: 3px; width: 50px; height: 10px; margin-left: -25px; border-radius: 50%; background: rgba(8, 4, 24, .4); }
 .spr-cat { width: 102px; height: 75px; margin-left: -51px; background-image: url(sprites/cat.png); background-size: 612px 300px; }
 .spr-foe { width: 112px; height: 76px; margin-left: -56px; background-image: url(sprites/rivals.png); background-size: 448px 608px; }
 .duel-cat.foe.boss { scale: 1.4; transform-origin: 50% 88%; }
-@keyframes sprBob { 50% { transform: translateY(1px) scale(1.012, .975); } }
-@media (prefers-reduced-motion: reduce) { .spr { animation: none; } }
 .duel-cat.me { left: calc(20% - 38px); }
 .duel-cat.foe { right: calc(20% - 38px); }
 .duel-cat.foe .mascot { transform: scaleX(-1); }
