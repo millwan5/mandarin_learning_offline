@@ -3355,10 +3355,82 @@
     { l: ["feather", "drop", 3, 1300, 2, 11], h: ["dive", 26] },
     { l: ["fire", "line", 5, 1200, 1, 11], h: ["breath", 30] }
   ];
+  /* Fighters in a fight are drawn frame by frame from the owner's pose sheets (sprites/cat.png, sprites/rivals.png,
+     cut by tools/make_sprites.py), not by the mascot rig. An act is a list of frames with times, plus an optional
+     move of the whole picture (a hop, a lunge, a shake). Cat frames are [row, column] in a 6 x 4 sheet: row 0 throw,
+     1 claw dash, 2 beam, 3 reactions (hit, knocked back, dizzy, block, knocked out, win). A rival has one row of
+     four: 0 stance, 1 wind-up, 2 heavy attack, 3 hit. Rivals are drawn facing left, so for them "back" is to the right. */
+  const SPR = { cat: [102, 75], foe: [112, 76] }; // the size of one frame on screen
+  const c_ = (r, c, ms) => [[r, c], ms];
+  // m: the picture's path as [0..1, x, y, turn, easing into the next key]
+  const HOP = (h) => [[0, 0, 0, 0, "ease-out"], [0.5, 0, -h, 0, "ease-in"], [1, 0, 0]];
+  const SWAY = [[0, 0, 0, 0], [0.15, -5, 0, -7], [0.4, 5, 0, 7], [0.65, -4, 0, -6], [0.88, 3, 0, 4], [1, 0, 0, 0]];
+  const SHAKE = (a) => { const k = [[0, 0, 0, 0]]; for (let i = 1; i < 16; i++) k.push([i / 16, (i % 2 ? a : -a) * (0.4 + 0.6 * i / 16), 0, 0]); k.push([1, 0, 0, 0]); return k; };
+  const CAT_ACT = {
+    fThrow: { f: [c_(0, 1, 70), c_(0, 2, 60), c_(0, 3, 110), c_(0, 4, 90), c_(0, 5, 90)] },
+    fSlash: { f: [c_(1, 0, 110), c_(1, 1, 130), c_(1, 2, 90), c_(1, 3, 80), c_(1, 2, 90), c_(1, 3, 110), c_(1, 4, 130), c_(1, 5, 90)] },
+    fBarrage: { f: [c_(0, 1, 150), c_(0, 2, 60), c_(0, 3, 80), c_(0, 2, 60), c_(0, 3, 80), c_(0, 2, 60), c_(0, 3, 80), c_(0, 2, 60), c_(0, 3, 90), c_(0, 4, 100), c_(0, 5, 80)], m: [[0, 0, 0, 0, "ease-out"], [0.14, 0, 3, 0, "ease-out"], [0.45, 0, -34, 0, "ease-in"], [0.8, 0, 0, 0], [1, 0, 0, 0]], d: 900 },
+    fCast: { f: [c_(2, 0, 260), c_(2, 1, 160), c_(2, 2, 200), c_(2, 3, 220), c_(2, 4, 260), c_(2, 3, 120), c_(2, 5, 180)], m: [[0, 0, 0, 0], [0.3, -3, 0, 0], [0.33, 4, 0, 0], [0.45, -3, 0, 0], [0.5, -5, 0, 0], [0.55, -3, 0, 0], [0.6, -5, 0, 0], [0.65, -3, 0, 0], [0.7, -5, 0, 0], [0.75, -3, 0, 0], [0.82, -4, 0, 0], [1, 0, 0, 0]], d: 1400 },
+    fHurt: { f: [c_(3, 0, 320)], m: [[0, 0, 0, 0, "ease-out"], [0.3, -9, -3, -6, "ease-in-out"], [1, 0, 0, 0]], d: 320 },
+    fDizzy: { f: [c_(3, 2, 1450)], m: SWAY, d: 1450 },
+    fStagger: { f: [c_(3, 1, 420), c_(3, 2, 1500)], m: [[0, 0, 0, 0, "ease-out"], [0.1, -14, -16, 0, "ease-in"], [0.2, -18, 0, 0], [0.4, -22, 0, -6], [0.6, -14, 0, 6], [0.8, -18, 0, -4], [1, 0, 0, 0]], d: 1920 },
+    fBlock: { f: [c_(3, 3, 460)], m: [[0, 0, 0, 0, "ease-out"], [0.25, -6, 0, 0, "ease-in-out"], [1, 0, 0, 0]], d: 460 },
+    fKo: { f: [c_(3, 1, 420), c_(3, 4, 0)], m: [[0, 0, 0, 0, "ease-out"], [0.22, -12, -30, -14, "ease-in"], [0.46, -24, 0, 0, "ease-out"], [0.62, -28, -8, 0, "ease-in"], [0.8, -30, 0, 0], [1, -30, 0, 0]], d: 900, hold: true },
+    fWin: { f: [c_(3, 5, 1400)], m: [[0, 0, 0, 0, "ease-out"], [0.16, 0, -26, 0, "ease-in"], [0.34, 0, 0, 0, "ease-out"], [0.5, 0, -18, 0, "ease-in"], [0.66, 0, 0, 0], [1, 0, 0, 0]], d: 1400 },
+    fRun: { f: [c_(1, 1, 140), c_(1, 3, 140), c_(1, 1, 140), c_(1, 3, 140), c_(1, 1, 140), c_(1, 3, 140), c_(1, 1, 140), c_(1, 3, 140), c_(1, 1, 140), c_(1, 3, 140)], m: [[0, 0, 0, 0], [0.1, 0, -5, 0], [0.2, 0, 0, 0], [0.3, 0, -5, 0], [0.4, 0, 0, 0], [0.5, 0, -5, 0], [0.6, 0, 0, 0], [0.7, 0, -5, 0], [0.8, 0, 0, 0], [0.9, 0, -5, 0], [1, 0, 0, 0]], d: 1400 }
+  };
+  const FOE_ACT = {
+    fThrow: { f: [[1, 130], [0, 0]], m: [[0, 0, 0, 0, "ease-out"], [0.3, 3, 0, 4, "ease-out"], [0.6, -6, 0, -4, "ease-in-out"], [1, 0, 0, 0]], d: 300 },
+    fWind: { f: [[1, 2200]], m: SHAKE(3), d: 2200 },
+    fHeavy: { f: [[2, 520]], m: [[0, 0, 0, 0, "ease-out"], [0.4, -22, 0, 0, "ease-in-out"], [1, 0, 0, 0]], d: 520 },
+    fRoll: { f: [[2, 1250]], m: [[0, 0, 0, 0, "ease-in"], [0.56, 0, 0, -1080, "ease-out"], [1, 0, 0, -1440]], d: 1250 },
+    fSlam: { f: [[1, 120], [2, 440], [0, 200]], m: [[0, 0, 0, 0, "ease-out"], [0.36, 0, -46, 0, "ease-in"], [0.6, 0, 0, 0], [0.7, 0, 3, 0], [1, 0, 0, 0]], d: 950 },
+    fLeap: { f: [[1, 200], [2, 420]], m: [[0, 0, 0, 0, "ease-out"], [0.4, 0, -30, 0, "ease-in"], [0.75, 0, 0, 0], [1, 0, 0, 0]], d: 760 },
+    fCharge: { f: [[2, 400], [0, 360]] },
+    fPounce: { f: [[2, 640], [0, 260]] },
+    fDive: { f: [[1, 300], [2, 300], [0, 400]] },
+    fBreath: { f: [[2, 950]], m: SHAKE(1.5), d: 950 },
+    fHurt: { f: [[3, 300]], m: [[0, 0, 0, 0, "ease-out"], [0.3, 9, -3, 6, "ease-in-out"], [1, 0, 0, 0]], d: 300 },
+    fDizzy: { f: [[3, 1450]], m: SWAY, d: 1450 },
+    fStagger: { f: [[3, 1950]], m: [[0, 0, 0, 0, "ease-out"], [0.1, 14, -16, 8, "ease-in"], [0.2, 18, 0, 0], [0.4, 22, 0, 6], [0.6, 14, 0, -6], [0.8, 18, 0, 4], [1, 0, 0, 0]], d: 1950 },
+    fKo: { f: [[3, 0]], m: [[0, 0, 0, 0, "ease-out"], [0.22, 6, -30, 30, "ease-in"], [0.46, 12, 4, 84, "ease-out"], [0.62, 14, -6, 76, "ease-in"], [0.8, 15, 4, 82], [1, 15, 4, 82]], d: 900, hold: true },
+    fWin: { f: [[1, 1400]], m: [[0, 0, 0, 0, "ease-out"], [0.16, 0, -26, 0, "ease-in"], [0.34, 0, 0, 0, "ease-out"], [0.5, 0, -18, 0, "ease-in"], [0.66, 0, 0, 0], [1, 0, 0, 0]], d: 1400 },
+    fCast: { f: [[1, 420], [2, 760]], m: SHAKE(1.5), d: 1180 },
+    fSlash: { f: [[1, 110], [2, 500], [0, 0]] },
+    fBarrage: { f: [[1, 180], [2, 500]], m: HOP(30), d: 680 }
+  };
+  function sprFrame(s, f) {
+    const m = s.cat ? SPR.cat : SPR.foe, row = s.cat ? f[0] : s.row, col = s.cat ? f[1] : f;
+    s.el.style.backgroundPosition = -col * m[0] + "px " + -row * m[1] + "px";
+  }
+  // put a fighter in its box: "cat", or the rival's number
+  function sprMake(node, kind) {
+    node.innerHTML = '<div class="spr ' + (kind === "cat" ? "spr-cat" : "spr-foe") + '"></div>';
+    const s = node.spr = { el: node.firstElementChild, cat: kind === "cat", row: kind === "cat" ? 0 : kind, t: 0, anim: null, held: false };
+    sprFrame(s, s.cat ? [0, 0] : 0);
+  }
+  function sprPlay(node, name) {
+    const s = node.spr, a = s && (s.cat ? CAT_ACT : FOE_ACT)[name];
+    if (!a || s.held) return;
+    clearTimeout(s.t);
+    if (s.anim) s.anim.cancel();
+    let i = 0;
+    const step = () => {
+      const f = a.f[i++];
+      sprFrame(s, f[0]);
+      if (i < a.f.length) s.t = setTimeout(step, f[1]);
+      else if (!a.hold) s.t = setTimeout(() => sprFrame(s, s.cat ? [0, 0] : 0), f[1]);
+    };
+    step();
+    s.held = !!a.hold; // a knocked-out fighter stays down
+    if (a.m && !reduceMotion && s.el.animate) {
+      s.anim = s.el.animate(a.m.map((k) => ({ offset: k[0], transform: "translate(" + k[1] + "px," + k[2] + "px) rotate(" + (k[3] || 0) + "deg)", easing: k[4] || "linear" })), { duration: a.d, fill: a.hold ? "forwards" : "none" });
+    }
+  }
   let DUEL_H = 290; // the arena height, read from the page when a fight starts
   function duelGeo(r) { const W = r.arena.clientWidth, g = DUEL_H - 20; return { W, g, mx: W * 0.2, fx: W * 0.8, y: g - 28 }; } // g is the ground line; the feet end at 88% of a fighter's box, so the box sits 10 px below it
   function duelRig(node) { const m = node.firstElementChild; return m && m.mk; }
-  function duelAct(node, name) { const g = duelRig(node); if (g) mkPlay(g, name); }
+  function duelAct(node, name) { if (node.spr) return sprPlay(node, name); const g = duelRig(node); if (g) mkPlay(g, name); }
   function duelAfter(r, ms, fn) { r.q.push({ at: r.sim + ms, fn }); }
   function duelShake(r, hard) {
     if (reduceMotion) return;
@@ -3372,15 +3444,12 @@
     pts.forEach((p) => frames.push({ transform: "translate(" + p[0] + "px, " + p[1] + "px)", offset: p[2] / total, easing: "ease-out" }));
     node.animate(frames, { duration: total });
   }
-  function duelBurst(r, x, y, col, n, sp) {
-    const parts = [];
-    for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = (0.4 + Math.random()) * (sp || 0.16); parts.push([Math.cos(a) * v, Math.sin(a) * v - 0.05, 2 + Math.random() * 3]); }
-    r.fx.push({ k: "burst", x, y, parts, col, age: 0, life: 420 });
-    r.fx.push({ k: "star", x, y, col, size: n > 8 ? 36 : 20, rot: Math.random() * 1.5, age: 0, life: n > 8 ? 230 : 160 });
-    if (n > 8) r.fx.push({ k: "ring", x, y, r0: 14, r1: 52, col: "#ffd98a", w: 3, age: -120, life: 300 });
+  // the flash where something lands: six frames from the sheet (star, burst, shards, ring, specks)
+  function duelBurst(r, x, y, col, n) {
+    r.fx.push({ k: "star", x, y, size: n > 8 ? 62 : 36, age: 0, life: n > 8 ? 380 : 280 });
   }
   function duelDust(r, x, n, dir) {
-    for (let i = 0; i < n; i++) r.fx.push({ k: "dust", x: x + (Math.random() - 0.5) * 20, y: DUEL_H - 22 - Math.random() * 6, vx: ((dir || 0) + (Math.random() - 0.5)) * 0.09, size: 6 + Math.random() * 7, age: 0, life: 380 + Math.random() * 260 });
+    for (let i = 0; i < Math.ceil(n / 3); i++) r.fx.push({ k: "dust", x: x + (Math.random() - 0.5) * 22, y: DUEL_H - 20, vx: ((dir || 0) + (Math.random() - 0.5)) * 0.05, size: 15 + Math.random() * 6 + Math.min(n, 8), age: 0, life: 420 + Math.random() * 160 });
   }
   function duelLines(r, x0, x1) { const G = duelGeo(r); r.fx.push({ k: "lines", x0, x1, y: G.y, age: 0, life: 280 }); duelDust(r, x0, 3, x0 < x1 ? -1 : 1); }
   function duelZoom(r) { if (reduceMotion) return; r.arena.classList.remove("zoom"); void r.arena.offsetWidth; r.arena.classList.add("zoom"); }
@@ -3462,10 +3531,9 @@
     r.guard = !!r.shield;
     r.foeName.textContent = s.rv[0];
     r.foeEl.className = "duel-cat foe in" + (s.boss ? " boss" : "");
-    r.foeEl.innerHTML = mascot("happy", 76, FIGHTERS[s.i]);
+    sprMake(r.foeEl, s.i);
     r.foeFace.innerHTML = mascot("happy", 30, FIGHTERS[s.i]);
     r.arena.classList.add("z" + s.zone);
-    mkMount(r.foeEl.firstElementChild);
     duelBars(r);
   }
   // the rival's light attack
@@ -3582,109 +3650,26 @@
     if ((f.heavyT -= dt) <= 0) { f.wind = 2200; f.lightT = Math.max(f.lightT, 2600); duelAct(r.foeEl, "fWind"); sfx("warn"); }
   }
   // every effect is drawn here, on the canvas that covers the arena.
-  // Projectiles are small drawings made once (duelSprite: outline, shaded fill, highlight) and stamped each frame.
-  const DUEL_SPR = {};
-  const DUEL_TRAIL = { mandarin: "214,98,14", fire: "255,106,26", claw: "255,246,224", kick: "63,143,230", feather: "138,90,52", shell: "138,90,44", carrot: "201,88,10", banana: "214,150,10", bamboo: "95,157,44", shoe: "142,144,158", pebble: "119,120,138", orb: "255,138,31" };
-  const DUEL_AIM = { kick: "flip", claw: "flip", shock: "flip", feather: "aim", fire: "aim", carrot: "aim" };
-  function duelSprite(name) {
-    if (DUEL_SPR[name]) return DUEL_SPR[name];
-    const cv = document.createElement("canvas");
-    cv.width = cv.height = 144;
-    const c = cv.getContext("2d"), T = 6.283;
-    c.translate(72, 72); c.scale(40, 40); // one unit is the projectile's radius
-    c.lineJoin = c.lineCap = "round";
-    // flat shapes in two tones with one highlight and no outline, like the cat itself
-    const put = (fn, fill) => { c.beginPath(); fn(); c.fillStyle = fill; c.fill(); };
-    const line = (fn, col, w) => { c.beginPath(); fn(); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
-    const dot = (x, y, rx, ry, rot, fill) => put(() => c.ellipse(x, y, rx, ry, rot || 0, 0, T), fill);
-    const leaf = (x, y, len, rot, fill, vein) => { c.save(); c.translate(x, y); c.rotate(rot); put(() => { c.moveTo(0, 0); c.quadraticCurveTo(len * 0.5, -len * 0.44, len, 0); c.quadraticCurveTo(len * 0.5, len * 0.44, 0, 0); }, fill); if (vein) line(() => { c.moveTo(len * 0.2, 0); c.lineTo(len * 0.8, 0); }, vein, 0.07); c.restore(); };
-    const lens = (r, t, fill) => put(() => { c.arc(-0.5, 0, r, -1.15, 1.15); c.arc(-0.5 - t, 0, r, 1.0, -1.0, true); c.closePath(); }, fill);
-    const clip = (fn, inside) => { c.save(); c.beginPath(); fn(); c.clip(); inside(); c.restore(); };
-    if (name === "mandarin") {
-      const ball = () => c.ellipse(0, 0.08, 0.98, 0.9, 0, 0, T);
-      put(ball, "#ff8a1f");
-      clip(ball, () => { put(() => c.rect(-2, -2, 4, 4), "#ef6c10"); dot(-0.2, -0.16, 1.0, 0.92, 0, "#ff8a1f"); });
-      dot(-0.4, -0.3, 0.22, 0.13, -0.7, "#ffb866");
-      line(() => { c.moveTo(0, -0.74); c.quadraticCurveTo(0.02, -0.96, 0.14, -1.1); }, "#8a5514", 0.14);
-      leaf(0, -0.86, 0.85, 3.5, "#8fb82e", "#4f8d24");
-    } else if (name === "pebble") {
-      const rock = () => { c.moveTo(-0.95, 0.15); c.quadraticCurveTo(-0.9, -0.7, -0.1, -0.82); c.quadraticCurveTo(0.85, -0.8, 1.0, 0.05); c.quadraticCurveTo(0.9, 0.8, 0.05, 0.8); c.quadraticCurveTo(-0.85, 0.82, -0.95, 0.15); };
-      put(rock, "#77788a");
-      clip(rock, () => { dot(-0.1, -0.2, 0.98, 0.78, -0.1, "#9d9eab"); dot(-0.3, -0.42, 0.42, 0.2, -0.3, "#c3c4cd"); });
-    } else if (name === "shell") {
-      const dome = () => { c.moveTo(-1.05, 0.5); c.bezierCurveTo(-1.0, -0.9, 1.0, -0.9, 1.05, 0.5); c.quadraticCurveTo(0, 0.86, -1.05, 0.5); };
-      put(dome, "#8a5a2c");
-      clip(dome, () => {
-        dot(0, 0.06, 0.98, 0.74, 0, "#b07a44");
-        line(() => { c.moveTo(-0.34, -0.5); c.lineTo(0.34, -0.5); c.lineTo(0.56, 0); c.lineTo(0.3, 0.44); c.lineTo(-0.3, 0.44); c.lineTo(-0.56, 0); c.closePath(); c.moveTo(-0.34, -0.5); c.lineTo(-0.6, -0.9); c.moveTo(0.34, -0.5); c.lineTo(0.6, -0.9); c.moveTo(0.56, 0); c.lineTo(1.1, 0); c.moveTo(-0.56, 0); c.lineTo(-1.1, 0); c.moveTo(0.3, 0.44); c.lineTo(0.5, 0.9); c.moveTo(-0.3, 0.44); c.lineTo(-0.5, 0.9); }, "#8a5a2c", 0.09);
-        dot(-0.3, -0.42, 0.3, 0.12, -0.5, "#cf9c62");
-      });
-    } else if (name === "bamboo") {
-      leaf(-0.2, -0.3, 0.75, -2.2, "#8fb82e", "#4f8d24"); leaf(-0.15, -0.3, 0.6, -1.3, "#6ea82c");
-      const cane = () => { c.moveTo(-1.25, -0.32); c.lineTo(1.2, -0.32); c.quadraticCurveTo(1.38, 0, 1.2, 0.32); c.lineTo(-1.25, 0.32); c.quadraticCurveTo(-1.4, 0, -1.25, -0.32); };
-      put(cane, "#5f9d2c");
-      clip(cane, () => { put(() => c.rect(-1.5, -0.4, 3, 0.5), "#86c23e"); put(() => c.rect(-1.5, -0.24, 3, 0.1), "#b5e07a"); });
-      [-0.45, 0.42].forEach((x) => line(() => { c.moveTo(x, -0.3); c.quadraticCurveTo(x + 0.08, 0, x, 0.3); }, "#4f8d24", 0.1));
-      dot(1.2, 0, 0.1, 0.24, 0, "#4f8d24");
-    } else if (name === "kick") {
-      lens(1.3, 0.62, "#3f8fe6"); c.save(); c.translate(0.1, 0); c.scale(0.9, 0.86); lens(1.3, 0.42, "#a8dcff"); c.restore();
-      c.save(); c.translate(0.22, 0); c.scale(0.8, 0.7); lens(1.3, 0.2, "#ffffff"); c.restore();
-    } else if (name === "claw") {
-      [[-0.55, 1], [0, 1.15], [0.55, 1]].forEach(([y, k]) => { c.save(); c.translate(0.1, y); c.rotate(-0.5); put(() => { c.moveTo(-1.2 * k, 0.1); c.quadraticCurveTo(0, -0.32, 1.2 * k, -0.1); c.quadraticCurveTo(0, -0.04, -1.2 * k, 0.1); }, "#fff6e0"); c.restore(); });
-    } else if (name === "banana") {
-      const nana = () => { c.moveTo(-1.05, -0.35); c.quadraticCurveTo(0, 0.5, 1.02, -0.46); c.quadraticCurveTo(1.16, -0.22, 1.0, -0.05); c.quadraticCurveTo(0, 1.25, -1.0, 0); c.quadraticCurveTo(-1.16, -0.15, -1.05, -0.35); };
-      put(nana, "#f0b40c");
-      clip(nana, () => put(() => { c.moveTo(-1.2, -0.5); c.quadraticCurveTo(0, 0.4, 1.2, -0.6); c.lineTo(1.2, -0.1); c.quadraticCurveTo(0, 0.95, -1.2, -0.1); c.closePath(); }, "#ffd84a"));
-      line(() => { c.moveTo(1.02, -0.44); c.lineTo(1.08, -0.62); }, "#8a5514", 0.16); dot(-1.04, -0.2, 0.09, 0.09, 0, "#8a5514");
-    } else if (name === "shoe") {
-      const u = () => c.arc(0, -0.1, 0.74, 0.55, Math.PI - 0.55, true);
-      line(u, "#8e909e", 0.58); line(() => c.arc(0, -0.1, 0.84, 3.6, 5.8), "#b9bbc6", 0.2);
-      [3.45, 4.15, 5.27, 5.97].forEach((a) => dot(Math.cos(a) * 0.74, -0.1 + Math.sin(a) * 0.74, 0.08, 0.08, 0, "#5f6170"));
-    } else if (name === "carrot") {
-      leaf(-0.75, 0, 0.7, 2.5, "#6cb23c"); leaf(-0.75, 0, 0.7, 3.8, "#6cb23c"); leaf(-0.75, 0, 0.85, 3.14, "#8fb82e");
-      const root = () => { c.moveTo(-0.8, -0.44); c.quadraticCurveTo(-1.0, 0, -0.8, 0.44); c.quadraticCurveTo(0.5, 0.32, 1.3, 0); c.quadraticCurveTo(0.5, -0.32, -0.8, -0.44); };
-      put(root, "#e06a0c");
-      clip(root, () => put(() => c.rect(-1.2, -0.6, 3, 0.66), "#f58a1f"));
-      [-0.4, 0, 0.4].forEach((x) => line(() => { c.moveTo(x, -0.26 + (x + 0.4) * 0.1); c.lineTo(x + 0.06, -0.06); }, "#c9580a", 0.07));
-    } else if (name === "feather") {
-      const vane = () => { c.moveTo(-1.2, 0); c.quadraticCurveTo(-0.3, -0.7, 1.25, 0); c.quadraticCurveTo(-0.3, 0.7, -1.2, 0); };
-      put(vane, "#8a5a34");
-      clip(vane, () => put(() => c.rect(-1.3, 0, 1.3, 0.8), "#f3e2c4"));
-      line(() => { c.moveTo(-1.45, 0); c.lineTo(1.1, 0); }, "#5e3b20", 0.08);
-      [-0.4, 0.1, 0.55].forEach((x) => line(() => { c.moveTo(x, 0); c.lineTo(x - 0.26, -0.26); }, "#6f4526", 0.06));
-    } else if (name === "fire") {
-      const flame = (k, fill) => put(() => { c.moveTo(0.95 * k + 0.3, 0); c.bezierCurveTo(0.9 * k + 0.3, -0.85 * k, -0.2, -0.95 * k, -0.7 * k, -0.6 * k); c.quadraticCurveTo(-0.5 * k, -0.3 * k, -1.6 * k, -0.25 * k); c.quadraticCurveTo(-0.8 * k, 0, -1.75 * k, 0.3 * k); c.quadraticCurveTo(-0.6 * k, 0.35 * k, -0.85 * k, 0.7 * k); c.bezierCurveTo(-0.2, 0.95 * k, 0.9 * k + 0.3, 0.85 * k, 0.95 * k + 0.3, 0); }, fill);
-      flame(1, "#ff6a1a"); flame(0.74, "#ffa62e"); flame(0.44, "#fff0b0");
-    } else if (name === "shock") {
-      [[-1.0, 0.6, 0.45], [-0.3, 0.3, 0.75], [0.55, 0.45, 0.6], [1.15, 0.72, 0.34]].forEach((p) => dot(p[0], p[1], p[2], p[2], 0, "#f1dcb8"));
-      dot(-0.4, 0.14, 0.4, 0.3, 0, "#fbeed6"); dot(0.5, 0.34, 0.3, 0.22, 0, "#fbeed6");
-    } else {
-      dot(0, 0, 0.95, 0.95, 0, "#ff8a1f"); dot(0, 0, 0.66, 0.66, 0, "#ffc24a"); dot(0, 0, 0.36, 0.36, 0, "#fff0b0");
-    }
-    return (DUEL_SPR[name] = cv);
+  // Projectiles, impacts, dust, the beam and fire are pictures from the owner's effects sheet (sprites/fx.png, 6 x 5).
+  // FX_BOX: where each picture sits in the sheet [x, y, w, h], named by row and column (printed by tools/make_sprites.py).
+  const FX_BOX = {"00": [27, 62, 180, 97], "01": [268, 85, 182, 67], "02": [523, 58, 210, 95], "03": [783, 63, 187, 99], "04": [1041, 59, 195, 103], "05": [1302, 60, 189, 99], "10": [26, 250, 195, 104], "11": [277, 240, 191, 129], "12": [515, 250, 232, 120], "13": [808, 243, 177, 125], "14": [1042, 235, 221, 151], "15": [1334, 240, 165, 142], "20": [80, 473, 81, 74], "21": [279, 424, 183, 155], "22": [556, 427, 175, 151], "23": [801, 433, 168, 140], "24": [1074, 433, 171, 143], "25": [1346, 449, 127, 111], "30": [65, 643, 194, 103], "31": [253, 620, 216, 202], "32": [526, 657, 245, 78], "33": [765, 627, 262, 137], "34": [1021, 653, 257, 83], "35": [1315, 667, 177, 52], "40": [37, 849, 168, 82], "41": [262, 816, 229, 128], "42": [526, 872, 218, 61], "43": [778, 858, 232, 78], "44": [1054, 842, 229, 119], "45": [1277, 818, 247, 157]};
+  // a projectile: its picture, how tall it is drawn for a size of 1, and where its body sits along the picture (the rest is its streak)
+  const FX_SHOT = { mandarin: ["00", 2.5, 0.74], pebble: ["01", 1.9, 0.74], bamboo: ["02", 2.6, 0.66], banana: ["03", 2.6, 0.7], shoe: ["04", 2.8, 0.7], feather: ["05", 2.7, 0.7], carrot: ["10", 2.8, 0.5], shell: ["11", 2.6, 0.5], fire: ["12", 2.8, 0.68], claw: ["13", 3, 0.5], kick: ["14", 3.2, 0.66], orb: ["15", 2.8, 0.5], shock: ["41", 2.4, 0.5] };
+  let FX_IMG = null;
+  function fxLoad() { if (!FX_IMG) { FX_IMG = new Image(); FX_IMG.src = "sprites/fx.png"; } return FX_IMG.complete && FX_IMG.naturalWidth > 0; }
+  // draw one picture h pixels tall with the point (ax, ay) of it at 0, 0; w stretches it to that width
+  function fxPut(c, key, h, ax, ay, w) {
+    const b = FX_BOX[key], dw = w || b[2] * h / b[3];
+    if (fxLoad()) c.drawImage(FX_IMG, b[0], b[1], b[2], b[3], -dw * (ax == null ? 0.5 : ax), -h * (ay == null ? 0.5 : ay), dw, h);
   }
   function duelShape(c, s) {
-    const z = s.size, aim = DUEL_AIM[s.shape];
+    const d = FX_SHOT[s.shape] || FX_SHOT.orb, left = s.vx < 0;
     c.save();
     c.translate(s.x, s.y);
-    if (aim === "aim") c.rotate(Math.atan2(s.vy, s.vx));
-    else if (aim === "flip") { if (s.vx < 0) c.scale(-1, 1); }
-    else c.rotate(s.rot);
-    c.drawImage(duelSprite(s.shape || "orb"), -z * 1.8, -z * 1.8, z * 3.6, z * 3.6);
+    if (s.path !== "roll") c.rotate(Math.atan2(s.vy, Math.abs(s.vx)) * (left ? -1 : 1));
+    if (left) c.scale(-1, 1);
+    fxPut(c, d[0], s.size * d[1], d[2], s.shape === "shock" ? 0.8 : 0.5);
     c.restore();
-  }
-  // speed streaks behind a projectile: three tapered strokes in the object's own colour
-  function duelTrail(c, s) {
-    const t = s.tr, col = DUEL_TRAIL[s.shape];
-    if (t.length < 3 || !col) return;
-    const dx = t[0][0] - t[2][0], dy = t[0][1] - t[2][1], d = Math.hypot(dx, dy);
-    if (d < 1.5) return;
-    const ux = dx / d, uy = dy / d, len = Math.min(46, s.size * 1.6 + d * 2.2);
-    c.fillStyle = "rgba(" + col + ",.6)";
-    [[-0.5, 0.7], [0, 1], [0.5, 0.8]].forEach(([o, k], i) => {
-      const bx = s.x - ux * s.size * 0.7 - uy * o * s.size, by = s.y - uy * s.size * 0.7 + ux * o * s.size, w = s.size * 0.2, L = len * k * (0.85 + 0.15 * Math.sin(s.age / 40 + i * 2));
-      c.beginPath(); c.moveTo(bx - uy * w, by + ux * w); c.lineTo(bx + uy * w, by - ux * w); c.lineTo(bx - ux * L, by - uy * L); c.closePath(); c.fill();
-    });
   }
   function duelDraw(r, dt) {
     const c = r.ctx, G = duelGeo(r), f = r.f, dpr = r.dpr, T = 6.283, tm = performance.now() / 1000;
@@ -3729,65 +3714,42 @@
         if (s.path === "wave") s.y = s.y0 + Math.sin(s.age / 90) * 26;
         (s.tr || (s.tr = [])).unshift([s.x, s.y]);
         if (s.tr.length > 9) s.tr.pop();
-        duelTrail(c, s);
         if (s.path === "roll" && Math.random() < dt / 60) duelDust(r, s.x, 1, -Math.sign(s.vx));
         duelShape(c, s);
         const toFoe = s.to === "foe", hit = s.path === "drop" ? s.y >= G.y - 6 : toFoe ? s.x >= G.fx - 12 : s.x <= G.mx + 12;
         if (hit) { dead = true; if (toFoe) duelHitFoe(r, s.dmg, s.big); else duelHitMe(r, s.dmg, s.big); }
         else if (s.age > 4000 || s.y > DUEL_H + 30) dead = true;
-      } else if (s.k === "slash") { // a crescent that wipes in, white inside
-        const R = 66, wipe = Math.min(1, u * 2.6), a0 = -0.95, a1 = a0 + 1.9 * wipe;
-        c.save(); c.translate(s.x, s.y); c.rotate(s.a); c.globalAlpha = u < 0.4 ? 1 : (1 - u) / 0.6;
-        c.fillStyle = s.col;
-        c.beginPath(); c.arc(-R + 8, 0, R, a0, a1); c.arc(-R - 12, 0, R * 1.05, a1 * 0.9, a0 * 0.9, true); c.closePath(); c.fill();
-        c.shadowBlur = 0; c.fillStyle = "#fff";
-        c.beginPath(); c.arc(-R + 6, 0, R, a0 * 0.8, a1 * 0.8); c.arc(-R - 2, 0, R * 1.02, a1 * 0.74, a0 * 0.74, true); c.closePath(); c.fill();
-        c.restore();
+      } else if (s.k === "slash") { // three claw marks that snap in and fade
+        c.save(); c.translate(s.x, s.y); c.rotate(s.a * 0.6); c.globalAlpha = u < 0.5 ? 1 : 2 * (1 - u);
+        fxPut(c, "13", 40 + 20 * Math.min(1, u * 4));
+        c.restore(); c.globalAlpha = 1;
       } else if (s.k === "ring") {
         const e = 1 - Math.pow(1 - u, 3);
-        if (s.age < 0) continue; // it starts a moment after the flash
+        if (s.flat) { c.save(); c.translate(s.x, s.y); c.globalAlpha = 1 - u * u; fxPut(c, "42", 34, 0.5, 0.8, 60 + 150 * e); c.restore(); c.globalAlpha = 1; continue; } // a shockwave lying on the ground
         const R = s.r0 + (s.r1 - s.r0) * e, fy = s.flat ? 0.22 : 1; // flat: a shockwave lying on the ground
         c.globalAlpha = 1 - u; c.strokeStyle = s.col; c.lineWidth = s.w * (1 - u * 0.7); c.beginPath(); c.ellipse(s.x, s.y, R, R * fy, 0, 0, T); c.stroke();
         c.lineWidth = 1.5; c.globalAlpha = 0.6 * (1 - u); c.beginPath(); c.ellipse(s.x, s.y, R * 0.72, R * 0.72 * fy, 0, 0, T); c.stroke(); c.globalAlpha = 1;
-      } else if (s.k === "burst") { // shards flying out and falling, shrinking to specks
-        c.fillStyle = s.col; c.globalAlpha = 1 - u * u * u;
-        s.parts.forEach((p, j) => {
-          const px = s.x + p[0] * s.age, py = s.y + p[1] * s.age + 0.0005 * s.age * s.age, vy = p[1] + 0.001 * s.age, a = Math.atan2(vy, p[0]), len = (7 + p[2] * 3) * (1 - u) + 1.5, w = (1.6 + p[2] * 0.7) * (1 - u * 0.7);
-          c.fillStyle = j % 3 ? s.col : "#fff6dc";
-          c.save(); c.translate(px, py); c.rotate(a); c.beginPath(); c.moveTo(len, 0); c.lineTo(0, w); c.lineTo(-len, 0); c.lineTo(0, -w); c.closePath(); c.fill(); c.restore();
-        });
-        c.globalAlpha = 1;
-      } else if (s.k === "star") { // the flash at the point of impact: a small four-point star that opens into a spiky burst
-        const z = s.size * (0.3 + 0.7 * Math.sqrt(u)), open = Math.min(1, u * 3.2), n = s.size > 30 ? 20 : 16;
-        c.save(); c.translate(s.x, s.y); c.rotate(s.rot); c.globalAlpha = u < 0.5 ? 1 : 2 * (1 - u);
-        const shape = (k, hole) => { c.beginPath(); for (let j = 0; j < n; j++) { const a = j * T / n, four = j % (n / 4) === 0, q = j % 2 ? z * (0.3 + 0.14 * open) * hole : z * (four ? 1 : open * (0.56 + 0.3 * Math.sin(j * 7.3 + s.rot * 9))); c[j ? "lineTo" : "moveTo"](Math.cos(a) * q * k, Math.sin(a) * q * k); } c.closePath(); };
-        shape(1.18, 1); c.fillStyle = s.col; c.fill();
-        shape(1, 1); c.fillStyle = "#fff6dc"; c.fill();
-        shape(0.55, 0.9); c.fillStyle = "#ffffff"; c.fill();
+      } else if (s.k === "star") { // the impact, frame by frame
+        const key = "2" + Math.min(5, Math.floor(u * 6));
+        c.save(); c.translate(s.x, s.y);
+        fxPut(c, key, s.size * FX_BOX[key][3] / 155);
         c.restore();
       } else if (s.k === "glow") { // the struck fighter flashes white
         const g = c.createRadialGradient(s.x, s.y, 4, s.x, s.y, 46); g.addColorStop(0, "rgba(255,255,255," + 0.8 * (1 - u) + ")"); g.addColorStop(1, "rgba(255,255,255,0)");
         c.fillStyle = g; c.fillRect(s.x - 48, s.y - 48, 96, 96);
-      } else if (s.k === "dust") { // a soft puff: three round lumps that swell and fade
-        const x = s.x + s.vx * s.age, y = s.y - 0.018 * s.age, z = s.size * (0.5 + u);
-        c.globalAlpha = 0.85 * (1 - u); c.fillStyle = "#f1dcb8";
-        c.beginPath(); c.arc(x, y, z, 0, T); c.arc(x - z * 0.9, y + z * 0.25, z * 0.66, 0, T); c.arc(x + z * 0.85, y + z * 0.3, z * 0.58, 0, T); c.fill();
-        c.fillStyle = "#fbeed6"; c.beginPath(); c.arc(x - z * 0.2, y - z * 0.25, z * 0.5, 0, T); c.fill();
-        c.globalAlpha = 1;
-      } else if (s.k === "lines") { // speed lines behind a dash: tapered streaks
-        c.fillStyle = "rgba(246,230,200," + 0.75 * (1 - u) + ")";
-        for (let k = 0; k < 6; k++) {
-          const a = Math.min(1, u * 1.7 + k * 0.03), b = Math.max(0, Math.min(1, u * 1.7 - 0.55 + k * 0.05)), y = s.y - 30 + k * 11 + (k % 2) * 3, xa = s.x0 + (s.x1 - s.x0) * a, xb = s.x0 + (s.x1 - s.x0) * b, w = 1.2 + (k % 3) * 0.9;
-          c.beginPath(); c.moveTo(xa, y - w); c.lineTo(xa, y + w); c.lineTo(xb, y); c.closePath(); c.fill();
-        }
-      } else if (s.k === "charge") { // energy gathering before the beam: a ball that grows while streaks are pulled into it
-        const R = 5 + 15 * u, wob = 1 + 0.08 * Math.sin(s.age / 18);
-        c.fillStyle = "rgba(246,230,200,.85)";
-        for (let k = 0; k < 9; k++) {
-          const a = k * 0.7 + 0.3, q = ((s.age / 260 + k * 0.37) % 1), d0 = R + 34 * (1 - q) + 4, L = 14 * (1 - q) + 4, w = 1.6;
-          c.beginPath(); c.moveTo(s.x + Math.cos(a) * d0 - Math.sin(a) * w, s.y + Math.sin(a) * d0 + Math.cos(a) * w); c.lineTo(s.x + Math.cos(a) * d0 + Math.sin(a) * w, s.y + Math.sin(a) * d0 - Math.cos(a) * w); c.lineTo(s.x + Math.cos(a) * (d0 + L), s.y + Math.sin(a) * (d0 + L)); c.closePath(); c.fill();
-        }
-        [["rgba(255,138,31,.4)", 1.5], ["#ff8a1f", 1.1], ["#ffc24a", 0.8], ["#fff6dc", 0.46]].forEach(([col, q]) => { c.fillStyle = col; c.beginPath(); c.arc(s.x, s.y, R * q * wob, 0, T); c.fill(); });
+      } else if (s.k === "dust") { // a puff that swells, breaks apart and fades
+        c.save(); c.translate(s.x + s.vx * s.age, s.y); c.globalAlpha = u < 0.5 ? 1 : 2 * (1 - u);
+        fxPut(c, u < 0.4 ? "40" : "41", s.size * (0.6 + 0.6 * u), 0.5, 1);
+        c.restore(); c.globalAlpha = 1;
+      } else if (s.k === "lines") { // speed lines behind a dash
+        const a = Math.min(1, u * 1.8), b = Math.max(0, u * 1.8 - 0.8), xa = s.x0 + (s.x1 - s.x0) * a, xb = s.x0 + (s.x1 - s.x0) * b;
+        c.save(); c.translate((xa + xb) / 2, s.y - 4); c.globalAlpha = 1 - u * u; if (s.x1 < s.x0) c.scale(-1, 1);
+        fxPut(c, "43", 40, 0.5, 0.5, Math.max(8, Math.abs(xa - xb)));
+        c.restore(); c.globalAlpha = 1;
+      } else if (s.k === "charge") { // energy gathering before the beam: a small ball, then a big one pulling streaks in
+        c.save(); c.translate(s.x, s.y);
+        if (u < 0.45) fxPut(c, "30", 26 + 30 * u); else fxPut(c, "31", 56 + 26 * (u - 0.45) + 2 * Math.sin(s.age / 20), 0.56);
+        c.restore();
       } else if (s.k === "num") {
         const pop = s.age < 120 ? 0.5 + s.age / 120 : 1.5 - 0.5 * Math.min(1, (s.age - 120) / 110), px = Math.round((s.big ? 25 : 16) * pop);
         c.globalAlpha = u > 0.7 ? (1 - u) / 0.3 : 1;
@@ -3798,39 +3760,20 @@
       } else if (s.k === "beam") {
         const me = s.from === "me", dir = me ? 1 : -1, x0 = me ? G.mx + 30 : G.fx - 30, x1 = me ? G.fx : G.mx, len = Math.abs(x1 - x0), y = G.y - (me ? 12 : 4);
         const k = Math.sin(Math.PI * Math.min(1, u * 1.1)), fl = 0.88 + 0.12 * Math.sin(s.age / 16);
-        if (me) { // Citrus beam: a round-headed bar in three flat layers with a streaked tail, a flare where it lands, sparks riding along
-          const w = 30 * k * fl;
-          const bar = (bw, col) => {
-            const h = bw / 2, xe = x1 - dir * h;
-            c.fillStyle = col; c.beginPath(); c.moveTo(x0, y - h); c.lineTo(xe, y - h); c.arc(xe, y, h, -Math.PI / 2, Math.PI / 2, dir < 0); c.lineTo(x0, y + h);
-            for (let j = 0; j < 4; j++) { const yy = y + h - (j + 0.5) * bw / 4, L = bw * (0.5 + 0.5 * Math.abs(Math.sin(j * 2.1 + s.age / 45))); c.lineTo(x0 - dir * L, yy); c.lineTo(x0, yy - bw / 8); }
-            c.closePath(); c.fill();
-          };
-          bar(w * 1.7, "rgba(255,138,31,.35)"); bar(w * 1.2, "#ff8a1f"); bar(w * 0.86, "#ffc24a"); bar(w * 0.46, "#fff6dc");
-          c.save(); c.translate(x1, y); c.rotate(s.age / 260);
-          const n = 12, R = w * 1.5 + 4;
-          c.beginPath(); for (let j = 0; j < n; j++) { const a = j * T / n, q = j % 2 ? R * 0.42 : R * (0.8 + 0.2 * Math.sin(j * 3.1 + s.age / 30)); c[j ? "lineTo" : "moveTo"](Math.cos(a) * q, Math.sin(a) * q); } c.closePath();
-          c.fillStyle = "#ffc24a"; c.fill(); c.scale(0.6, 0.6); c.fillStyle = "#fff6dc"; c.fill();
+        if (me) { // Citrus beam: thin line, full beam, thinning, sparks. The ends keep their shape and the middle stretches.
+          const key = u < 0.1 ? "32" : u < 0.72 ? "33" : u < 0.9 ? "34" : "35", b = FX_BOX[key], h = (key === "33" ? 62 : key === "35" ? 22 : 34) * (key === "33" ? fl : 1), q = h / b[3], cap = Math.min(b[2] * 0.3, len / q / 2);
+          if (fxLoad()) {
+            const y0 = y - h / 2, L = len + 26, xs = x0 - 16;
+            c.drawImage(FX_IMG, b[0], b[1], cap, b[3], xs, y0, cap * q, h);
+            c.drawImage(FX_IMG, b[0] + cap, b[1], b[2] - 2 * cap, b[3], xs + cap * q - 0.5, y0, L - 2 * cap * q + 1, h);
+            c.drawImage(FX_IMG, b[0] + b[2] - cap, b[1], cap, b[3], xs + L - cap * q, y0, cap * q, h);
+          }
+          if (u > 0.1 && u < 0.8) { c.save(); c.translate(x1, y); fxPut(c, s.age % 160 < 80 ? "21" : "22", 58); c.restore(); }
+        } else { // fire breath: the flame from the sheet, its round head at the far end, flickering
+          const reach = Math.min(1, u * 3.4), key = u < 0.16 || u > 0.86 ? "44" : "45", h = (key === "45" ? 78 : 56) * (0.92 + 0.08 * Math.sin(s.age / 28)) * (u > 0.86 ? (1 - u) / 0.14 : 1);
+          c.save(); c.translate(x0 + dir * len * reach, y - 6); c.scale(-1, 1);
+          fxPut(c, key, h, 0.86, 0.5, Math.max(40, len * reach * 1.12));
           c.restore();
-          c.fillStyle = "#fff6dc";
-          for (let j = 0; j < 7; j++) { const px = x0 + dir * ((s.age * 0.7 + j * len / 7) % len), py = y + (j % 2 ? -1 : 1) * w * (0.75 + 0.2 * Math.sin(j * 2.3 + s.age / 40)), z = 2.6 * k; c.beginPath(); c.moveTo(px + dir * z * 2.4, py); c.lineTo(px, py + z); c.lineTo(px - dir * z * 2.4, py); c.lineTo(px, py - z); c.closePath(); c.fill(); }
-        } else { // fire breath: a widening cone of flat flame in three layers, its far edge licking
-          const reach = Math.min(1, u * 3.2), L = len * reach;
-          ["#ff6a1a", "#ffa62e", "#fff0b0"].forEach((col, n) => {
-            const q = 1 - n * 0.27, hw = (4 + 30 * reach) * k * q, far = L * (1 - n * 0.16), licks = 5;
-            c.fillStyle = col; c.beginPath(); c.moveTo(x0, y);
-            c.quadraticCurveTo(x0 + dir * far * 0.5, y - 6 - hw * 0.5, x0 + dir * far * 0.82, y - 6 - hw);
-            for (let j = 0; j <= licks; j++) {
-              const yy = y - 6 - hw + (2 * hw) * j / licks, tip = far * (1 + 0.12 * Math.sin(s.age / 38 + j * 1.9 + n) + (j % 2 ? 0.08 : 0));
-              if (j) c.lineTo(x0 + dir * far * 0.86, yy - hw / licks);
-              if (j < licks) c.quadraticCurveTo(x0 + dir * far * 0.95, yy, x0 + dir * tip, yy + hw / licks * 0.6);
-            }
-            c.quadraticCurveTo(x0 + dir * far * 0.5, y - 6 + hw * 0.5, x0, y);
-            c.fill();
-          });
-          c.fillStyle = "#ffc24a";
-          for (let j = 0; j < 6; j++) { const q = ((s.age / 5 + j * 23) % 70) / 70; c.globalAlpha = (1 - q) * k; c.beginPath(); c.arc(x1 + 40 - j * 16, y - 10 - q * 70, 2, 0, T); c.fill(); }
-          c.globalAlpha = 1;
         }
       }
       c.shadowBlur = 0;
@@ -3987,7 +3930,7 @@
     pause.setAttribute("aria-label", "Pause");
     bars.append(a[0], pause, b[0]);
     r.meEl = el("div", "duel-cat me");
-    r.meEl.innerHTML = mascot("happy", 76);
+    sprMake(r.meEl, "cat");
     r.foeEl = el("div", "duel-cat foe");
     r.cv = el("canvas", "duel-fx");
     r.ctx = r.cv.getContext("2d");
@@ -3999,7 +3942,6 @@
     r.stage = el("div", "rush-stage in");
     box.append(scene, r.stage);
     DUEL_H = arena.clientHeight || 290;
-    mkMount(r.meEl.firstElementChild, ran ? undefined : "enter");
     duelFoe(r);
     const frame = (now) => {
       if (rush !== r) return;
@@ -4230,9 +4172,9 @@
     pause.setAttribute("aria-label", "Pause");
     bars.append(a[0], pause, b[0]);
     r.meEl = el("div", "duel-cat me");
-    r.meEl.innerHTML = mascot("happy", 76);
+    sprMake(r.meEl, "cat");
     r.foeEl = el("div", "duel-cat foe in");
-    r.foeEl.innerHTML = mascot("happy", 76, FIGHTERS[i]);
+    sprMake(r.foeEl, i);
     r.cv = el("canvas", "duel-fx");
     r.ctx = r.cv.getContext("2d");
     r.dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -4244,8 +4186,7 @@
     wrap.append(scene, low);
     document.body.appendChild(wrap);
     DUEL_H = arena.clientHeight || 180;
-    mkMount(r.meEl.firstElementChild, "enter");
-    mkMount(r.foeEl.firstElementChild);
+    fxLoad();
     duelBars(r);
     // two fingers at once make no click on a phone, so the answers also listen for the touch itself
     wrap.addEventListener("pointerdown", (e) => { const o = e.target.closest && e.target.closest(".vs-pan .opt"); if (o && !o.disabled && e.pointerType === "touch") { e.preventDefault(); o.click(); } });
