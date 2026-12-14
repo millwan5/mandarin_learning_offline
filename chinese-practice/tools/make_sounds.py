@@ -2,7 +2,7 @@
 """Render the app's sound effects into sounds/*.mp3.
 
 Every sound is synthesised here from scratch, in five families:
-- squish: a soft, rounded press (a quick low "blup" with a little wet texture) for taps,
+- bubble: a small round "blup" whose pitch climbs as it pops, for taps,
   chips, switches, sheets opening, pairs and petting the cat;
 - knock: one soft muted knock, like a fingertip on a small wooden box, for page turns,
   card flips and sheets closing;
@@ -262,8 +262,24 @@ def normalise(y):
 
 
 # ---------------------------------------------------------------- the sounds
-def soft(f, vel=1.0):
-    return finish(squish(f, vel), lp=2600, wet=0, trim_db=-36)
+def bubble(f, vel=1.0, length=0.09, rise=0.75):
+    """A bubble: a round tone whose pitch climbs as it lets go, the way a drop of air under water sounds.
+    Nothing buzzy in it: one soft partial, a breath of its octave, a slow attack and a quick natural decay."""
+    f *= 2 ** (rng.normal(0, 5) / 1200)
+    n = int(SR * length)
+    t = secs(n)
+    freq = f * (1 + rise * (t / length) ** 1.6)          # the upward "bloop"
+    freq *= 1 + 0.012 * np.sin(2 * math.pi * 31 * t)     # a little wobble, like a skin of water
+    ph = 2 * math.pi * np.cumsum(freq) / SR
+    env = (1 - np.exp(-t / 0.006)) * np.exp(-t / (length * 0.34))
+    y = (np.sin(ph) + 0.08 * np.sin(2 * ph)) * env
+    return end_fade(vel * y, 25)
+
+
+def soft(f, vel=1.0, length=0.09, rise=0.75):
+    """One click: a main bubble with a tiny one just ahead of it, so it reads as "blup" and not as a beep."""
+    y = mix([(0, bubble(f * 1.9, 0.22 * vel, length * 0.45, 0.5)), (0.012, bubble(f, vel, length, rise))])
+    return finish(y, lp=3200, drive=1.0, wet=0.07, trim_db=-36)
 
 
 def dull(f, vel=1.0, length=0.06):
@@ -271,31 +287,32 @@ def dull(f, vel=1.0, length=0.06):
 
 
 def s_tap():
-    return soft(300)
+    return soft(470)
 
 
 def s_pick():
-    return soft(340)
+    return soft(540)
 
 
 def s_on():
-    return soft(380)
+    return soft(600, 1.0, 0.09, 0.9)
 
 
 def s_off():
-    return soft(270)
+    return soft(520, 1.0, 0.09, -0.3)  # the one bubble that sinks
 
 
 def s_open():
-    return soft(320)
+    return soft(430, 1.0, 0.11)
 
 
 def s_pair():
-    return finish(mix([(0, squish(340)), (0.07, squish(400, 0.9))]), lp=2600, wet=0, trim_db=-36)
+    return finish(mix([(0, bubble(520)), (0.075, bubble(660, 0.9))]), lp=3200, drive=1.0, wet=0.07, trim_db=-36)
 
 
 def s_pet():
-    return finish(mix([(0, squish(260, 1.0, 0.11, 0.6)), (0.12, squish(300, 0.85, 0.11, 0.6))]), lp=2600, wet=0, trim_db=-36)
+    return finish(mix([(0, bubble(400, 1.0, 0.12, 0.9)), (0.1, bubble(480, 0.85, 0.11, 0.9)), (0.19, bubble(600, 0.6, 0.09, 0.9))]),
+                  lp=3200, drive=1.0, wet=0.07, trim_db=-36)
 
 
 def s_close():
@@ -505,6 +522,8 @@ def main():
                 continue
             if name in FIGHT:  # their own seed, so one can be remade alone and come out the same
                 rng = np.random.default_rng(SEED + 1 + FIGHT.index(name))
+            elif only:
+                rng = np.random.default_rng(SEED + 100 + list(SOUNDS).index(name))
             y = normalise(fn())
             wav = os.path.join(tmp, name + ".wav")
             write_wav(wav, y)
