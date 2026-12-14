@@ -5624,11 +5624,17 @@
       qr.appendChild(c);
     });
     b.appendChild(qr);
-    const lad = el("div", "rk-ladder");
+    // the climb: eight steps that rise from Tortoise to Dragon, each animal standing on its own step
+    const lad = el("div", "rk-stairs");
+    lad.setAttribute("role", "img");
+    lad.setAttribute("aria-label", "Rank " + (lv.w + 1) + " of 8: " + lv.name);
     RANKS.forEach((name, w) => {
-      const c = el("div", "rk-cell" + (w < lv.w ? " past" : w === lv.w ? " now" : " far")), pic = el("span");
-      pic.innerHTML = mascot("happy", 40, FIGHTERS[w]);
-      c.append(pic, el("b", null, name));
+      const c = el("div", "rk-step" + (w < lv.w ? " past" : w === lv.w ? " now" : " far")), pic = el("span", "rk-pic"), blk = el("i");
+      pic.innerHTML = mascot("happy", w === lv.w ? 44 : 34, FIGHTERS[w]);
+      blk.style.height = 16 + w * 13 + "px";
+      if (w === lv.w) for (let k = 0; k < 3; k++) blk.appendChild(el("u", 2 - k <= lv.k % 3 ? "on" : "")); // the three steps inside a rank
+      else if (w < lv.w) blk.innerHTML = ICON.check;
+      c.append(pic, blk);
       lad.appendChild(c);
     });
     b.appendChild(lad);

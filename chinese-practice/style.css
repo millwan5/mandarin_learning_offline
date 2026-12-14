@@ -1540,10 +1540,17 @@ body.arcade .vs-pan .opt:active:not(:disabled) { transform: translateY(4px); }
 .rk-q.done { border-color: var(--go); background: var(--go-soft); }
 .rk-q.done b { color: var(--go-text); }
 .rk-q.done .nv-ic { background: var(--go); color: var(--on-go); }
-.rk-ladder { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.rk-cell { display: grid; justify-items: center; gap: 1px; padding: 8px 2px 7px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); font-size: .8rem; }
-.rk-cell.now { border-color: var(--brand); background: var(--brand-soft); }
-.rk-cell.far { opacity: .45; }
+.rk-stairs { display: flex; align-items: flex-end; gap: 4px; margin: 6px 0 0; }
+.rk-step { flex: 1; min-width: 0; display: grid; justify-items: center; }
+.rk-step .rk-pic { display: grid; place-items: center; margin-bottom: -4px; position: relative; z-index: 1; }
+.rk-step i { display: grid; place-items: center; align-content: center; gap: 4px; width: 100%; border-radius: 10px 10px 4px 4px; background: var(--line); color: var(--go-text); }
+.rk-step i svg { width: 16px; height: 16px; }
+.rk-step.past i { background: var(--go-soft); box-shadow: inset 0 3px 0 color-mix(in srgb, var(--go) 45%, transparent); }
+.rk-step.now i { background: var(--brand-soft); box-shadow: inset 0 0 0 2px var(--brand); }
+.rk-step.far .rk-pic { opacity: .4; filter: grayscale(1); }
+.rk-step.far i { opacity: .6; }
+.rk-step u { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--brand); box-sizing: border-box; text-decoration: none; }
+.rk-step u.on { background: var(--brand); }
 .rk-pay { display: grid; grid-template-columns: repeat(4, 1fr); margin: 14px 0 16px; }
 .rk-pay div { display: grid; justify-items: center; gap: 1px; }
 .rk-pay b { font-size: 1.1rem; font-weight: 800; color: var(--go-text); font-variant-numeric: tabular-nums; }
