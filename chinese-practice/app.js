@@ -199,10 +199,11 @@
     hop: [700, 700], breath: [700, 1100], body: [700, 1100], face: [715, 540], tailI: [350, 850], tail: [350, 850],
     leafI: [645, 172], leaf: [645, 172], earL: [415, 430], earR: [930, 300], arm: [1068, 728], feet: [725, 1095],
     eyeL: [515, 525], eyeR: [893, 455], lookL: [548, 528], lookR: [860, 458], pupilL: [548, 528], pupilR: [860, 458],
-    cheerL: [515, 515], cheerR: [893, 445], sleepL: [515, 550], sleepR: [893, 480], mouth: [716, 585], mouthO: [716, 596], nose: [714, 522]
+    cheerL: [515, 515], cheerR: [893, 445], sleepL: [515, 550], sleepR: [893, 480], mouth: [716, 585], mouthO: [716, 596], nose: [714, 522],
+    armL: [338, 792], squL: [515, 525], squR: [893, 455], spinL: [515, 525], spinR: [893, 455], exL: [515, 525], exR: [893, 455], browL: [515, 440], browR: [893, 380]
   };
   const MK_STILL = { art: 1, eyeL: 1, eyeR: 1 };          // drawn inside a moving joint, never moved on their own
-  const MK_SHOW = { cheerL: 1, cheerR: 1, sleepL: 1, sleepR: 1, mouthO: 1 }; // hidden at rest, shown by acts
+  const MK_SHOW = { cheerL: 1, cheerR: 1, sleepL: 1, sleepR: 1, mouthO: 1, squL: 1, squR: 1, spinL: 1, spinR: 1, exL: 1, exR: 1, browL: 1, browR: 1 }; // hidden at rest, shown by acts
   function mkShape(s) {
     if (s.t === "ellipse") {
       return '<ellipse cx="' + s.x + '" cy="' + s.y + '" rx="' + s.rx + '" ry="' + s.ry + '"' +
@@ -250,7 +251,7 @@
       else if (n === "leaf") body += joint("leafI", art(r));
       else if (n === "eyeL" || n === "eyeR") eye[n[3]] += art(r);
       else if (n === "pupilL" || n === "pupilR") eye[n[5]] += joint("look" + n[5], art(r));
-      else if (/^(cheer|sleep|mouth|nose)/.test(n)) face += art(r);
+      else if (/^(cheer|sleep|mouth|nose|squ|spin|ex[LR]|brow)/.test(n)) face += art(r);
       else body += art(r);
     });
     face = joint("eyeL", eye.L) + joint("eyeR", eye.R) + face;
@@ -529,7 +530,8 @@
     for (let t = 0; t < d; t += 30) times.push(t);
     times.push(d);
     // ease in from rest over the first 60 ms (unless the act starts away from rest) and back to rest over the last 120 ms
-    const weight = (t) => Math.min(spec.from ? 1 : MK_E.s(Math.min(1, t / 60)), MK_E.s(Math.min(1, (d - t) / 120)));
+    const weight = (t) => Math.min(spec.from ? 1 : MK_E.s(Math.min(1, t / 60)), spec.hold ? 1 : MK_E.s(Math.min(1, (d - t) / 120)));
+    out.hold = !!spec.hold; // a held act keeps its last pose (a knocked-out fighter stays down)
     Object.keys(tr).forEach((pn) => {
       const rest = MK_SHOW[pn] ? (cheer && /^cheer/.test(pn) ? 1 : 0) : 1;
       const vals = times.map((t) => tr[pn](t) || {});
@@ -568,7 +570,7 @@
     return out;
   }
   function mkPlay(rig, name, opt) {
-    if (!MK_ACTS[name] || !rig || reduceMotion) return 0;
+    if (!MK_ACTS[name] || !rig || reduceMotion || rig.held) return 0;
     const act = mkBuild(name, opt, rig.size, rig.root.classList.contains("cheer")), d = act.d;
     act.parts.forEach(({ pn, frames, hasT, hasO }) => {
       (rig.parts[pn] || []).forEach((el) => {
@@ -582,12 +584,13 @@
           fr = [first].concat(frames.filter((f) => f.offset * d >= 120));
         }
         if (old) old.cancel();
-        const a = el.animate(fr, { duration: d, easing: "linear" });
+        const a = el.animate(fr, { duration: d, easing: "linear", fill: act.hold ? "forwards" : "none" });
         rig.anims.set(el, a);
-        a.onfinish = () => { if (rig.anims.get(el) === a) rig.anims.delete(el); };
+        a.onfinish = () => { if (!act.hold && rig.anims.get(el) === a) rig.anims.delete(el); };
       });
     });
-    rig.busy = Math.max(rig.busy, performance.now() + d);
+    if (act.hold) rig.held = true; // nothing plays over a held pose
+    rig.busy = Math.max(rig.busy, performance.now() + (act.hold ? 1e9 : d));
     return d;
   }
   // build the likely acts ahead of time, one per idle moment, so starting one costs almost nothing
@@ -663,7 +666,7 @@
     if (!root || reduceMotion || !root.animate || !root.classList.contains("mascot")) return;
     const size = parseFloat(root.style.width) || 112, parts = {};
     ["shadowI", "hop", "feet", "breath", "body", "tailI", "tail", "earL", "earR", "arm", "leafI", "leaf", "face", "eyeL", "eyeR", "lookL", "lookR",
-      "pupilL", "pupilR", "cheerL", "cheerR", "sleepL", "sleepR", "mouth", "mouthO", "nose"].forEach((n) => { parts[n] = Array.from(root.querySelectorAll(".mk-" + n)); });
+      "pupilL", "pupilR", "cheerL", "cheerR", "sleepL", "sleepR", "mouth", "mouthO", "nose", "armL", "squL", "squR", "spinL", "spinR", "exL", "exR", "browL", "browR"].forEach((n) => { parts[n] = Array.from(root.querySelectorAll(".mk-" + n)); });
     const rig = { root, parts, size, k: size / 120 * MK_S, anims: new Map(), idle: [], on: false, busy: 0, last: "", taps: Math.floor(Math.random() * MK_TAPS.length), look: { x: 0, y: 0 } };
     root.mk = rig;
     mkRigs.add(rig);
@@ -3140,84 +3143,182 @@
   function gameShake(node) { node.classList.remove("in", "shake"); void node.offsetWidth; node.classList.add("shake"); }
   // Duel: a battle that runs by itself. Both cats attack all the time; a right answer is your special move.
   // Fighting poses for the cat rig (same shape as MK_ACTS above; the rival is the same rig, mirrored).
+  // They follow hand-drawn pose sheets: a wind-up before every move, stretch in the move, a settle after it,
+  // and a face for each state (squeezed eyes, spiral eyes, crossed eyes, a frown).
+  // faces(tr, { squ: w, ... }): fade the normal eyes out and the named pair in, by w(t) from 0 to 1
+  function faces(tr, kinds) {
+    const names = Object.keys(kinds), all = (t) => Math.min(1, names.reduce((a, n) => Math.max(a, n === "brow" ? 0 : kinds[n](t)), 0));
+    const mix = (own) => (t) => Object.assign({}, own ? own(t) : {}, { o: 1 - all(t) });
+    tr.eyeL = mix(tr.eyeL); tr.eyeR = mix(tr.eyeR);
+    names.forEach((n) => { ["L", "R"].forEach((s) => { const own = tr[n + s]; tr[n + s] = (t) => Object.assign({}, own ? own(t) : {}, { o: kinds[n](t) }); }); });
+    return tr;
+  }
+  const shout = (tr, w, size) => { tr.mouth = (t) => ({ o: 1 - w(t) }); tr.mouthO = (t) => ({ o: w(t), s: (size || 1) * (0.5 + 0.5 * w(t)) }); return tr; };
+  const stretch = (k) => ({ sx: 1 + k, sy: 1 / (1 + k) }); // long and low, the same area
   Object.assign(MK_ACTS, {
-    fThrow: () => ({ d: 360, t: {
-      arm: (t) => ({ r: kf([[0, 0], [90, -38, "o"], [200, 34, "o"], [360, 0]])(t) }),
-      body: (t) => ({ r: kf([[0, 0], [90, -5], [200, 8], [360, 0]])(t) }),
-      hop: (t) => ({ x: 130 * bump(t, 90, 240) })
-    } }),
-    fSlash: () => ({ d: 700, t: {
-      hop: (t) => ({ r: 16 * win(t, 0, 120, 480, 700), y: -200 * (bump(t, 150, 150) + bump(t, 290, 150) + bump(t, 430, 150)) }),
-      body: (t) => sq(1 - 0.13 * win(t, 0, 100, 500, 700)),
-      arm: (t) => ({ r: 44 * Math.sin(2 * Math.PI * (t - 120) / 140) * win(t, 100, 140, 520, 620) }),
-      earL: (t) => ({ r: -18 * win(t, 0, 100, 520, 700) }), earR: (t) => ({ r: 18 * win(t, 0, 100, 520, 700) }),
-      tail: (t) => ({ r: 30 * win(t, 0, 100, 520, 700) })
-    } }),
+    // wind the arm back and lean away, whip it forward with the body stretching after it, settle
+    fThrow: () => {
+      const arm = kf([[0, 0], [100, -52, "o"], [180, 50, "o"], [270, 36], [420, 0]]);
+      return { d: 420, t: {
+        arm: (t) => ({ r: arm(t) }), armL: (t) => ({ r: kf([[0, 0], [100, 26, "o"], [190, -34, "o"], [420, 0]])(t) }),
+        body: (t) => Object.assign({ r: kf([[0, 0], [100, -9, "o"], [190, 11, "o"], [300, 3], [420, 0]])(t) }, stretch(-0.06 * bump(t, 0, 200) + 0.09 * bump(t, 110, 230))),
+        hop: (t) => ({ x: -60 * bump(t, 0, 200) + 170 * bump(t, 100, 300) }),
+        tail: (t) => ({ r: kf([[0, 0], [100, -16], [200, 22], [420, 0]])(t) })
+      } };
+    },
+    // crouch low, launch long and flat, three slashes, skid to a stop leaning back
+    fSlash: () => {
+      const low = (t) => win(t, 0, 90, 110, 200), fly = (t) => win(t, 110, 200, 520, 640), skid = (t) => win(t, 520, 600, 660, 820);
+      return { d: 820, t: faces({
+        body: (t) => { const k = 0.3 * low(t) + 0.2 * fly(t) - 0.07 * skid(t); return Object.assign({ r: wob(t, 640, -5, 5, 9) }, stretch(k)); },
+        hop: (t) => ({ r: 15 * fly(t) - 13 * skid(t), y: -70 * fly(t) - 40 * (bump(t, 230, 100) + bump(t, 330, 100) + bump(t, 430, 100)) }),
+        arm: (t) => ({ r: -40 * low(t) + (10 + 62 * Math.sin(2 * Math.PI * (t - 215) / 100)) * win(t, 200, 230, 470, 540) }),
+        armL: (t) => ({ r: -70 * fly(t) - 30 * Math.cos(2 * Math.PI * (t - 215) / 100) * win(t, 200, 230, 470, 540) }),
+        earL: (t) => ({ r: -20 * (low(t) + fly(t)) }), earR: (t) => ({ r: 20 * (low(t) + fly(t)) }),
+        tail: (t) => ({ r: 34 * fly(t) - 20 * skid(t) })
+      }, { brow: (t) => win(t, 0, 70, 560, 700) }) };
+    },
     fBarrage: () => ({ d: 900, t: {
       hop: (t) => ({ y: jump(t, 120, 560, 620).y, ry: kf([[0, 0], [140, 0, "l"], [680, 360]])(t) }),
       body: (t) => sq(jump(t, 120, 560, 620).sy),
-      arm: (t) => ({ r: 32 * Math.sin(2 * Math.PI * t / 120) * win(t, 150, 220, 640, 720) })
+      arm: (t) => ({ r: 32 * Math.sin(2 * Math.PI * t / 120) * win(t, 150, 220, 640, 720) }),
+      armL: (t) => ({ r: -60 * win(t, 150, 220, 640, 720) + 26 * Math.cos(2 * Math.PI * t / 120) * win(t, 150, 220, 640, 720) })
     } }),
+    // gather with both paws at the chest and the eyes shut, swell, thrust both paws out with a shout, brace against the recoil, breathe out
     fCast: () => {
-      const up = (t) => win(t, 0, 220, 820, 1050), fire = (t) => win(t, 280, 340, 800, 900);
-      return { d: 1150, t: {
-        hop: (t) => ({ y: -300 * up(t), x: -110 * win(t, 0, 200, 280, 380) + 16 * Math.sin(t / 14) * fire(t) }),
-        body: (t) => ({ r: -12 * win(t, 0, 200, 260, 340) + 9 * fire(t), sy: 1 + 0.1 * up(t), sx: 1 / (1 + 0.1 * up(t)) }),
-        arm: (t) => ({ r: -42 * up(t) }),
-        eyeL: (t) => ({ s: 1 + 0.25 * fire(t) }), eyeR: (t) => ({ s: 1 + 0.25 * fire(t) }),
-        earL: (t) => ({ r: -14 * up(t) }), earR: (t) => ({ r: 14 * up(t) }), tail: (t) => ({ r: 28 * up(t) })
-      } };
+      const gather = (t) => win(t, 0, 160, 300, 420), swell = (t) => win(t, 260, 400, 420, 470), fire = (t) => win(t, 410, 460, 1080, 1220), brace = (t) => win(t, 600, 700, 1060, 1180);
+      return { d: 1400, t: shout(faces({
+        hop: (t) => ({ x: -50 * gather(t) + 80 * bump(t, 410, 260) - 70 * brace(t) + 10 * Math.sin(t / 13) * fire(t), y: -40 * swell(t) }),
+        body: (t) => Object.assign({ r: -6 * gather(t) + 9 * bump(t, 410, 260) - 9 * brace(t) + wob(t, 1180, 4, 4, 7) }, sq(1 - 0.12 * gather(t) + 0.2 * swell(t) + 0.04 * Math.sin(t / 22) * brace(t))),
+        arm: (t) => { const g = Math.min(1, gather(t) + swell(t)); return { r: 215 * g + 50 * fire(t), s: 1 - 0.32 * g }; }, // 215: the paw swings down and round to the chest
+        armL: (t) => ({ r: -78 * Math.min(1, gather(t) + swell(t)) - 96 * fire(t) }),
+        eyeL: (t) => ({ s: 1 + 0.18 * bump(t, 410, 220) }), eyeR: (t) => ({ s: 1 + 0.18 * bump(t, 410, 220) }),
+        earL: (t) => ({ r: -16 * (gather(t) + brace(t)) }), earR: (t) => ({ r: 16 * (gather(t) + brace(t)) }), tail: (t) => ({ r: 30 * fire(t) - 12 * gather(t) })
+      }, { squ: (t) => Math.max(win(t, 0, 80, 380, 430), win(t, 590, 660, 1100, 1200)) }), (t) => win(t, 400, 450, 1080, 1200), 1.05) };
     },
+    // the rival's heavy attack is coming: it coils back, arms raised, shaking harder and harder
     fWind: () => {
-      const c = (t) => MK_E.s(Math.min(1, t / 1700));
-      return { d: 2200, t: {
-        body: (t) => ({ sy: 1 - 0.17 * c(t), sx: 1 / (1 - 0.17 * c(t)) }),
-        hop: (t) => ({ x: -90 * c(t) + 34 * c(t) * Math.sin(t / 15) }),
+      const c = (t) => MK_E.s(Math.min(1, t / 1500));
+      return { d: 2200, t: faces({
+        body: (t) => Object.assign({ r: -8 * c(t) }, sq(1 - 0.18 * c(t))),
+        hop: (t) => ({ x: -110 * c(t) + 30 * c(t) * Math.sin(t / 15) }),
         earL: (t) => ({ r: -24 * c(t) }), earR: (t) => ({ r: 24 * c(t) }),
-        eyeL: (t) => ({ sy: 1 - 0.5 * c(t) }), eyeR: (t) => ({ sy: 1 - 0.5 * c(t) }),
-        arm: (t) => ({ r: -30 * c(t) }), tail: (t) => ({ r: 34 * c(t) })
-      } };
+        arm: (t) => ({ r: -44 * c(t) }), armL: (t) => ({ r: 46 * c(t) }), tail: (t) => ({ r: 36 * c(t) })
+      }, { brow: c }) };
     },
     fHeavy: () => ({ d: 520, from: true, t: {
       hop: (t) => ({ x: 340 * bump(t, 0, 380), r: 12 * bump(t, 0, 380) }),
-      body: (t) => sq(1 + 0.12 * bump(t, 0, 300)), arm: (t) => ({ r: 46 * bump(t, 0, 360) })
+      body: (t) => stretch(0.14 * bump(t, 0, 300)), arm: (t) => ({ r: 50 * bump(t, 0, 360) }), armL: (t) => ({ r: -60 * bump(t, 0, 360) })
     } }),
-    fHurt: () => ({ d: 380, t: {
-      hop: (t) => ({ x: -220 * bump(t, 0, 320), r: -11 * bump(t, 0, 320) }),
-      body: (t) => sq(1 - 0.15 * bump(t, 0, 240)),
-      eyeL: (t) => ({ sy: 1 - 0.85 * win(t, 0, 40, 220, 340) }), eyeR: (t) => ({ sy: 1 - 0.85 * win(t, 0, 40, 220, 340) }),
-      earL: (t) => ({ r: -20 * bump(t, 0, 340) }), earR: (t) => ({ r: 20 * bump(t, 0, 340) })
-    } }),
+    // tucked in and rolling: three turns there, one back
+    fRoll: () => ({ d: 1250, from: true, t: faces({
+      hop: (t) => ({ r: kf([[0, 0], [700, 1080, "i"], [1250, 1440, "o"]])(t), y: -70 * bump(t, 700, 260) }),
+      body: (t) => sq(1 - 0.1 * win(t, 0, 80, 700, 800)),
+      arm: (t) => ({ r: 215 * win(t, 0, 80, 1000, 1200), s: 1 - 0.3 * win(t, 0, 80, 1000, 1200) }), armL: (t) => ({ r: -50 * win(t, 0, 80, 1000, 1200) })
+    }, { squ: (t) => win(t, 0, 60, 1050, 1200) }) }),
+    // a high jump with both arms up, landing flat
+    fSlam: () => ({ d: 950, from: true, t: shout({
+      hop: (t) => ({ y: jump(t, 120, 440, 640).y, r: 10 * bump(t, 120, 440) }),
+      body: (t) => sq(jump(t, 120, 440, 640, 1.5).sy),
+      arm: (t) => ({ r: -34 * win(t, 60, 180, 520, 600) + 70 * bump(t, 520, 240) }), armL: (t) => ({ r: 140 * win(t, 60, 180, 520, 600) - 40 * bump(t, 520, 240) })
+    }, (t) => win(t, 100, 200, 560, 700), 0.8) }),
+    // a jump with a throw at the top
+    fLeap: () => {
+      const arm = kf([[0, 0], [200, -56, "o"], [300, 60, "o"], [480, 20], [760, 0]]);
+      return { d: 760, from: true, t: {
+        hop: (t) => ({ y: jump(t, 100, 460, 460).y, r: kf([[0, 0], [220, -10], [330, 14], [600, 0]])(t) }),
+        body: (t) => sq(jump(t, 100, 460, 460).sy), arm: (t) => ({ r: arm(t) }), armL: (t) => ({ r: -0.9 * arm(t) })
+      } };
+    },
+    // head down, stretched long, then a skid on the way back
+    fCharge: () => ({ d: 760, from: true, t: faces({
+      hop: (t) => ({ r: 17 * win(t, 0, 80, 300, 400) - 9 * win(t, 380, 460, 560, 740) }),
+      body: (t) => stretch(0.26 * win(t, 0, 90, 290, 380) - 0.08 * bump(t, 300, 200)),
+      arm: (t) => ({ r: 56 * win(t, 0, 80, 320, 420) }), armL: (t) => ({ r: -70 * win(t, 0, 80, 320, 420) }),
+      earL: (t) => ({ r: -24 * win(t, 0, 80, 320, 420) }), earR: (t) => ({ r: 24 * win(t, 0, 80, 320, 420) }), tail: (t) => ({ r: 36 * win(t, 0, 80, 320, 420) })
+    }, { brow: (t) => win(t, 0, 60, 420, 560) }) }),
+    // a long leap with both paws out, then the claws
+    fPounce: () => ({ d: 900, from: true, t: faces({
+      hop: (t) => ({ r: kf([[0, 0], [150, -20, "o"], [320, 22], [620, 8], [900, 0]])(t) }),
+      body: (t) => stretch(0.24 * win(t, 0, 100, 300, 380)),
+      arm: (t) => ({ r: 50 * win(t, 0, 120, 300, 340) + (10 + 56 * Math.sin(2 * Math.PI * (t - 310) / 90)) * win(t, 320, 340, 580, 640) }),
+      armL: (t) => ({ r: -92 * win(t, 0, 120, 600, 700) }),
+      earL: (t) => ({ r: -22 * win(t, 0, 100, 600, 700) }), earR: (t) => ({ r: 22 * win(t, 0, 100, 600, 700) }), tail: (t) => ({ r: 34 * win(t, 0, 100, 320, 420) })
+    }, { brow: (t) => win(t, 0, 60, 620, 760) }) }),
+    // up, then nose down with the wings swept back
+    fDive: () => ({ d: 1000, from: true, t: faces({
+      hop: (t) => ({ r: kf([[0, 0], [300, -24, "o"], [400, 34], [540, 38, "l"], [760, -10], [1000, 0]])(t) }),
+      body: (t) => stretch(0.22 * win(t, 320, 400, 520, 600) - 0.1 * bump(t, 540, 200)),
+      arm: (t) => ({ r: -60 * win(t, 0, 200, 280, 360) - 30 * win(t, 340, 400, 540, 640) }), armL: (t) => ({ r: 60 * win(t, 0, 200, 700, 900) })
+    }, { brow: (t) => win(t, 0, 60, 700, 850) }) }),
+    // mouth wide open, leaning into the fire
+    fBreath: () => {
+      const on = (t) => win(t, 0, 110, 800, 940);
+      return { d: 980, from: true, t: shout(faces({
+        hop: (t) => ({ x: 70 * on(t) + 9 * Math.sin(t / 12) * on(t), r: 9 * on(t) }),
+        body: (t) => sq(1 + 0.08 * on(t) + 0.03 * Math.sin(t / 20) * on(t)),
+        arm: (t) => ({ r: -30 * on(t) }), armL: (t) => ({ r: 50 * on(t) }), tail: (t) => ({ r: 30 * on(t) })
+      }, { squ: on }), on, 1.5) };
+    },
+    // flinch: eyes squeezed shut, knocked back and squashed
+    fHurt: () => {
+      const w = (t) => win(t, 0, 40, 240, 400);
+      return { d: 420, t: shout(faces({
+        hop: (t) => ({ x: -230 * bump(t, 0, 340), r: -15 * bump(t, 0, 360), y: -40 * bump(t, 0, 260) }),
+        body: (t) => sq(1 - 0.16 * bump(t, 0, 220) + wob(t, 220, 0.05, 7, 9)),
+        arm: (t) => ({ r: -24 * w(t) }), armL: (t) => ({ r: 50 * w(t) }),
+        earL: (t) => ({ r: -22 * bump(t, 0, 360) }), earR: (t) => ({ r: 22 * bump(t, 0, 360) })
+      }, { squ: w }), w, 0.55) };
+    },
+    // spiral eyes turning, swaying on the spot, arms hanging out
     fDizzy: () => {
       const w = (t) => win(t, 0, 150, 1250, 1500);
-      const eye = (ph) => (t) => ({ x: 18 * Math.cos(2 * Math.PI * t / 300 + ph) * w(t), y: 18 * Math.sin(2 * Math.PI * t / 300 + ph) * w(t) });
-      return { d: 1500, t: {
-        hop: (t) => ({ r: 10 * Math.sin(2 * Math.PI * t / 500) * w(t), x: 70 * Math.sin(2 * Math.PI * t / 700) * w(t) }),
-        body: (t) => sq(1 - 0.07 * w(t)), lookL: eye(0), lookR: eye(Math.PI),
-        earL: (t) => ({ r: -22 * w(t) }), earR: (t) => ({ r: 22 * w(t) }), arm: (t) => ({ r: 14 * w(t) })
-      } };
+      return { d: 1500, t: shout(faces({
+        hop: (t) => ({ r: 11 * Math.sin(2 * Math.PI * t / 520) * w(t), x: 80 * Math.sin(2 * Math.PI * t / 760) * w(t) }),
+        body: (t) => sq(1 - 0.07 * w(t) + 0.03 * Math.sin(2 * Math.PI * t / 260) * w(t)),
+        spinL: (t) => ({ r: t * 0.55 }), spinR: (t) => ({ r: -t * 0.55 }),
+        earL: (t) => ({ r: -22 * w(t) }), earR: (t) => ({ r: 22 * w(t) }),
+        arm: (t) => ({ r: (22 + 10 * Math.sin(2 * Math.PI * t / 520)) * w(t) }), armL: (t) => ({ r: (34 - 10 * Math.sin(2 * Math.PI * t / 520)) * w(t) }),
+        leaf: (t) => ({ r: 16 * Math.sin(2 * Math.PI * t / 520 + 1) * w(t) })
+      }, { spin: w }), w, 0.5) };
     },
+    // parried: thrown back off its feet, then swaying with its eyes shut
     fStagger: () => {
       const w = (t) => win(t, 0, 160, 1700, 2000);
-      return { d: 2000, t: {
-        hop: (t) => ({ x: -200 * w(t), y: -180 * bump(t, 0, 320), r: (-17 + 5 * Math.sin(2 * Math.PI * t / 420)) * w(t) }),
-        body: (t) => sq(1 - 0.08 * w(t)),
-        eyeL: (t) => ({ sy: 1 - 0.8 * w(t) }), eyeR: (t) => ({ sy: 1 - 0.8 * w(t) }),
-        earL: (t) => ({ r: -26 * w(t) }), earR: (t) => ({ r: 26 * w(t) }), arm: (t) => ({ r: 24 * w(t) }), tail: (t) => ({ r: -20 * w(t) })
-      } };
+      return { d: 2000, t: shout(faces({
+        hop: (t) => ({ x: -220 * w(t), y: -260 * bump(t, 0, 380), r: (-20 + 6 * Math.sin(2 * Math.PI * t / 420)) * w(t) - 14 * bump(t, 0, 380) }),
+        body: (t) => sq(1 + 0.1 * bump(t, 0, 300) - 0.2 * bump(t, 330, 260) - 0.06 * w(t)),
+        earL: (t) => ({ r: -26 * w(t) }), earR: (t) => ({ r: 26 * w(t) }),
+        arm: (t) => ({ r: -30 * bump(t, 0, 420) + 22 * w(t) }), armL: (t) => ({ r: 80 * bump(t, 0, 420) + 30 * w(t) }), tail: (t) => ({ r: -22 * w(t) })
+      }, { squ: w }), (t) => win(t, 0, 60, 700, 900), 0.55) };
     },
-    fBlock: () => ({ d: 460, t: {
-      arm: (t) => ({ r: -48 * win(t, 0, 70, 300, 460) }), body: (t) => sq(1 - 0.1 * win(t, 0, 70, 300, 460)),
-      hop: (t) => ({ x: -100 * bump(t, 60, 340) })
-    } }),
-    fKo: () => ({ d: 900, t: {
-      hop: (t) => ({ y: jump(t, 0, 760, 900).y, x: -500 * MK_E.o(Math.min(1, t / 900)), r: -200 * Math.min(1, t / 760) }),
-      eyeL: (t) => ({ sy: 0.15 }), eyeR: (t) => ({ sy: 0.15 }), earL: (t) => ({ r: -26 }), earR: (t) => ({ r: 26 })
-    } }),
-    fWin: () => ({ d: 1400, t: smile({ // two jumps, the arm waving, eyes closed in a smile
+    // both arms crossed in front, a frown, pushed back a little
+    fBlock: () => {
+      const w = (t) => win(t, 0, 70, 340, 520);
+      return { d: 520, t: faces({
+        arm: (t) => ({ r: 215 * w(t), s: 1 - 0.28 * w(t) }), armL: (t) => ({ r: -96 * w(t) }),
+        body: (t) => Object.assign({ r: -5 * w(t) }, sq(1 - 0.1 * w(t))),
+        hop: (t) => ({ x: -110 * bump(t, 60, 380) }), earL: (t) => ({ r: -12 * w(t) }), earR: (t) => ({ r: 12 * w(t) })
+      }, { brow: w }) };
+    },
+    // knocked out: thrown back in an arc, lands on its back, bounces once and stays down with crossed eyes
+    fKo: () => {
+      const y = (t) => (t < 520 ? -420 * 4 * (t / 520) * (1 - t / 520) : t < 760 ? -90 * 4 * ((t - 520) / 240) * (1 - (t - 520) / 240) : 0);
+      const x = (t) => -260 * MK_E.o(Math.min(1, t / 760)), down = (t) => MK_E.s(Math.min(1, Math.max(0, (t - 300) / 300)));
+      return { d: 1000, hold: true, t: shout(faces({
+        hop: (t) => ({ y: y(t), x: x(t), r: kf([[0, 0], [520, -98, "o"], [640, -86], [760, -92], [1000, -90]])(t) }),
+        shadowI: (t) => ({ x: x(t) * 0.75, s: 1.12 - 0.3 * Math.min(1, -y(t) / 420), o: 1 - 0.4 * Math.min(1, -y(t) / 420) }),
+        body: (t) => ({ sx: 1 - 0.13 * bump(t, 500, 150) - 0.06 * bump(t, 740, 140), sy: 1 + 0.13 * bump(t, 500, 150) + 0.06 * bump(t, 740, 140) }),
+        arm: (t) => ({ r: -40 * bump(t, 0, 300) + 215 * down(t), s: 1 - 0.3 * down(t) }), armL: (t) => ({ r: 70 * bump(t, 0, 300) - 60 * down(t) }),
+        leaf: (t) => ({ r: 44 * down(t) }), tail: (t) => ({ r: -30 * down(t) }),
+        earL: (t) => ({ r: -24 }), earR: (t) => ({ r: 24 })
+      }, { squ: (t) => win(t, 0, 40, 380, 460), ex: (t) => MK_E.s(Math.min(1, Math.max(0, (t - 400) / 80))) }), (t) => win(t, 0, 50, 2000, 2100), 0.5) };
+    },
+    fWin: () => ({ d: 1400, t: smile({ // two jumps with both arms up, eyes closed in a smile
       hop: (t) => ({ y: jump(t, 160, 420, 520).y + jump(t, 760, 360, 360).y }),
       body: (t) => sq(jump(t, 160, 420, 520).sy * jump(t, 760, 360, 360).sy),
       arm: (t) => ({ r: -34 * win(t, 120, 260, 1100, 1300) + 16 * Math.sin(2 * Math.PI * t / 190) * win(t, 200, 300, 1050, 1200) }),
+      armL: (t) => ({ r: 138 * win(t, 120, 260, 1100, 1300) + 16 * Math.sin(2 * Math.PI * t / 190) * win(t, 200, 300, 1050, 1200) }),
       earL: (t) => ({ r: 12 * win(t, 120, 260, 1100, 1300) }), earR: (t) => ({ r: -12 * win(t, 120, 260, 1100, 1300) }),
       tail: (t) => ({ r: 26 * Math.sin(2 * Math.PI * t / 260) * win(t, 100, 250, 1100, 1300) })
     }, 100, 240, 1150, 1350) }),
@@ -3226,7 +3327,7 @@
       return { d: 1400, t: {
         hop: (t) => ({ y: -130 * Math.abs(Math.sin(2 * Math.PI * t / 280)) * w(t), r: 10 * w(t) }),
         body: (t) => sq(1 + 0.05 * Math.sin(2 * Math.PI * t / 140) * w(t)),
-        arm: (t) => ({ r: 28 * Math.sin(2 * Math.PI * t / 280) * w(t) }), tail: (t) => ({ r: 24 * w(t) }),
+        arm: (t) => ({ r: 28 * Math.sin(2 * Math.PI * t / 280) * w(t) }), armL: (t) => ({ r: -30 * w(t) - 28 * Math.sin(2 * Math.PI * t / 280) * w(t) }), tail: (t) => ({ r: 24 * w(t) }),
         earL: (t) => ({ r: -12 * w(t) }), earR: (t) => ({ r: 12 * w(t) })
       } };
     }
@@ -3275,7 +3376,8 @@
     const parts = [];
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = (0.4 + Math.random()) * (sp || 0.16); parts.push([Math.cos(a) * v, Math.sin(a) * v - 0.05, 2 + Math.random() * 3]); }
     r.fx.push({ k: "burst", x, y, parts, col, age: 0, life: 420 });
-    r.fx.push({ k: "star", x, y, col, size: n > 8 ? 34 : 20, rot: Math.random() * 1.5, age: 0, life: n > 8 ? 190 : 140 });
+    r.fx.push({ k: "star", x, y, col, size: n > 8 ? 36 : 20, rot: Math.random() * 1.5, age: 0, life: n > 8 ? 230 : 160 });
+    if (n > 8) r.fx.push({ k: "ring", x, y, r0: 14, r1: 52, col: "#ffd98a", w: 3, age: -120, life: 300 });
   }
   function duelDust(r, x, n, dir) {
     for (let i = 0; i < n; i++) r.fx.push({ k: "dust", x: x + (Math.random() - 0.5) * 20, y: DUEL_H - 22 - Math.random() * 6, vx: ((dir || 0) + (Math.random() - 0.5)) * 0.09, size: 6 + Math.random() * 7, age: 0, life: 380 + Math.random() * 260 });
@@ -3375,11 +3477,15 @@
   // the rival's heavy attack, after its wind-up was not parried
   function duelHeavy(r) {
     const f = r.f, G = duelGeo(r), kind = f.mv.h[0], dmg = f.mv.h[1] * f.mul, reach = -(G.fx - G.mx - 46);
-    duelAct(r.foeEl, kind === "slam" ? "fBarrage" : "fHeavy");
-    if (kind === "shell") duelShot(r, { to: "me", shape: "shell", path: "roll", dmg, size: 20, speed: 0.3, big: true });
-    else if (kind === "slam") duelAfter(r, 560, () => { duelShake(r); duelDust(r, G.fx, 8, 0); r.fx.push({ k: "ring", x: G.fx, y: G.g, r0: 10, r1: 90, col: "#ffffff", w: 4, age: 0, life: 350 }); duelShot(r, { to: "me", shape: "shock", path: "roll", dmg, size: 22, speed: 0.36, big: true, spin: 0 }); });
-    else if (kind === "rain") for (let k = 0; k < 5; k++) duelAfter(r, k * 150, () => duelShot(r, { to: "me", shape: "carrot", path: "drop", dmg: dmg / 5, size: 13, big: k === 4, spin: 0 }));
-    else if (kind === "fan") [40, 90, 140].forEach((h, k) => duelShot(r, { to: "me", shape: "banana", path: "arc", dmg: dmg / 3, size: 13, h, speed: 0.34 - k * 0.05, big: k === 2 }));
+    duelAct(r.foeEl, { shell: "fRoll", slam: "fSlam", rain: "fLeap", fan: "fLeap", charge: "fCharge", pounce: "fPounce", dive: "fDive", breath: "fBreath" }[kind] || "fHeavy");
+    if (kind === "shell") { // the tortoise tucks in and rolls across itself
+      duelDash(r.foeEl, [[reach, 0, 700], [reach * 0.55, -30, 900], [0, 0, 1250]]);
+      for (let k = 1; k < 6; k++) duelAfter(r, k * 110, () => duelDust(r, G.fx + reach * k / 6.4, 2, 1));
+      duelAfter(r, 700, () => { duelBurst(r, G.mx + 30, G.g, "#d9c8a0", 10, 0.2); duelHitMe(r, dmg, true); });
+    }
+    else if (kind === "slam") duelAfter(r, 560, () => { duelShake(r); duelDust(r, G.fx, 8, 0); r.fx.push({ k: "ring", x: G.fx, y: G.g, r0: 10, r1: 110, col: "#f1dcb8", w: 5, flat: true, age: 0, life: 420 }); duelShot(r, { to: "me", shape: "shock", path: "roll", dmg, size: 22, speed: 0.36, big: true, spin: 0 }); });
+    else if (kind === "rain") for (let k = 0; k < 5; k++) duelAfter(r, 260 + k * 150, () => duelShot(r, { to: "me", shape: "carrot", path: "drop", dmg: dmg / 5, size: 13, big: k === 4, spin: 0 }));
+    else if (kind === "fan") duelAfter(r, 260, () => [40, 90, 140].forEach((h, k) => duelShot(r, { to: "me", shape: "banana", path: "arc", dmg: dmg / 3, size: 13, h, speed: 0.34 - k * 0.05, big: k === 2 })));
     else if (kind === "charge") { duelLines(r, G.fx, G.mx + 40); duelDash(r.foeEl, [[reach, 0, 300], [reach, 0, 380], [0, 0, 760]]); duelAfter(r, 300, () => { duelBurst(r, G.mx + 30, G.g, "#d9c8a0", 10, 0.2); duelHitMe(r, dmg, true); }); }
     else if (kind === "pounce") {
       duelDash(r.foeEl, [[reach / 2, -70, 170], [reach, 0, 320], [reach, 0, 620], [0, 0, 900]]);
@@ -3420,9 +3526,9 @@
       duelAct(r.meEl, "fCast");
       duelCall(r, "Citrus beam");
       sfx("perfect");
-      r.fx.push({ k: "charge", x: G.mx + 30, y: G.y - 12, age: 0, life: 300 });
-      duelAfter(r, 300, () => { r.fx.push({ k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 }); duelShake(r); duelZoom(r); });
-      duelAfter(r, 420, () => duelHitFoe(r, 45 * r.pow * crit, true));
+      r.fx.push({ k: "charge", x: G.mx + 30, y: G.y - 12, age: 0, life: 420 });
+      duelAfter(r, 420, () => { r.fx.push({ k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 }); duelShake(r); duelZoom(r); });
+      duelAfter(r, 540, () => duelHitFoe(r, 45 * r.pow * crit, true));
     } else if (r.streak % 3 === 0) {
       duelAct(r.meEl, "fBarrage");
       sfx("stage");
@@ -3430,10 +3536,10 @@
     } else {
       const reach = G.fx - G.mx - 46;
       duelAct(r.meEl, "fSlash");
-      duelDash(r.meEl, [[-14, 0, 70], [reach, 0, 190], [reach, 0, 470], [0, 0, 700]]);
-      duelAfter(r, 70, () => duelLines(r, G.mx, G.fx - 40));
+      duelDash(r.meEl, [[-16, 0, 110], [reach, 0, 240], [reach, 0, 540], [0, 0, 800]]);
+      duelAfter(r, 110, () => duelLines(r, G.mx, G.fx - 40));
       sfx("pair");
-      for (let k = 0; k < 3; k++) duelAfter(r, 170 + k * 100, () => { r.fx.push({ k: "slash", x: G.fx, y: G.y, a: 0.8 - k * 0.8, col, age: 0, life: 220 }); duelHitFoe(r, 14 * r.pow * crit / 3, k === 2); });
+      for (let k = 0; k < 3; k++) duelAfter(r, 240 + k * 100, () => { r.fx.push({ k: "slash", x: G.fx, y: G.y, a: 0.8 - k * 0.8, col, age: 0, life: 220 }); duelHitFoe(r, 14 * r.pow * crit / 3, k === 2); });
     }
     if (fast) duelNum(r, G.mx, G.y - 70, "Fast", "#ffd24a", false);
     duelBars(r);
@@ -3478,7 +3584,7 @@
   // every effect is drawn here, on the canvas that covers the arena.
   // Projectiles are small drawings made once (duelSprite: outline, shaded fill, highlight) and stamped each frame.
   const DUEL_SPR = {};
-  const DUEL_TRAIL = { mandarin: "255,170,60", fire: "255,110,40", claw: "255,190,90", kick: "255,255,255", feather: "190,220,255", shell: "150,225,120", carrot: "255,150,60", banana: "255,225,90", bamboo: "150,220,120", shoe: "210,210,225", pebble: "190,185,210" };
+  const DUEL_TRAIL = { mandarin: "214,98,14", fire: "255,106,26", claw: "255,246,224", kick: "63,143,230", feather: "138,90,52", shell: "138,90,44", carrot: "201,88,10", banana: "214,150,10", bamboo: "95,157,44", shoe: "142,144,158", pebble: "119,120,138", orb: "255,138,31" };
   const DUEL_AIM = { kick: "flip", claw: "flip", shock: "flip", feather: "aim", fire: "aim", carrot: "aim" };
   function duelSprite(name) {
     if (DUEL_SPR[name]) return DUEL_SPR[name];
@@ -3487,68 +3593,73 @@
     const c = cv.getContext("2d"), T = 6.283;
     c.translate(72, 72); c.scale(40, 40); // one unit is the projectile's radius
     c.lineJoin = c.lineCap = "round";
-    const lin = (y0, y1, a, b) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
-    const rad = (x, y, r, a, b) => { const g = c.createRadialGradient(x, y, 0.05, 0, 0, r); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
-    const put = (fn, fill, edge, w) => { c.beginPath(); fn(); if (edge) { c.strokeStyle = edge; c.lineWidth = w || 0.2; c.stroke(); } if (fill) { c.fillStyle = fill; c.fill(); } };
+    // flat shapes in two tones with one highlight and no outline, like the cat itself
+    const put = (fn, fill) => { c.beginPath(); fn(); c.fillStyle = fill; c.fill(); };
     const line = (fn, col, w) => { c.beginPath(); fn(); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
-    const shine = (x, y, rx, ry, rot, a) => put(() => c.ellipse(x, y, rx, ry, rot, 0, T), "rgba(255,255,255," + (a || 0.6) + ")");
-    const leaf = (x, y, len, rot, fill, edge) => { c.save(); c.translate(x, y); c.rotate(rot); put(() => { c.moveTo(0, 0); c.quadraticCurveTo(len * 0.5, -len * 0.42, len, 0); c.quadraticCurveTo(len * 0.5, len * 0.42, 0, 0); }, fill, edge, 0.14); c.restore(); };
-    const cres = (r, t, fill, edge) => put(() => { c.arc(-0.5, 0, r, -1.15, 1.15); c.arc(-0.5 - t, 0, r, 1.0, -1.0, true); c.closePath(); }, fill, edge, 0.14);
+    const dot = (x, y, rx, ry, rot, fill) => put(() => c.ellipse(x, y, rx, ry, rot || 0, 0, T), fill);
+    const leaf = (x, y, len, rot, fill, vein) => { c.save(); c.translate(x, y); c.rotate(rot); put(() => { c.moveTo(0, 0); c.quadraticCurveTo(len * 0.5, -len * 0.44, len, 0); c.quadraticCurveTo(len * 0.5, len * 0.44, 0, 0); }, fill); if (vein) line(() => { c.moveTo(len * 0.2, 0); c.lineTo(len * 0.8, 0); }, vein, 0.07); c.restore(); };
+    const lens = (r, t, fill) => put(() => { c.arc(-0.5, 0, r, -1.15, 1.15); c.arc(-0.5 - t, 0, r, 1.0, -1.0, true); c.closePath(); }, fill);
+    const clip = (fn, inside) => { c.save(); c.beginPath(); fn(); c.clip(); inside(); c.restore(); };
     if (name === "mandarin") {
-      put(() => c.ellipse(0, 0.06, 0.98, 0.9, 0, 0, T), rad(-0.35, -0.35, 1.25, "#ffd08a", "#f26f0c"), "#8a3a06");
-      put(() => c.ellipse(0, 0.1, 0.9, 0.82, 0, 0.35, 2.8), "rgba(180,60,0,.25)");
-      leaf(0.02, -0.82, 0.8, -0.5, "#8fce4a", "#2f6b1a");
-      line(() => { c.moveTo(0, -0.8); c.lineTo(-0.08, -1.04); }, "#6b4a1c", 0.14);
-      shine(-0.42, -0.36, 0.26, 0.15, -0.7);
+      const ball = () => c.ellipse(0, 0.08, 0.98, 0.9, 0, 0, T);
+      put(ball, "#ff8a1f");
+      clip(ball, () => { put(() => c.rect(-2, -2, 4, 4), "#ef6c10"); dot(-0.2, -0.16, 1.0, 0.92, 0, "#ff8a1f"); });
+      dot(-0.4, -0.3, 0.22, 0.13, -0.7, "#ffb866");
+      line(() => { c.moveTo(0, -0.74); c.quadraticCurveTo(0.02, -0.96, 0.14, -1.1); }, "#8a5514", 0.14);
+      leaf(0, -0.86, 0.85, 3.5, "#8fb82e", "#4f8d24");
     } else if (name === "pebble") {
-      put(() => { c.moveTo(-0.9, 0.1); c.quadraticCurveTo(-0.85, -0.7, -0.1, -0.85); c.quadraticCurveTo(0.8, -0.8, 0.95, 0); c.quadraticCurveTo(0.9, 0.8, 0.1, 0.85); c.quadraticCurveTo(-0.8, 0.85, -0.9, 0.1); }, lin(-0.9, 0.9, "#d8d4e6", "#77728c"), "#35314a");
-      line(() => { c.moveTo(-0.1, -0.2); c.lineTo(0.2, 0.1); c.lineTo(0.1, 0.45); }, "#55506c", 0.09);
-      shine(-0.35, -0.42, 0.28, 0.13, -0.5, 0.7);
+      const rock = () => { c.moveTo(-0.95, 0.15); c.quadraticCurveTo(-0.9, -0.7, -0.1, -0.82); c.quadraticCurveTo(0.85, -0.8, 1.0, 0.05); c.quadraticCurveTo(0.9, 0.8, 0.05, 0.8); c.quadraticCurveTo(-0.85, 0.82, -0.95, 0.15); };
+      put(rock, "#77788a");
+      clip(rock, () => { dot(-0.1, -0.2, 0.98, 0.78, -0.1, "#9d9eab"); dot(-0.3, -0.42, 0.42, 0.2, -0.3, "#c3c4cd"); });
     } else if (name === "shell") {
-      put(() => c.arc(0, 0, 1, 0, T), rad(-0.3, -0.3, 1.25, "#c9f08a", "#3f8f34"), "#173f14");
-      line(() => c.arc(0, 0, 0.78, 0, T), "#2c6e26", 0.1);
-      put(() => { for (let i = 0; i < 6; i++) { const a = i * 1.047; c[i ? "lineTo" : "moveTo"](Math.cos(a) * 0.42, Math.sin(a) * 0.42); } c.closePath(); }, "#6dba4c", "#2c6e26", 0.14);
-      line(() => { for (let i = 0; i < 6; i++) { const a = i * 1.047; c.moveTo(Math.cos(a) * 0.42, Math.sin(a) * 0.42); c.lineTo(Math.cos(a) * 0.78, Math.sin(a) * 0.78); } }, "#2c6e26", 0.1);
-      shine(-0.4, -0.52, 0.3, 0.12, -0.6);
+      const dome = () => { c.moveTo(-1.05, 0.5); c.bezierCurveTo(-1.0, -0.9, 1.0, -0.9, 1.05, 0.5); c.quadraticCurveTo(0, 0.86, -1.05, 0.5); };
+      put(dome, "#8a5a2c");
+      clip(dome, () => {
+        dot(0, 0.06, 0.98, 0.74, 0, "#b07a44");
+        line(() => { c.moveTo(-0.34, -0.5); c.lineTo(0.34, -0.5); c.lineTo(0.56, 0); c.lineTo(0.3, 0.44); c.lineTo(-0.3, 0.44); c.lineTo(-0.56, 0); c.closePath(); c.moveTo(-0.34, -0.5); c.lineTo(-0.6, -0.9); c.moveTo(0.34, -0.5); c.lineTo(0.6, -0.9); c.moveTo(0.56, 0); c.lineTo(1.1, 0); c.moveTo(-0.56, 0); c.lineTo(-1.1, 0); c.moveTo(0.3, 0.44); c.lineTo(0.5, 0.9); c.moveTo(-0.3, 0.44); c.lineTo(-0.5, 0.9); }, "#8a5a2c", 0.09);
+        dot(-0.3, -0.42, 0.3, 0.12, -0.5, "#cf9c62");
+      });
     } else if (name === "bamboo") {
-      put(() => { c.moveTo(-1.2, -0.3); c.lineTo(1.2, -0.3); c.quadraticCurveTo(1.36, 0, 1.2, 0.3); c.lineTo(-1.2, 0.3); c.quadraticCurveTo(-1.36, 0, -1.2, -0.3); }, lin(-0.3, 0.3, "#c9ee8c", "#4a9a38"), "#1c5220");
-      [-0.45, 0.4].forEach((x) => line(() => { c.moveTo(x, -0.3); c.quadraticCurveTo(x + 0.08, 0, x, 0.3); }, "#1c5220", 0.1));
-      line(() => { c.moveTo(-1.05, -0.14); c.lineTo(1.05, -0.14); }, "rgba(255,255,255,.55)", 0.08);
-      leaf(0.4, -0.3, 0.7, -0.9, "#7fc94e", "#1c5220");
+      leaf(-0.2, -0.3, 0.75, -2.2, "#8fb82e", "#4f8d24"); leaf(-0.15, -0.3, 0.6, -1.3, "#6ea82c");
+      const cane = () => { c.moveTo(-1.25, -0.32); c.lineTo(1.2, -0.32); c.quadraticCurveTo(1.38, 0, 1.2, 0.32); c.lineTo(-1.25, 0.32); c.quadraticCurveTo(-1.4, 0, -1.25, -0.32); };
+      put(cane, "#5f9d2c");
+      clip(cane, () => { put(() => c.rect(-1.5, -0.4, 3, 0.5), "#86c23e"); put(() => c.rect(-1.5, -0.24, 3, 0.1), "#b5e07a"); });
+      [-0.45, 0.42].forEach((x) => line(() => { c.moveTo(x, -0.3); c.quadraticCurveTo(x + 0.08, 0, x, 0.3); }, "#4f8d24", 0.1));
+      dot(1.2, 0, 0.1, 0.24, 0, "#4f8d24");
     } else if (name === "kick") {
-      [-0.5, 0, 0.5].forEach((y, i) => line(() => { c.moveTo(-1.5 + i * 0.1, y); c.lineTo(-0.75, y); }, "rgba(255,255,255,.6)", 0.1));
-      cres(1.3, 0.5, lin(-1.2, 1.2, "#ffffff", "#b4dcff"), "#3b6ea8");
+      lens(1.3, 0.62, "#3f8fe6"); c.save(); c.translate(0.1, 0); c.scale(0.9, 0.86); lens(1.3, 0.42, "#a8dcff"); c.restore();
+      c.save(); c.translate(0.22, 0); c.scale(0.8, 0.7); lens(1.3, 0.2, "#ffffff"); c.restore();
     } else if (name === "claw") {
-      for (let i = 2; i >= 0; i--) { c.save(); c.translate(-i * 0.42, 0); c.scale(1 - i * 0.12, 1 - i * 0.12); cres(1.25, 0.26, lin(-1.2, 1.2, "#fff6cc", "#ff8f1f"), "#9c4208"); c.restore(); }
+      [[-0.55, 1], [0, 1.15], [0.55, 1]].forEach(([y, k]) => { c.save(); c.translate(0.1, y); c.rotate(-0.5); put(() => { c.moveTo(-1.2 * k, 0.1); c.quadraticCurveTo(0, -0.32, 1.2 * k, -0.1); c.quadraticCurveTo(0, -0.04, -1.2 * k, 0.1); }, "#fff6e0"); c.restore(); });
     } else if (name === "banana") {
-      put(() => { c.moveTo(-1.05, -0.35); c.quadraticCurveTo(0, 0.55, 1.05, -0.4); c.quadraticCurveTo(1.16, -0.2, 1.0, -0.05); c.quadraticCurveTo(0, 1.25, -1.0, 0); c.quadraticCurveTo(-1.16, -0.15, -1.05, -0.35); }, lin(-0.4, 0.8, "#fff48a", "#f0b40c"), "#6e4a00");
-      line(() => { c.moveTo(-0.8, 0.02); c.quadraticCurveTo(0, 0.86, 0.8, -0.04); }, "rgba(170,110,0,.5)", 0.07);
-      put(() => c.arc(1.05, -0.3, 0.12, 0, T), "#5a3a10"); put(() => c.arc(-1.05, -0.25, 0.1, 0, T), "#5a3a10");
+      const nana = () => { c.moveTo(-1.05, -0.35); c.quadraticCurveTo(0, 0.5, 1.02, -0.46); c.quadraticCurveTo(1.16, -0.22, 1.0, -0.05); c.quadraticCurveTo(0, 1.25, -1.0, 0); c.quadraticCurveTo(-1.16, -0.15, -1.05, -0.35); };
+      put(nana, "#f0b40c");
+      clip(nana, () => put(() => { c.moveTo(-1.2, -0.5); c.quadraticCurveTo(0, 0.4, 1.2, -0.6); c.lineTo(1.2, -0.1); c.quadraticCurveTo(0, 0.95, -1.2, -0.1); c.closePath(); }, "#ffd84a"));
+      line(() => { c.moveTo(1.02, -0.44); c.lineTo(1.08, -0.62); }, "#8a5514", 0.16); dot(-1.04, -0.2, 0.09, 0.09, 0, "#8a5514");
     } else if (name === "shoe") {
       const u = () => c.arc(0, -0.1, 0.74, 0.55, Math.PI - 0.55, true);
-      line(u, "#2f2f42", 0.66); line(u, "#b9bccb", 0.44);
-      line(() => c.arc(0, -0.1, 0.86, 3.7, 5.7), "rgba(255,255,255,.75)", 0.08);
-      [3.45, 4.15, 5.27, 5.97].forEach((a) => put(() => c.arc(Math.cos(a) * 0.74, -0.1 + Math.sin(a) * 0.74, 0.07, 0, T), "#2f2f42"));
+      line(u, "#8e909e", 0.58); line(() => c.arc(0, -0.1, 0.84, 3.6, 5.8), "#b9bbc6", 0.2);
+      [3.45, 4.15, 5.27, 5.97].forEach((a) => dot(Math.cos(a) * 0.74, -0.1 + Math.sin(a) * 0.74, 0.08, 0.08, 0, "#5f6170"));
     } else if (name === "carrot") {
-      leaf(-0.7, 0, 0.7, 2.6, "#6cc04a", "#1f5a1c"); leaf(-0.7, 0, 0.7, 3.7, "#6cc04a", "#1f5a1c"); leaf(-0.7, 0, 0.8, 3.14, "#84d25a", "#1f5a1c");
-      put(() => { c.moveTo(-0.8, -0.42); c.quadraticCurveTo(-1.0, 0, -0.8, 0.42); c.quadraticCurveTo(0.5, 0.3, 1.3, 0); c.quadraticCurveTo(0.5, -0.3, -0.8, -0.42); }, lin(-0.45, 0.45, "#ffb85a", "#ee6a0c"), "#853606");
-      [-0.4, 0, 0.4].forEach((x) => line(() => { c.moveTo(x, -0.3 + (x + 0.4) * 0.1); c.lineTo(x + 0.06, -0.06); }, "#b84e08", 0.07));
-      shine(-0.35, -0.2, 0.28, 0.06, -0.1, 0.5);
+      leaf(-0.75, 0, 0.7, 2.5, "#6cb23c"); leaf(-0.75, 0, 0.7, 3.8, "#6cb23c"); leaf(-0.75, 0, 0.85, 3.14, "#8fb82e");
+      const root = () => { c.moveTo(-0.8, -0.44); c.quadraticCurveTo(-1.0, 0, -0.8, 0.44); c.quadraticCurveTo(0.5, 0.32, 1.3, 0); c.quadraticCurveTo(0.5, -0.32, -0.8, -0.44); };
+      put(root, "#e06a0c");
+      clip(root, () => put(() => c.rect(-1.2, -0.6, 3, 0.66), "#f58a1f"));
+      [-0.4, 0, 0.4].forEach((x) => line(() => { c.moveTo(x, -0.26 + (x + 0.4) * 0.1); c.lineTo(x + 0.06, -0.06); }, "#c9580a", 0.07));
     } else if (name === "feather") {
-      put(() => { c.moveTo(-1.2, 0); c.quadraticCurveTo(-0.3, -0.64, 1.25, 0); c.quadraticCurveTo(-0.3, 0.64, -1.2, 0); }, lin(-0.5, 0.5, "#ffffff", "#a9cdf2"), "#3f6ea6", 0.16);
-      line(() => { c.moveTo(-1.4, 0); c.lineTo(1.1, 0); }, "#3f6ea6", 0.08);
-      [-0.5, 0, 0.5].forEach((x) => line(() => { c.moveTo(x, 0); c.lineTo(x - 0.28, -0.26); c.moveTo(x, 0); c.lineTo(x - 0.28, 0.26); }, "rgba(63,110,166,.5)", 0.06));
+      const vane = () => { c.moveTo(-1.2, 0); c.quadraticCurveTo(-0.3, -0.7, 1.25, 0); c.quadraticCurveTo(-0.3, 0.7, -1.2, 0); };
+      put(vane, "#8a5a34");
+      clip(vane, () => put(() => c.rect(-1.3, 0, 1.3, 0.8), "#f3e2c4"));
+      line(() => { c.moveTo(-1.45, 0); c.lineTo(1.1, 0); }, "#5e3b20", 0.08);
+      [-0.4, 0.1, 0.55].forEach((x) => line(() => { c.moveTo(x, 0); c.lineTo(x - 0.26, -0.26); }, "#6f4526", 0.06));
     } else if (name === "fire") {
-      const flame = (k, fill, edge) => put(() => { c.moveTo(0.95 * k + 0.3, 0); c.bezierCurveTo(0.9 * k + 0.3, -0.85 * k, -0.2, -0.95 * k, -0.7 * k, -0.6 * k); c.quadraticCurveTo(-0.5 * k, -0.3 * k, -1.6 * k, -0.25 * k); c.quadraticCurveTo(-0.8 * k, 0, -1.75 * k, 0.3 * k); c.quadraticCurveTo(-0.6 * k, 0.35 * k, -0.85 * k, 0.7 * k); c.bezierCurveTo(-0.2, 0.95 * k, 0.9 * k + 0.3, 0.85 * k, 0.95 * k + 0.3, 0); }, fill, edge, 0.16);
-      flame(1, "#ff4a1a", "#7a1200"); flame(0.72, "#ff9a2e"); flame(0.42, "#fff1b0");
+      const flame = (k, fill) => put(() => { c.moveTo(0.95 * k + 0.3, 0); c.bezierCurveTo(0.9 * k + 0.3, -0.85 * k, -0.2, -0.95 * k, -0.7 * k, -0.6 * k); c.quadraticCurveTo(-0.5 * k, -0.3 * k, -1.6 * k, -0.25 * k); c.quadraticCurveTo(-0.8 * k, 0, -1.75 * k, 0.3 * k); c.quadraticCurveTo(-0.6 * k, 0.35 * k, -0.85 * k, 0.7 * k); c.bezierCurveTo(-0.2, 0.95 * k, 0.9 * k + 0.3, 0.85 * k, 0.95 * k + 0.3, 0); }, fill);
+      flame(1, "#ff6a1a"); flame(0.74, "#ffa62e"); flame(0.44, "#fff0b0");
     } else if (name === "shock") {
-      const puffs = [[-1.0, 0.6, 0.45], [-0.3, 0.3, 0.75], [0.55, 0.45, 0.6], [1.15, 0.72, 0.34]];
-      puffs.forEach((p) => line(() => c.arc(p[0], p[1], p[2], 0, T), "#5d5788", 0.2));
-      puffs.forEach((p) => put(() => c.arc(p[0], p[1], p[2], 0, T), lin(-0.5, 1, "#ffffff", "#c9c3e6")));
-      line(() => c.arc(-0.3, 0.3, 0.4, 3.4, 5.4), "#a9a2cf", 0.08); line(() => c.arc(0.55, 0.45, 0.3, 3.6, 5.6), "#a9a2cf", 0.08);
+      [[-1.0, 0.6, 0.45], [-0.3, 0.3, 0.75], [0.55, 0.45, 0.6], [1.15, 0.72, 0.34]].forEach((p) => dot(p[0], p[1], p[2], p[2], 0, "#f1dcb8"));
+      dot(-0.4, 0.14, 0.4, 0.3, 0, "#fbeed6"); dot(0.5, 0.34, 0.3, 0.22, 0, "#fbeed6");
     } else {
-      put(() => c.arc(0, 0, 0.9, 0, T), rad(-0.3, -0.3, 1.2, "#f3c9ff", "#9a3df0"), "#4a1680");
-      shine(-0.36, -0.36, 0.24, 0.14, -0.7);
+      dot(0, 0, 0.95, 0.95, 0, "#ff8a1f"); dot(0, 0, 0.66, 0.66, 0, "#ffc24a"); dot(0, 0, 0.36, 0.36, 0, "#fff0b0");
     }
     return (DUEL_SPR[name] = cv);
   }
@@ -3562,21 +3673,18 @@
     c.drawImage(duelSprite(s.shape || "orb"), -z * 1.8, -z * 1.8, z * 3.6, z * 3.6);
     c.restore();
   }
-  // a ribbon behind a projectile that narrows and fades
+  // speed streaks behind a projectile: three tapered strokes in the object's own colour
   function duelTrail(c, s) {
-    const t = s.tr, n = t.length, col = DUEL_TRAIL[s.shape];
-    if (n < 3 || !col) return;
-    const L = [], R = [];
-    for (let i = 0; i < n; i++) {
-      const a = t[Math.max(0, i - 1)], b = t[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, w = s.size * 0.62 * (1 - i / (n - 1));
-      L.push([t[i][0] - dy / d * w, t[i][1] + dx / d * w]); R.push([t[i][0] + dy / d * w, t[i][1] - dx / d * w]);
-    }
-    const g = c.createLinearGradient(t[0][0], t[0][1], t[n - 1][0], t[n - 1][1]);
-    g.addColorStop(0, "rgba(" + col + ",.6)"); g.addColorStop(1, "rgba(" + col + ",0)");
-    c.fillStyle = g; c.beginPath();
-    L.forEach((p, i) => c[i ? "lineTo" : "moveTo"](p[0], p[1]));
-    for (let i = n - 1; i >= 0; i--) c.lineTo(R[i][0], R[i][1]);
-    c.fill();
+    const t = s.tr, col = DUEL_TRAIL[s.shape];
+    if (t.length < 3 || !col) return;
+    const dx = t[0][0] - t[2][0], dy = t[0][1] - t[2][1], d = Math.hypot(dx, dy);
+    if (d < 1.5) return;
+    const ux = dx / d, uy = dy / d, len = Math.min(46, s.size * 1.6 + d * 2.2);
+    c.fillStyle = "rgba(" + col + ",.6)";
+    [[-0.5, 0.7], [0, 1], [0.5, 0.8]].forEach(([o, k], i) => {
+      const bx = s.x - ux * s.size * 0.7 - uy * o * s.size, by = s.y - uy * s.size * 0.7 + ux * o * s.size, w = s.size * 0.2, L = len * k * (0.85 + 0.15 * Math.sin(s.age / 40 + i * 2));
+      c.beginPath(); c.moveTo(bx - uy * w, by + ux * w); c.lineTo(bx + uy * w, by - ux * w); c.lineTo(bx - ux * L, by - uy * L); c.closePath(); c.fill();
+    });
   }
   function duelDraw(r, dt) {
     const c = r.ctx, G = duelGeo(r), f = r.f, dpr = r.dpr, T = 6.283, tm = performance.now() / 1000;
@@ -3630,46 +3738,56 @@
       } else if (s.k === "slash") { // a crescent that wipes in, white inside
         const R = 66, wipe = Math.min(1, u * 2.6), a0 = -0.95, a1 = a0 + 1.9 * wipe;
         c.save(); c.translate(s.x, s.y); c.rotate(s.a); c.globalAlpha = u < 0.4 ? 1 : (1 - u) / 0.6;
-        c.shadowColor = s.col; c.shadowBlur = 16; c.fillStyle = s.col;
+        c.fillStyle = s.col;
         c.beginPath(); c.arc(-R + 8, 0, R, a0, a1); c.arc(-R - 12, 0, R * 1.05, a1 * 0.9, a0 * 0.9, true); c.closePath(); c.fill();
         c.shadowBlur = 0; c.fillStyle = "#fff";
         c.beginPath(); c.arc(-R + 6, 0, R, a0 * 0.8, a1 * 0.8); c.arc(-R - 2, 0, R * 1.02, a1 * 0.74, a0 * 0.74, true); c.closePath(); c.fill();
         c.restore();
       } else if (s.k === "ring") {
         const e = 1 - Math.pow(1 - u, 3);
-        c.globalAlpha = 1 - u; c.strokeStyle = s.col; c.lineWidth = s.w * (1 - u * 0.7); c.beginPath(); c.arc(s.x, s.y, s.r0 + (s.r1 - s.r0) * e, 0, T); c.stroke();
-        c.lineWidth = 1.5; c.globalAlpha = 0.6 * (1 - u); c.beginPath(); c.arc(s.x, s.y, (s.r0 + (s.r1 - s.r0) * e) * 0.72, 0, T); c.stroke(); c.globalAlpha = 1;
-      } else if (s.k === "burst") { // sparks: short streaks that fall
-        c.strokeStyle = s.col; c.lineCap = "round"; c.globalAlpha = 1 - u * u;
-        s.parts.forEach((p) => {
-          const px = s.x + p[0] * s.age, py = s.y + p[1] * s.age + 0.0005 * s.age * s.age, vy = p[1] + 0.001 * s.age, len = 40 * (1 - u);
-          c.lineWidth = p[2] * (1 - u * 0.6); c.beginPath(); c.moveTo(px, py); c.lineTo(px - p[0] * len, py - vy * len); c.stroke();
+        if (s.age < 0) continue; // it starts a moment after the flash
+        const R = s.r0 + (s.r1 - s.r0) * e, fy = s.flat ? 0.22 : 1; // flat: a shockwave lying on the ground
+        c.globalAlpha = 1 - u; c.strokeStyle = s.col; c.lineWidth = s.w * (1 - u * 0.7); c.beginPath(); c.ellipse(s.x, s.y, R, R * fy, 0, 0, T); c.stroke();
+        c.lineWidth = 1.5; c.globalAlpha = 0.6 * (1 - u); c.beginPath(); c.ellipse(s.x, s.y, R * 0.72, R * 0.72 * fy, 0, 0, T); c.stroke(); c.globalAlpha = 1;
+      } else if (s.k === "burst") { // shards flying out and falling, shrinking to specks
+        c.fillStyle = s.col; c.globalAlpha = 1 - u * u * u;
+        s.parts.forEach((p, j) => {
+          const px = s.x + p[0] * s.age, py = s.y + p[1] * s.age + 0.0005 * s.age * s.age, vy = p[1] + 0.001 * s.age, a = Math.atan2(vy, p[0]), len = (7 + p[2] * 3) * (1 - u) + 1.5, w = (1.6 + p[2] * 0.7) * (1 - u * 0.7);
+          c.fillStyle = j % 3 ? s.col : "#fff6dc";
+          c.save(); c.translate(px, py); c.rotate(a); c.beginPath(); c.moveTo(len, 0); c.lineTo(0, w); c.lineTo(-len, 0); c.lineTo(0, -w); c.closePath(); c.fill(); c.restore();
         });
         c.globalAlpha = 1;
-      } else if (s.k === "star") { // the flash at the point of impact
-        const z = s.size * (0.35 + 0.65 * Math.sqrt(u));
-        c.save(); c.translate(s.x, s.y); c.rotate(s.rot); c.globalAlpha = 1 - u;
-        const g = c.createRadialGradient(0, 0, 0, 0, 0, z * 1.15); g.addColorStop(0, "rgba(255,255,255,.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
-        c.fillStyle = g; c.beginPath(); c.arc(0, 0, z * 1.15, 0, T); c.fill();
-        c.beginPath(); for (let k = 0; k < 8; k++) { const a = k * 0.7854, q = k % 2 ? z * 0.26 : z; c[k ? "lineTo" : "moveTo"](Math.cos(a) * q, Math.sin(a) * q); } c.closePath();
-        c.lineWidth = 3; c.strokeStyle = s.col; c.stroke(); c.fillStyle = "#fff"; c.fill();
+      } else if (s.k === "star") { // the flash at the point of impact: a small four-point star that opens into a spiky burst
+        const z = s.size * (0.3 + 0.7 * Math.sqrt(u)), open = Math.min(1, u * 3.2), n = s.size > 30 ? 20 : 16;
+        c.save(); c.translate(s.x, s.y); c.rotate(s.rot); c.globalAlpha = u < 0.5 ? 1 : 2 * (1 - u);
+        const shape = (k, hole) => { c.beginPath(); for (let j = 0; j < n; j++) { const a = j * T / n, four = j % (n / 4) === 0, q = j % 2 ? z * (0.3 + 0.14 * open) * hole : z * (four ? 1 : open * (0.56 + 0.3 * Math.sin(j * 7.3 + s.rot * 9))); c[j ? "lineTo" : "moveTo"](Math.cos(a) * q * k, Math.sin(a) * q * k); } c.closePath(); };
+        shape(1.18, 1); c.fillStyle = s.col; c.fill();
+        shape(1, 1); c.fillStyle = "#fff6dc"; c.fill();
+        shape(0.55, 0.9); c.fillStyle = "#ffffff"; c.fill();
         c.restore();
       } else if (s.k === "glow") { // the struck fighter flashes white
         const g = c.createRadialGradient(s.x, s.y, 4, s.x, s.y, 46); g.addColorStop(0, "rgba(255,255,255," + 0.8 * (1 - u) + ")"); g.addColorStop(1, "rgba(255,255,255,0)");
         c.fillStyle = g; c.fillRect(s.x - 48, s.y - 48, 96, 96);
-      } else if (s.k === "dust") {
-        c.fillStyle = "rgba(222,214,238," + 0.5 * (1 - u) + ")"; c.beginPath(); c.arc(s.x + s.vx * s.age, s.y - 0.018 * s.age, s.size * (0.5 + u), 0, T); c.fill();
-      } else if (s.k === "lines") { // speed lines behind a dash
-        c.lineCap = "round"; c.strokeStyle = "rgba(255,255,255," + 0.6 * (1 - u) + ")";
+      } else if (s.k === "dust") { // a soft puff: three round lumps that swell and fade
+        const x = s.x + s.vx * s.age, y = s.y - 0.018 * s.age, z = s.size * (0.5 + u);
+        c.globalAlpha = 0.85 * (1 - u); c.fillStyle = "#f1dcb8";
+        c.beginPath(); c.arc(x, y, z, 0, T); c.arc(x - z * 0.9, y + z * 0.25, z * 0.66, 0, T); c.arc(x + z * 0.85, y + z * 0.3, z * 0.58, 0, T); c.fill();
+        c.fillStyle = "#fbeed6"; c.beginPath(); c.arc(x - z * 0.2, y - z * 0.25, z * 0.5, 0, T); c.fill();
+        c.globalAlpha = 1;
+      } else if (s.k === "lines") { // speed lines behind a dash: tapered streaks
+        c.fillStyle = "rgba(246,230,200," + 0.75 * (1 - u) + ")";
         for (let k = 0; k < 6; k++) {
-          const a = Math.min(1, u * 1.7 + k * 0.03), b = Math.max(0, Math.min(1, u * 1.7 - 0.5 + k * 0.03)), y = s.y - 30 + k * 11 + (k % 2) * 3;
-          c.lineWidth = 1.5 + (k % 3); c.beginPath(); c.moveTo(s.x0 + (s.x1 - s.x0) * a, y); c.lineTo(s.x0 + (s.x1 - s.x0) * b, y); c.stroke();
+          const a = Math.min(1, u * 1.7 + k * 0.03), b = Math.max(0, Math.min(1, u * 1.7 - 0.55 + k * 0.05)), y = s.y - 30 + k * 11 + (k % 2) * 3, xa = s.x0 + (s.x1 - s.x0) * a, xb = s.x0 + (s.x1 - s.x0) * b, w = 1.2 + (k % 3) * 0.9;
+          c.beginPath(); c.moveTo(xa, y - w); c.lineTo(xa, y + w); c.lineTo(xb, y); c.closePath(); c.fill();
         }
-      } else if (s.k === "charge") { // energy gathering before the beam
-        const g = c.createRadialGradient(s.x, s.y, 1, s.x, s.y, 10 + 20 * u); g.addColorStop(0, "rgba(255,246,214,.95)"); g.addColorStop(0.5, "rgba(255,154,46,.6)"); g.addColorStop(1, "rgba(255,154,46,0)");
-        c.fillStyle = g; c.beginPath(); c.arc(s.x, s.y, 10 + 20 * u, 0, T); c.fill();
-        c.strokeStyle = "#fff1b0"; c.lineWidth = 2; c.lineCap = "round";
-        for (let k = 0; k < 10; k++) { const a = k * 0.63 + s.age / 200, d0 = 56 * (1 - u) + 8, d1 = d0 + 9; c.beginPath(); c.moveTo(s.x + Math.cos(a) * d0, s.y + Math.sin(a) * d0); c.lineTo(s.x + Math.cos(a) * d1, s.y + Math.sin(a) * d1); c.stroke(); }
+      } else if (s.k === "charge") { // energy gathering before the beam: a ball that grows while streaks are pulled into it
+        const R = 5 + 15 * u, wob = 1 + 0.08 * Math.sin(s.age / 18);
+        c.fillStyle = "rgba(246,230,200,.85)";
+        for (let k = 0; k < 9; k++) {
+          const a = k * 0.7 + 0.3, q = ((s.age / 260 + k * 0.37) % 1), d0 = R + 34 * (1 - q) + 4, L = 14 * (1 - q) + 4, w = 1.6;
+          c.beginPath(); c.moveTo(s.x + Math.cos(a) * d0 - Math.sin(a) * w, s.y + Math.sin(a) * d0 + Math.cos(a) * w); c.lineTo(s.x + Math.cos(a) * d0 + Math.sin(a) * w, s.y + Math.sin(a) * d0 - Math.cos(a) * w); c.lineTo(s.x + Math.cos(a) * (d0 + L), s.y + Math.sin(a) * (d0 + L)); c.closePath(); c.fill();
+        }
+        [["rgba(255,138,31,.4)", 1.5], ["#ff8a1f", 1.1], ["#ffc24a", 0.8], ["#fff6dc", 0.46]].forEach(([col, q]) => { c.fillStyle = col; c.beginPath(); c.arc(s.x, s.y, R * q * wob, 0, T); c.fill(); });
       } else if (s.k === "num") {
         const pop = s.age < 120 ? 0.5 + s.age / 120 : 1.5 - 0.5 * Math.min(1, (s.age - 120) / 110), px = Math.round((s.big ? 25 : 16) * pop);
         c.globalAlpha = u > 0.7 ? (1 - u) / 0.3 : 1;
@@ -3680,32 +3798,37 @@
       } else if (s.k === "beam") {
         const me = s.from === "me", dir = me ? 1 : -1, x0 = me ? G.mx + 30 : G.fx - 30, x1 = me ? G.fx : G.mx, len = Math.abs(x1 - x0), y = G.y - (me ? 12 : 4);
         const k = Math.sin(Math.PI * Math.min(1, u * 1.1)), fl = 0.88 + 0.12 * Math.sin(s.age / 16);
-        if (me) { // Citrus beam: a soft outer band, the beam, a white core, flares at both ends, sparks riding along
-          const w = 34 * k * fl;
-          const band = (bw, col, blur) => {
-            c.fillStyle = col; c.shadowColor = "#ff9a2e"; c.shadowBlur = blur; c.beginPath(); c.moveTo(x0, y - bw * 0.3);
-            for (let x = 0; x <= len; x += 12) c.lineTo(x0 + dir * x, y - bw / 2 - Math.sin(x / 15 - s.age / 30) * bw * 0.08);
-            for (let x = len; x >= 0; x -= 12) c.lineTo(x0 + dir * x, y + bw / 2 + Math.sin(x / 13 + s.age / 26) * bw * 0.08);
+        if (me) { // Citrus beam: a round-headed bar in three flat layers with a streaked tail, a flare where it lands, sparks riding along
+          const w = 30 * k * fl;
+          const bar = (bw, col) => {
+            const h = bw / 2, xe = x1 - dir * h;
+            c.fillStyle = col; c.beginPath(); c.moveTo(x0, y - h); c.lineTo(xe, y - h); c.arc(xe, y, h, -Math.PI / 2, Math.PI / 2, dir < 0); c.lineTo(x0, y + h);
+            for (let j = 0; j < 4; j++) { const yy = y + h - (j + 0.5) * bw / 4, L = bw * (0.5 + 0.5 * Math.abs(Math.sin(j * 2.1 + s.age / 45))); c.lineTo(x0 - dir * L, yy); c.lineTo(x0, yy - bw / 8); }
             c.closePath(); c.fill();
           };
-          band(w * 1.6, "rgba(255,140,30,.3)", 0); band(w, "#ff9a2e", 18); c.shadowBlur = 0; band(w * 0.48, "#fff6d6", 0);
-          c.fillStyle = "#fff6d6"; c.beginPath(); c.arc(x0, y, w * 0.75, 0, T); c.fill();
-          const g = c.createRadialGradient(x1, y, 2, x1, y, w * 1.9 + 4); g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(0.4, "rgba(255,190,90,.7)"); g.addColorStop(1, "rgba(255,150,40,0)");
-          c.fillStyle = g; c.beginPath(); c.arc(x1, y, w * 1.9 + 4, 0, T); c.fill();
-          c.strokeStyle = "rgba(255,246,214," + k + ")"; c.lineWidth = 2.5; c.lineCap = "round";
-          for (let j = 0; j < 8; j++) { const a = j * 0.785 + s.age / 120; c.beginPath(); c.moveTo(x1 + Math.cos(a) * w, y + Math.sin(a) * w); c.lineTo(x1 + Math.cos(a) * w * 1.9, y + Math.sin(a) * w * 1.9); c.stroke(); }
-          c.fillStyle = "#fff";
-          for (let j = 0; j < 7; j++) { const px = x0 + dir * ((s.age * 0.7 + j * len / 7) % len), py = y + Math.sin(j * 2.3 + s.age / 40) * w * 0.34; c.beginPath(); c.arc(px, py, 2.2 * k, 0, T); c.fill(); }
-        } else { // fire breath: a cone of flame in three layers, flickering, with embers
-          const reach = Math.min(1, u * 3.2);
-          ["rgba(255,74,26,.85)", "rgba(255,154,46,.9)", "rgba(255,241,176,.95)"].forEach((col, L) => {
-            c.fillStyle = col; c.shadowColor = "#ff5a1f"; c.shadowBlur = L ? 0 : 18;
-            for (let j = 0; j <= 26; j++) {
-              const q = j / 26, rr = (6 + 24 * q) * k * (1 - L * 0.28) * (0.85 + 0.15 * Math.sin(s.age / 22 + j * 1.7 + L));
-              c.beginPath(); c.arc(x0 + dir * len * q * reach, y - 6 * q + Math.sin(s.age / 30 + j) * 3 * q, Math.max(0.1, rr), 0, T); c.fill();
+          bar(w * 1.7, "rgba(255,138,31,.35)"); bar(w * 1.2, "#ff8a1f"); bar(w * 0.86, "#ffc24a"); bar(w * 0.46, "#fff6dc");
+          c.save(); c.translate(x1, y); c.rotate(s.age / 260);
+          const n = 12, R = w * 1.5 + 4;
+          c.beginPath(); for (let j = 0; j < n; j++) { const a = j * T / n, q = j % 2 ? R * 0.42 : R * (0.8 + 0.2 * Math.sin(j * 3.1 + s.age / 30)); c[j ? "lineTo" : "moveTo"](Math.cos(a) * q, Math.sin(a) * q); } c.closePath();
+          c.fillStyle = "#ffc24a"; c.fill(); c.scale(0.6, 0.6); c.fillStyle = "#fff6dc"; c.fill();
+          c.restore();
+          c.fillStyle = "#fff6dc";
+          for (let j = 0; j < 7; j++) { const px = x0 + dir * ((s.age * 0.7 + j * len / 7) % len), py = y + (j % 2 ? -1 : 1) * w * (0.75 + 0.2 * Math.sin(j * 2.3 + s.age / 40)), z = 2.6 * k; c.beginPath(); c.moveTo(px + dir * z * 2.4, py); c.lineTo(px, py + z); c.lineTo(px - dir * z * 2.4, py); c.lineTo(px, py - z); c.closePath(); c.fill(); }
+        } else { // fire breath: a widening cone of flat flame in three layers, its far edge licking
+          const reach = Math.min(1, u * 3.2), L = len * reach;
+          ["#ff6a1a", "#ffa62e", "#fff0b0"].forEach((col, n) => {
+            const q = 1 - n * 0.27, hw = (4 + 30 * reach) * k * q, far = L * (1 - n * 0.16), licks = 5;
+            c.fillStyle = col; c.beginPath(); c.moveTo(x0, y);
+            c.quadraticCurveTo(x0 + dir * far * 0.5, y - 6 - hw * 0.5, x0 + dir * far * 0.82, y - 6 - hw);
+            for (let j = 0; j <= licks; j++) {
+              const yy = y - 6 - hw + (2 * hw) * j / licks, tip = far * (1 + 0.12 * Math.sin(s.age / 38 + j * 1.9 + n) + (j % 2 ? 0.08 : 0));
+              if (j) c.lineTo(x0 + dir * far * 0.86, yy - hw / licks);
+              if (j < licks) c.quadraticCurveTo(x0 + dir * far * 0.95, yy, x0 + dir * tip, yy + hw / licks * 0.6);
             }
+            c.quadraticCurveTo(x0 + dir * far * 0.5, y - 6 + hw * 0.5, x0, y);
+            c.fill();
           });
-          c.shadowBlur = 0; c.fillStyle = "#ffd27a";
+          c.fillStyle = "#ffc24a";
           for (let j = 0; j < 6; j++) { const q = ((s.age / 5 + j * 23) % 70) / 70; c.globalAlpha = (1 - q) * k; c.beginPath(); c.arc(x1 + 40 - j * 16, y - 10 - q * 70, 2, 0, T); c.fill(); }
           c.globalAlpha = 1;
         }
@@ -4010,9 +4133,9 @@
       duelAct(node, "fCast");
       duelCall(r, me ? "Citrus beam" : "Fire blast", me ? "" : "red");
       sfx("perfect");
-      r.fx.push({ k: "charge", x: me ? G.mx + 30 : G.fx - 30, y: G.y - 12, age: 0, life: 300 });
-      duelAfter(r, 300, () => { r.fx.push(me ? { k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 } : { k: "beam", from: "foe", col: "#ff5a1f", core: "#ffe08a", age: 0, life: 700 }); duelShake(r); duelZoom(r); });
-      duelAfter(r, 420, () => hit(r, 40 * crit, true));
+      r.fx.push({ k: "charge", x: me ? G.mx + 30 : G.fx - 30, y: G.y - 12, age: 0, life: 420 });
+      duelAfter(r, 420, () => { r.fx.push(me ? { k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 } : { k: "beam", from: "foe", col: "#ff5a1f", core: "#ffe08a", age: 0, life: 700 }); duelShake(r); duelZoom(r); });
+      duelAfter(r, 540, () => hit(r, 40 * crit, true));
     } else if (s.streak % 3 === 0) {
       duelAct(node, "fBarrage");
       sfx("stage");
@@ -4020,10 +4143,10 @@
     } else {
       const reach = (G.fx - G.mx - 46) * dir;
       duelAct(node, "fSlash");
-      duelDash(node, [[-14 * dir, 0, 70], [reach, 0, 190], [reach, 0, 470], [0, 0, 700]]);
-      duelAfter(r, 70, () => duelLines(r, me ? G.mx : G.fx, me ? G.fx - 40 : G.mx + 40));
+      duelDash(node, [[-16 * dir, 0, 110], [reach, 0, 240], [reach, 0, 540], [0, 0, 800]]);
+      duelAfter(r, 110, () => duelLines(r, me ? G.mx : G.fx, me ? G.fx - 40 : G.mx + 40));
       sfx("pair");
-      for (let k = 0; k < 3; k++) duelAfter(r, 170 + k * 100, () => { r.fx.push({ k: "slash", x: me ? G.fx : G.mx, y: G.y, a: (0.8 - k * 0.8) * dir, col: fast ? "#ffd24a" : "#ffb347", age: 0, life: 220 }); hit(r, 12 * crit / 3, k === 2); });
+      for (let k = 0; k < 3; k++) duelAfter(r, 240 + k * 100, () => { r.fx.push({ k: "slash", x: me ? G.fx : G.mx, y: G.y, a: (0.8 - k * 0.8) * dir, col: fast ? "#ffd24a" : "#ffb347", age: 0, life: 220 }); hit(r, 12 * crit / 3, k === 2); });
     }
     if (fast) duelNum(r, me ? G.mx : G.fx, G.y - 70, "Fast", "#ffd24a", false);
     duelBars(r);
@@ -6359,7 +6482,7 @@
   }
 
   // exposed for automated tests
-  window.__shuoba = { mascot,
+  window.__shuoba = { mascot, mkMount, mkPlay, duel: { startDuel, duelSpecial, duelHeavy, duelFumble, duelHitMe, duelHitFoe },
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate, mascotAct: (name, opt) => { let n = 0; mkRigs.forEach((r) => { if (r.root.isConnected && mkPlay(r, name, opt)) n++; }); return n; }, mascotActs: () => Object.keys(MK_ACTS), get mascotRigs() { return Array.from(mkRigs); },
     vocab, wordPlan, enMatches, pinyinCheck, levelAt, levelInfo, toLearn, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get quiz() { return quiz; }, get state() { return state; }, get all() { return ALL; },

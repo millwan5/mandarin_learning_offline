@@ -14,7 +14,7 @@ const FIGHTERS = (function () {
   const arm = (col, pad) => [c(17, col), c(18, pad), c(19, pad), c(20, pad), c(21, pad)];
   const armL = (col, line) => [c(22, col), c(23, line)];
   const eyes = (white, pupil) => [c(27, white || "#fdf5ec"), c(28, pupil || DARK), c(29, white || "#fdf5ec"), c(30, pupil || DARK)];
-  const expr = (line, tongue) => [c(31, line), c(32, line), c(33, line), c(34, line), c(38, line), c(39, tongue || "#f2601f")];
+  const expr = (line, tongue, pale) => [c(31, line), c(32, line), c(33, line), c(34, line), c(38, line), c(39, tongue || "#f2601f")].concat([40, 41, 42, 43, 44, 45].map((i) => c(i, pale || line))); // 40 to 45: squeezed, spiral and crossed eyes (pale on the panda's black patches)
   const smile = (line, tongue) => (tongue ? [c(35, tongue)] : []).concat([c(36, line)]);
   const nose = (col, rx, ry) => [c(37, col, rx ? { rx: rx, ry: ry } : {})];
   const brows = (col) => [S("M 396 404 L 618 446", col, 32, "nose"), S("M 792 384 L 992 326", col, 32, "nose")];
@@ -48,7 +48,7 @@ const FIGHTERS = (function () {
     blush("#f6b7b0"),
     arm(INK, "#5c5759"), armL(INK, "#1f1c1d"),
     [P("M 642 168 C 610 62 455 28 360 96 C 368 190 520 245 642 168 Z", "#6fb04a", "leaf"), S("M 458 122 C 512 96 572 98 612 120", "#4f8d24", 18, "leaf")],
-    eyes(), expr(INK), smile(INK, "#f2788a"), nose(INK, 28, 19)
+    eyes(), expr(INK, 0, "#fdf5ec"), smile(INK, "#f2788a"), nose(INK, 28, 19)
   );
 
   /* 3. Tùzi, the rabbit: long ears, buck teeth */
