@@ -1,6 +1,6 @@
 /* Service worker: precache everything, serve cache-first.
  * To ship an update: change any file, then bump CACHE_VERSION. */
-const CACHE_VERSION = "v66";
+const CACHE_VERSION = "v67";
 const CACHE_NAME = "mandarin-practice-" + CACHE_VERSION;
 // The dictionary is large, so it has its own cache that survives app updates.
 // Change DICT_CACHE only when dict.txt or sentences.txt changes.
@@ -22,8 +22,14 @@ const PRECACHE = [
   "./glosses.js",
   "./choices.js",
   "./related.js",
-  "./sounds/hit.mp3",
-  "./sounds/slam.mp3",
+  "./sounds/punch.mp3",
+  "./sounds/punch2.mp3",
+  "./sounds/swing.mp3",
+  "./sounds/slice.mp3",
+  "./sounds/beam.mp3",
+  "./sounds/fire.mp3",
+  "./sounds/thud.mp3",
+  "./sounds/clang.mp3",
   "./sounds/parry.mp3",
   "./sounds/warn.mp3",
   "./sounds/ok.mp3",

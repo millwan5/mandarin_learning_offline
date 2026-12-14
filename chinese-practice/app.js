@@ -1126,15 +1126,18 @@
   const SOUND_FILES = {
     ok: "ok", bad: "bad", done: "done", goal: "goal", pair: "pair", flip: "flip", tap: "tap", pick: "pick",
     open: "open", close: "close", on: "on", off: "off", start: "start", stage: "stage", next: "next", prev: "prev",
-    perfect: "perfect", over: "over", pet: "pet", hit: "hit", slam: "slam", parry: "parry", warn: "warn"
+    perfect: "perfect", over: "over", pet: "pet", parry: "parry", warn: "warn",
+    // the fight: recorded sounds from free (CC0) packs, see sounds/LICENSE-AUDIO.txt
+    hit: "punch", slam: "punch2", swing: "swing", slice: "slice", beam: "beam", fire: "fire", thud: "thud", clang: "clang"
   };
   // final mix: the files are all about equally loud, frequent ones are turned down here
   const SOUND_VOL = {
     tap: 0.34, pick: 0.36, flip: 0.45, open: 0.36, close: 0.36, next: 0.38, prev: 0.38, on: 0.45, off: 0.45, pair: 0.5,
-    ok: 0.6, bad: 0.45, start: 0.55, pet: 0.5, done: 0.72, perfect: 0.75, stage: 0.7, over: 0.5, goal: 0.8, hit: 0.34, slam: 0.6, parry: 0.65, warn: 0.5
+    ok: 0.6, bad: 0.45, start: 0.55, pet: 0.5, done: 0.72, perfect: 0.75, stage: 0.7, over: 0.5, goal: 0.8, hit: 0.38, slam: 0.62, parry: 0.5, warn: 0.5,
+    swing: 0.36, slice: 0.4, beam: 0.55, fire: 0.6, thud: 0.6, clang: 0.5
   };
   // a small drift in pitch and level on each play, so repeats never sound machine-identical (never enough to sound like another note)
-  const SOUND_VARY = { hit: 0.04, slam: 0.03, tap: 0.015, pick: 0.015, flip: 0.015, pair: 0.015, on: 0.015, off: 0.015, next: 0.015, prev: 0.015, open: 0.015, close: 0.015, ok: 0.015, bad: 0.015, pet: 0.015 };
+  const SOUND_VARY = { hit: 0.06, slam: 0.04, swing: 0.07, slice: 0.06, thud: 0.04, clang: 0.03, tap: 0.015, pick: 0.015, flip: 0.015, pair: 0.015, on: 0.015, off: 0.015, next: 0.015, prev: 0.015, open: 0.015, close: 0.015, ok: 0.015, bad: 0.015, pet: 0.015 };
   const SBUF = {}, SOFF = {}, SWAIT = {};
   function audioCtx() {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -3536,7 +3539,7 @@
       duelAct(r.meEl, "fBlock");
       r.fx.push({ k: "ring", x: G.mx, y: G.y, r0: 20, r1: 60, col: "#7fd4ff", w: 5, age: 0, life: 320 });
       duelNum(r, G.mx, G.y - 44, "Blocked", "#7fd4ff", true);
-      sfx("pick");
+      sfx("clang", { semis: 4, vol: 0.8 });
       return;
     }
     d = Math.max(1, Math.round(d));
@@ -3547,13 +3550,14 @@
     if (big) duelDust(r, G.mx, 4, -1); else sfx("hit");
     if (r.dizzy <= 0) duelAct(r.meEl, "fHurt");
     if (big && r.vs) { duelShake(r, true); sfx("slam"); }
-    else if (big) { duelShake(r, true); gameFlash(); sfx(r.hp > 0 ? "bad" : "over"); }
+    else if (big) { duelShake(r, true); gameFlash(); sfx("slam"); if (r.hp <= 0) sfx("over"); }
     duelBars(r);
     if (r.hp <= 0 && r.vs) { if (!reduceMotion) r.slow = 380; vsEnd(r, 1); }
     else if (r.hp <= 0) {
       r.live = false;
       r.lock = true;
       duelAct(r.meEl, "fKo");
+      setTimeout(() => { if (rush === r) sfx("thud"); }, 420);
       r.meEl.classList.add("ko");
       if (!big) sfx("over");
       setTimeout(() => { if (rush === r) duelLose(r); }, 1000);
@@ -3596,24 +3600,27 @@
   function duelHeavy(r) {
     const f = r.f, G = duelGeo(r), kind = f.mv.h[0], dmg = f.mv.h[1] * f.mul, reach = -(G.fx - G.mx - 46);
     duelAct(r.foeEl, { shell: "fRoll", slam: "fSlam", rain: "fLeap", fan: "fLeap", charge: "fCharge", pounce: "fPounce", dive: "fDive", breath: "fBreath" }[kind] || "fHeavy");
+    if (kind === "shell" || kind === "charge" || kind === "pounce") sfx("swing", { semis: -4 });
     if (kind === "shell") { // the tortoise tucks in and rolls across itself
       duelDash(r.foeEl, [[reach, 0, 700], [reach * 0.55, -30, 900], [0, 0, 1250]]);
       for (let k = 1; k < 6; k++) duelAfter(r, k * 110, () => duelDust(r, G.fx + reach * k / 6.4, 2, 1));
       duelAfter(r, 700, () => { duelBurst(r, G.mx + 30, G.g, "#d9c8a0", 10, 0.2); duelHitMe(r, dmg, true); });
     }
-    else if (kind === "slam") duelAfter(r, 560, () => { duelShake(r); duelDust(r, G.fx, 8, 0); r.fx.push({ k: "ring", x: G.fx, y: G.g, r0: 10, r1: 110, col: "#f1dcb8", w: 5, flat: true, age: 0, life: 420 }); duelShot(r, { to: "me", shape: "shock", path: "roll", dmg, size: 22, speed: 0.36, big: true, spin: 0 }); });
-    else if (kind === "rain") for (let k = 0; k < 5; k++) duelAfter(r, 260 + k * 150, () => duelShot(r, { to: "me", shape: "carrot", path: "drop", dmg: dmg / 5, size: 13, big: k === 4, spin: 0 }));
-    else if (kind === "fan") duelAfter(r, 260, () => [40, 90, 140].forEach((h, k) => duelShot(r, { to: "me", shape: "banana", path: "arc", dmg: dmg / 3, size: 13, h, speed: 0.34 - k * 0.05, big: k === 2 })));
+    else if (kind === "slam") duelAfter(r, 560, () => { sfx("thud"); duelShake(r); duelDust(r, G.fx, 8, 0); r.fx.push({ k: "ring", x: G.fx, y: G.g, r0: 10, r1: 110, col: "#f1dcb8", w: 5, flat: true, age: 0, life: 420 }); duelShot(r, { to: "me", shape: "shock", path: "roll", dmg, size: 22, speed: 0.36, big: true, spin: 0 }); });
+    else if (kind === "rain") for (let k = 0; k < 5; k++) duelAfter(r, 260 + k * 150, () => { if (k % 2 === 0) sfx("swing", { vol: 0.7 }); duelShot(r, { to: "me", shape: "carrot", path: "drop", dmg: dmg / 5, size: 13, big: k === 4, spin: 0 }); });
+    else if (kind === "fan") duelAfter(r, 260, () => { sfx("swing"); [40, 90, 140].forEach((h, k) => duelShot(r, { to: "me", shape: "banana", path: "arc", dmg: dmg / 3, size: 13, h, speed: 0.34 - k * 0.05, big: k === 2 })); });
     else if (kind === "charge") { duelLines(r, G.fx, G.mx + 40); duelDash(r.foeEl, [[reach, 0, 300], [reach, 0, 380], [0, 0, 760]]); duelAfter(r, 300, () => { duelBurst(r, G.mx + 30, G.g, "#d9c8a0", 10, 0.2); duelHitMe(r, dmg, true); }); }
     else if (kind === "pounce") {
       duelDash(r.foeEl, [[reach / 2, -70, 170], [reach, 0, 320], [reach, 0, 620], [0, 0, 900]]);
       duelLines(r, G.fx, G.mx + 40);
-      for (let k = 0; k < 3; k++) duelAfter(r, 330 + k * 90, () => { r.fx.push({ k: "slash", x: G.mx, y: G.y, a: -0.8 + k * 0.8, col: "#ffb347", age: 0, life: 220 }); duelHitMe(r, dmg / 3, k === 2); });
+      for (let k = 0; k < 3; k++) duelAfter(r, 330 + k * 90, () => { if (k !== 1) sfx("slice"); r.fx.push({ k: "slash", x: G.mx, y: G.y, a: -0.8 + k * 0.8, col: "#ffb347", age: 0, life: 220 }); duelHitMe(r, dmg / 3, k === 2); });
     } else if (kind === "dive") {
       duelDash(r.foeEl, [[reach / 3, -130, 320], [reach, 0, 540], [reach / 2, -60, 760], [0, 0, 1000]]);
+      duelAfter(r, 320, () => sfx("swing", { semis: -4 }));
       duelAfter(r, 540, () => { duelBurst(r, G.mx, G.y, "#cfe8ff", 14, 0.22); duelDust(r, G.mx, 6, 0); duelHitMe(r, dmg, true); });
     } else if (kind === "breath") {
       r.fx.push({ k: "beam", from: "foe", col: "#ff5a1f", core: "#ffe08a", age: 0, life: 800 });
+      sfx("fire");
       duelZoom(r);
       for (let k = 0; k < 3; k++) duelAfter(r, 150 + k * 250, () => duelHitMe(r, dmg / 3, k === 2));
     }
@@ -3636,6 +3643,7 @@
       r.fx.push({ k: "star", x: G.fx - 26, y: G.y - 6, col: "#7fd4ff", size: 46, rot: 0.4, age: 0, life: 260 });
       if (!reduceMotion) r.slow = 160;
       sfx("parry");
+      sfx("clang");
     }
     r.hp = Math.min(r.max, r.hp + r.leech);
     if (r.burnOn) r.burn = 3000;
@@ -3645,19 +3653,18 @@
       duelCall(r, "Citrus beam");
       sfx("perfect");
       r.fx.push({ k: "charge", x: G.mx + 30, y: G.y - 12, age: 0, life: 420 });
-      duelAfter(r, 420, () => { r.fx.push({ k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 }); duelShake(r); duelZoom(r); });
+      duelAfter(r, 420, () => { r.fx.push({ k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 }); duelShake(r); duelZoom(r); sfx("beam"); });
       duelAfter(r, 540, () => duelHitFoe(r, 45 * r.pow * crit, true));
     } else if (r.streak % 3 === 0) {
       duelAct(r.meEl, "fBarrage");
-      sfx("stage");
-      for (let k = 0; k < 5; k++) duelAfter(r, 200 + k * 80, () => duelShot(r, { to: "foe", shape: "mandarin", path: "arc", dmg: 22 * r.pow * crit / 5, size: 11, h: 50 + k * 22, speed: 0.4, big: k === 4 }));
+      for (let k = 0; k < 5; k++) duelAfter(r, 200 + k * 80, () => { if (k % 2 === 0) sfx("swing", { vol: 0.8 }); duelShot(r, { to: "foe", shape: "mandarin", path: "arc", dmg: 22 * r.pow * crit / 5, size: 11, h: 50 + k * 22, speed: 0.4, big: k === 4 }); });
     } else {
       const reach = G.fx - G.mx - 46;
       duelAct(r.meEl, "fSlash");
       duelDash(r.meEl, [[-16, 0, 110], [reach, 0, 240], [reach, 0, 540], [0, 0, 800]]);
       duelAfter(r, 110, () => duelLines(r, G.mx, G.fx - 40));
-      sfx("pair");
-      for (let k = 0; k < 3; k++) duelAfter(r, 240 + k * 100, () => { r.fx.push({ k: "slash", x: G.fx, y: G.y, a: 0.8 - k * 0.8, col, age: 0, life: 220 }); duelHitFoe(r, 14 * r.pow * crit / 3, k === 2); });
+      duelAfter(r, 110, () => sfx("swing"));
+      for (let k = 0; k < 3; k++) duelAfter(r, 240 + k * 100, () => { if (k !== 1) sfx("slice"); r.fx.push({ k: "slash", x: G.fx, y: G.y, a: 0.8 - k * 0.8, col, age: 0, life: 220 }); duelHitFoe(r, 14 * r.pow * crit / 3, k === 2); });
     }
     if (fast) duelNum(r, G.mx, G.y - 70, "Fast", "#ffd24a", false);
     duelBars(r);
@@ -4062,7 +4069,7 @@
     r.q = [];
     duelAct(r.foeEl, "fKo");
     r.foeEl.classList.add("ko");
-    setTimeout(() => { if (rush === r) duelAct(r.meEl, "fWin"); }, 420);
+    setTimeout(() => { if (rush === r) { duelAct(r.meEl, "fWin"); sfx("thud"); } }, 420);
     sfx("done");
     duelShake(r, true);
     const G = duelGeo(r);
@@ -4128,19 +4135,18 @@
       duelCall(r, me ? "Citrus beam" : "Fire blast", me ? "" : "red");
       sfx("perfect");
       r.fx.push({ k: "charge", x: me ? G.mx + 30 : G.fx - 30, y: G.y - 12, age: 0, life: 420 });
-      duelAfter(r, 420, () => { r.fx.push(me ? { k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 } : { k: "beam", from: "foe", col: "#ff5a1f", core: "#ffe08a", age: 0, life: 700 }); duelShake(r); duelZoom(r); });
+      duelAfter(r, 420, () => { r.fx.push(me ? { k: "beam", from: "me", col: "#ff9a2e", core: "#fff3c4", age: 0, life: 700 } : { k: "beam", from: "foe", col: "#ff5a1f", core: "#ffe08a", age: 0, life: 700 }); duelShake(r); duelZoom(r); sfx(me ? "beam" : "fire"); });
       duelAfter(r, 540, () => hit(r, 40 * crit, true));
     } else if (s.streak % 3 === 0) {
       duelAct(node, "fBarrage");
-      sfx("stage");
-      for (let k = 0; k < 5; k++) duelAfter(r, 200 + k * 80, () => duelShot(r, { to: me ? "foe" : "me", shape: me ? "mandarin" : r.shape, path: "arc", dmg: 20 * crit / 5, size: 11, h: 40 + k * 16, speed: 0.6, big: k === 4 }));
+      for (let k = 0; k < 5; k++) duelAfter(r, 200 + k * 80, () => { if (k % 2 === 0) sfx("swing", { vol: 0.8 }); duelShot(r, { to: me ? "foe" : "me", shape: me ? "mandarin" : r.shape, path: "arc", dmg: 20 * crit / 5, size: 11, h: 40 + k * 16, speed: 0.6, big: k === 4 }); });
     } else {
       const reach = (G.fx - G.mx - 46) * dir;
       duelAct(node, "fSlash");
       duelDash(node, [[-16 * dir, 0, 110], [reach, 0, 240], [reach, 0, 540], [0, 0, 800]]);
       duelAfter(r, 110, () => duelLines(r, me ? G.mx : G.fx, me ? G.fx - 40 : G.mx + 40));
-      sfx("pair");
-      for (let k = 0; k < 3; k++) duelAfter(r, 240 + k * 100, () => { r.fx.push({ k: "slash", x: me ? G.fx : G.mx, y: G.y, a: (0.8 - k * 0.8) * dir, col: fast ? "#ffd24a" : "#ffb347", age: 0, life: 220 }); hit(r, 12 * crit / 3, k === 2); });
+      duelAfter(r, 110, () => sfx("swing"));
+      for (let k = 0; k < 3; k++) duelAfter(r, 240 + k * 100, () => { if (k !== 1) sfx("slice"); r.fx.push({ k: "slash", x: me ? G.fx : G.mx, y: G.y, a: (0.8 - k * 0.8) * dir, col: fast ? "#ffd24a" : "#ffb347", age: 0, life: 220 }); hit(r, 12 * crit / 3, k === 2); });
     }
     if (fast) duelNum(r, me ? G.mx : G.fx, G.y - 70, "Fast", "#ffd24a", false);
     duelBars(r);
@@ -4184,6 +4190,7 @@
     r.wins[winner]++;
     const up = winner ? r.foeEl : r.meEl, down = winner ? r.meEl : r.foeEl;
     duelAct(down, "fKo");
+    setTimeout(() => { if (rush === r) sfx("thud"); }, 420);
     down.classList.add("ko");
     setTimeout(() => { if (rush === r) duelAct(up, "fWin"); }, 420);
     sfx("done");
