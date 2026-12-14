@@ -1,22 +1,6 @@
-Most sound effects in this folder are original. They were synthesised for this app
+The sound effects in this folder are original. They were synthesised for this app
 by tools/make_sounds.py (no recordings, samples or third-party sounds are used)
-and are part of this app, under the same terms as the rest of it.
+and are part of this app, under the same terms as the rest of it. No third-party
+licence applies.
 
 To rebuild them, run inside chinese-practice:  python3 tools/make_sounds.py
-
-The eight fighting sounds of the Duel are not made by that script. They come from
-free sound packs released under Creative Commons Zero (CC0 1.0, public domain,
-no credit required), trimmed and converted to MP3:
-
-  punch.mp3    Kenney, Impact Sounds: impactPunch_medium_001
-  punch2.mp3   Kenney, Impact Sounds: impactPunch_heavy_002
-  thud.mp3     Kenney, Impact Sounds: impactSoft_heavy_003
-  clang.mp3    Kenney, Impact Sounds: impactMetal_heavy_001
-  slice.mp3    Kenney, RPG Audio: knifeSlice
-  beam.mp3     Kenney, Sci-fi Sounds: laserLarge_002
-  fire.mp3     Kenney, Sci-fi Sounds: thrusterFire_001 (0.3 s to 1.25 s)
-  swing.mp3    Sparklin Labs (Pixel-boy), Superpowers asset packs,
-               medieval-fantasy: woosh-1
-
-Kenney: www.kenney.nl
-Superpowers asset packs: github.com/sparklinlabs/superpowers-asset-packs

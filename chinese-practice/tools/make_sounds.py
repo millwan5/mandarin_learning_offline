@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the app's sound effects into sounds/*.mp3.
 
-Every sound is synthesised here from scratch, in four families:
+Every sound is synthesised here from scratch, in five families:
 - squish: a soft, rounded press (a quick low "blup" with a little wet texture) for taps,
   chips, switches, sheets opening, pairs and petting the cat;
 - knock: one soft muted knock, like a fingertip on a small wooden box, for page turns,
@@ -9,7 +9,10 @@ Every sound is synthesised here from scratch, in four families:
 - chime: small melodic bell notes in C major for right answers and good moments;
 - sad trumpet: a muted brass "wah wah" falling by semitones for a miss and for game over.
 
+- fight: the Duel's punches, swings, claws, beam, fire, thud and clang, round and cartoon-like.
+
 Run inside chinese-practice:  python3 tools/make_sounds.py
+With names (python3 tools/make_sounds.py punch swing) only those files are made.
 Needs numpy and ffmpeg with libmp3lame. The output is deterministic (seeded).
 """
 import math
@@ -362,14 +365,102 @@ def s_over():
                   (0.6, "C4", 0.26, 0.86, 0, 0), (0.9, "B3", 0.85, 0.85, -0.5, 0.35)])
 
 
-# combat sounds for Duel, in the same families: a thud for a hit, a deeper double thud for a heavy hit,
-# a bright bell dyad for a parry, two short muted brass notes as the warning before a heavy attack
-def s_hit():
-    return finish(mix([(0, knock(170, 1.0, 0.09)), (0, squish(240, 0.6, 0.07))]), lp=2200, wet=0.05, trim_db=-36)
+# ---------------------------------------------------------------- the Duel
+# Fighting sounds, drawn like the rest of the app: round and soft, a cartoon fight and not a recorded one.
+def sweep(f0, f1, dur, tau):
+    """Phase of a tone gliding from f0 to f1 (the glide has time constant tau)."""
+    t = secs(int(SR * dur))
+    return t, 2 * math.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-t / tau)) / SR
 
 
-def s_slam():
-    return finish(mix([(0, knock(95, 1.0, 0.16)), (0.03, knock(140, 0.7, 0.1))]), lp=1500, wet=0.12, trim_db=-36)
+def puff(bands, dur, q=1.4):
+    """Breath of air: bands of noise, each (centre Hz, peak time, width, level), one after the other."""
+    n = int(SR * dur)
+    t = secs(n)
+    y = np.zeros(n)
+    for fc, at, wid, lvl in bands:
+        b = biquad(noise(n), "bp", fc, q)
+        y += lvl * b / (np.max(np.abs(b)) + 1e-12) * np.exp(-0.5 * ((t - at) / wid) ** 2)
+    return end_fade(y, 20)
+
+
+def s_punch():
+    # "bop": a rubbery tone that drops fast, on a small knock, with a short slap of air
+    t, ph = sweep(520, 170, 0.14, 0.022)
+    y = (np.sin(ph) + 0.25 * np.sin(2 * ph)) * (1 - np.exp(-t / 0.002)) * np.exp(-t / 0.035)
+    slap = puff([(1900, 0.004, 0.006, 0.5)], 0.05, 0.9)
+    return finish(mix([(0, end_fade(y, 20)), (0, knock(140, 0.7, 0.1)), (0, slap)]), lp=3600, drive=1.6, wet=0.06, trim_db=-38)
+
+
+def s_punch2():
+    # "pow": the same bop an octave down with a long low body and a wider slap
+    t, ph = sweep(330, 62, 0.34, 0.04)
+    y = (np.sin(ph) + 0.3 * np.sin(2 * ph) + 0.1 * np.sin(3 * ph)) * (1 - np.exp(-t / 0.002)) * np.exp(-t / 0.085)
+    slap = puff([(1300, 0.006, 0.01, 0.7), (2800, 0.004, 0.006, 0.3)], 0.08, 0.8)
+    return finish(mix([(0, end_fade(y, 40)), (0, knock(88, 0.9, 0.18)), (0, slap), (0.045, squish(150, 0.5, 0.12))]),
+                  lp=3000, drive=2.0, wet=0.1, trim_db=-38)
+
+
+def s_swing():
+    # "fwip": air that rises and falls in pitch as an arm goes past
+    y = puff([(700, 0.035, 0.022, 0.7), (1500, 0.07, 0.024, 1.0), (2600, 0.1, 0.02, 0.8), (1700, 0.13, 0.022, 0.4)], 0.2)
+    return finish(y, lp=5200, drive=1.1, wet=0.04, trim_db=-34)
+
+
+def s_slice():
+    # "shff": claws, a quick bright rip that falls, with a faint ring
+    y = puff([(6200, 0.012, 0.009, 1.0), (4200, 0.035, 0.014, 0.9), (2600, 0.065, 0.02, 0.6)], 0.16, 1.8)
+    t = secs(int(SR * 0.16))
+    y += 0.1 * np.sin(2 * math.pi * 3520 * t) * np.exp(-t / 0.03)
+    return finish(y, lp=9000, drive=1.1, wet=0.05, trim_db=-34)
+
+
+def s_beam():
+    # the Citrus beam: a bright tone that swells up a fifth and shimmers, with air around it
+    dur = 0.68
+    t, ph = sweep(196, hz("G4"), dur, 0.06)
+    trem = 1 + 0.22 * np.sin(2 * math.pi * 17 * t)
+    y = np.zeros(len(t))
+    for k, a in ((1, 1.0), (2, 0.5), (3, 0.28), (4, 0.14), (6, 0.06)):
+        y += a * np.sin(k * ph + 0.004 * k * np.sin(2 * math.pi * 6 * t))
+    y += 0.4 * np.sin(1.5 * ph) * np.clip(t / 0.12, 0, 1)  # the fifth joins as it opens
+    env = (1 - np.exp(-t / 0.02)) * np.clip((dur - t) / 0.25, 0, 1) ** 1.5
+    air = puff([(2400, 0.2, 0.2, 0.5), (4200, 0.3, 0.2, 0.3)], dur, 0.8)
+    return finish(mix([(0, end_fade(y * trem * env, 40)), (0, 0.5 * air)]), lp=5200, drive=1.4, wet=0.14, trim_db=-40)
+
+
+def s_fire():
+    # fire breath: low rolling air that flutters
+    dur = 0.95
+    n = int(SR * dur)
+    t = secs(n)
+    flut = biquad(noise(n), "lp", 16, 0.7)
+    flut = 0.6 + 0.4 * flut / (np.max(np.abs(flut)) + 1e-12)
+    y = biquad(noise(n), "lp", 520, 0.8) + 0.5 * biquad(noise(n), "bp", 1100, 0.9) + 0.18 * biquad(noise(n), "bp", 2600, 1.0)
+    env = (1 - np.exp(-t / 0.05)) * np.clip((dur - t) / 0.35, 0, 1) ** 1.3
+    return finish(end_fade(y * flut * env, 60), lp=4200, drive=1.5, wet=0.1, trim_db=-40)
+
+
+def s_thud():
+    # something heavy lands: a low drum of a sound, no slap
+    t, ph = sweep(120, 52, 0.3, 0.03)
+    y = np.sin(ph) * (1 - np.exp(-t / 0.003)) * np.exp(-t / 0.075)
+    dust = puff([(380, 0.012, 0.02, 0.5)], 0.12, 0.8)
+    return finish(mix([(0, end_fade(y, 40)), (0, knock(70, 0.8, 0.2)), (0, dust)]), lp=1300, drive=1.8, wet=0.12, trim_db=-38)
+
+
+def s_clang():
+    # a block: a small struck pan, bright and short
+    n = int(SR * 0.34)
+    t = secs(n)
+    y = np.zeros(n)
+    for r, a, tau in ((1.0, 1.0, 0.09), (2.76, 0.6, 0.06), (5.4, 0.35, 0.035), (8.93, 0.15, 0.02)):
+        y += a * np.sin(2 * math.pi * 620 * r * t + rng.uniform(0, 0.3)) * np.exp(-t / tau)
+    y *= 1 - np.exp(-t / 0.0006)
+    return finish(mix([(0, end_fade(y, 30)), (0, knock(310, 0.5, 0.05))]), lp=8000, drive=1.2, wet=0.12, trim_db=-38)
+
+
+FIGHT = ("punch", "punch2", "swing", "slice", "beam", "fire", "thud", "clang")
 
 
 def s_parry():
@@ -381,10 +472,12 @@ def s_warn():
 
 
 SOUNDS = {
-    "hit": s_hit, "slam": s_slam, "parry": s_parry, "warn": s_warn,
+    "parry": s_parry, "warn": s_warn,
     "tap": s_tap, "pick": s_pick, "flip": s_flip, "next": s_next, "prev": s_prev, "open": s_open, "close": s_close,
     "on": s_on, "off": s_off, "pair": s_pair, "ok": s_ok, "bad": s_bad, "start": s_start, "done": s_done,
     "perfect": s_perfect, "goal": s_goal, "stage": s_stage, "over": s_over, "pet": s_pet,
+    "punch": s_punch, "punch2": s_punch2, "swing": s_swing, "slice": s_slice, "beam": s_beam, "fire": s_fire,
+    "thud": s_thud, "clang": s_clang,
 }
 
 
@@ -398,13 +491,20 @@ def write_wav(path, y):
 
 
 def main():
+    global rng
     os.makedirs(OUT, exist_ok=True)
-    for f in os.listdir(OUT):
-        if f.endswith(".mp3"):
-            os.remove(os.path.join(OUT, f))
+    only = [a for a in sys.argv[1:] if not a.startswith("--")]  # names given: make only those files
+    if not only:
+        for f in os.listdir(OUT):
+            if f.endswith(".mp3"):
+                os.remove(os.path.join(OUT, f))
     keep_wav = "--wav" in sys.argv
     with tempfile.TemporaryDirectory() as tmp:
         for name, fn in SOUNDS.items():
+            if only and name not in only:
+                continue
+            if name in FIGHT:  # their own seed, so one can be remade alone and come out the same
+                rng = np.random.default_rng(SEED + 1 + FIGHT.index(name))
             y = normalise(fn())
             wav = os.path.join(tmp, name + ".wav")
             write_wav(wav, y)

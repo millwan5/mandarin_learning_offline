@@ -1127,7 +1127,7 @@
     ok: "ok", bad: "bad", done: "done", goal: "goal", pair: "pair", flip: "flip", tap: "tap", pick: "pick",
     open: "open", close: "close", on: "on", off: "off", start: "start", stage: "stage", next: "next", prev: "prev",
     perfect: "perfect", over: "over", pet: "pet", parry: "parry", warn: "warn",
-    // the fight: recorded sounds from free (CC0) packs, see sounds/LICENSE-AUDIO.txt
+    // the fight
     hit: "punch", slam: "punch2", swing: "swing", slice: "slice", beam: "beam", fire: "fire", thud: "thud", clang: "clang"
   };
   // final mix: the files are all about equally loud, frequent ones are turned down here
