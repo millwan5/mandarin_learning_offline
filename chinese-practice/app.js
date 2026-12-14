@@ -768,7 +768,8 @@
       pat: {},           // pattern key -> { box, due, ok, seen, missed, missAt, last }
       dict: {},          // words and chunks the learner saved: characters -> [pinyin, short English, id of the phrase it came from]
       ch: {},            // "Which one?" questions: id -> [times right, times wrong, last asked]
-      top: 0,            // the highest level points reached (see levelInfo), so a level is never lost
+      top: 0,            // the highest level points reached (see levelInfo); the rating starts from it
+      rk: null,          // the rating (see the rank section): { r, g, d, seen, q, qd }
       resume: null,      // an unfinished card or word session, so it can be continued
       saved: { p: {}, w: {}, t: {} }, // saved phrases (id -> time), words (characters -> time) and starred patterns (key -> time)
       light: [],         // days that counted through a "light day" (5 cards)
@@ -807,6 +808,7 @@
       dict: isObj(s.dict) ? s.dict : {},
       ch: isObj(s.ch) ? s.ch : {},
       top: Number.isFinite(s.top) && s.top > 0 ? Math.floor(s.top) : 0,
+      rk: isObj(s.rk) && Number.isFinite(s.rk.r) ? { r: Math.max(0, Math.floor(s.rk.r)), g: Number.isFinite(s.rk.g) ? Math.max(0, Math.min(7, Math.floor(s.rk.g))) : 0, d: typeof s.rk.d === "string" ? s.rk.d : "", seen: isObj(s.rk.seen) ? s.rk.seen : {}, q: isObj(s.rk.q) ? s.rk.q : {}, qd: Array.isArray(s.rk.qd) ? s.rk.qd.filter((x) => typeof x === "string") : [] } : null,
       resume: isObj(s.resume) && Array.isArray(s.resume.q || s.resume.items) ? s.resume : null,
       saved: { p: isObj(s.saved) && isObj(s.saved.p) ? s.saved.p : {}, w: isObj(s.saved) && isObj(s.saved.w) ? s.saved.w : {}, t: isObj(s.saved) && isObj(s.saved.t) ? s.saved.t : {} },
       light: Array.isArray(s.light) ? s.light.filter((x) => typeof x === "string") : [],
@@ -1374,10 +1376,10 @@
 
   /* ---------------- a running session: cards, quiz or dialogue ---------------- */
   let runBack = "today";
-  let runPts = 0; // level points when the session opened, so the result screen can show what it added
+  let runPts = 0; // the rating when the session opened, so the result screen can show what it added
   function enterRun(back) {
     runBack = back || "today";
-    runPts = levelInfo().pts;
+    runPts = rk().r;
     document.body.classList.remove("arcade");
     sfx("start");
     combo(false);
@@ -1536,19 +1538,20 @@
     box.innerHTML = mascot(o.mood || "cheer", 132); mkMount(box.firstElementChild, mkResult(o));
     box.appendChild(el("h1", null, o.title));
     if (o.text) box.appendChild(el("p", "muted", o.text));
-    // what this session added to the level, with the bar moving from where it was
-    const lv = levelInfo(), gained = lv.pts - runPts;
-    if (gained > 0 && !o.mid) {
-      const was = levelAt(runPts), up = lv.lvl > was.lvl;
-      const strip = el("div", "lv-strip" + (up ? " up" : ""));
+    // what this session did to the rating, with the bar moving from where it was
+    const now = rk().r, gained = now - runPts;
+    if (gained && !o.mid) {
+      const was = rankAt(Math.min(runPts, rkCap() - 1)), lv = rankInfo(), up = lv.k > was.k;
+      const strip = el("div", "lv-strip" + (up ? " up" : gained < 0 ? " down" : ""));
       const bar = el("div", "progress thin"), fill = el("div");
       fill.style.width = (up ? 0 : was.pct) + "%";
       bar.appendChild(fill);
-      strip.append(el("b", null, (up ? "Level up: " : "") + "Level " + lv.lvl), bar, el("span", null, "+" + gained));
+      strip.append(el("b", null, (up ? "Rank up: " : "") + lv.name), bar, el("span", null, (gained > 0 ? "+" : "\u2212") + Math.abs(gained)));
       box.appendChild(strip);
       setTimeout(() => { fill.style.width = lv.pct + "%"; }, 350);
       if (up) setTimeout(() => { sfx("stage"); spark(strip); }, 700);
-      runPts = lv.pts;
+      if (lv.ready && !o.gate) box.appendChild(btn("btn wide rk-test", "Take the " + RANKS[lv.w + 1] + " test", () => startRankTest("today")));
+      runPts = now;
     }
     if (o.tiles) {
       const t = el("div", "tiles-3");
@@ -1756,6 +1759,7 @@
     const s = session, u = s.undo[id];
     if (!u) return;
     if (u.pr) state.progress[id] = u.pr; else delete state.progress[id];
+    if (u.rk) { rk().r = Math.max(0, rk().r - u.rk); delete rk().seen["c" + id]; }
     if (u.got) { s.done--; delete s.got[id]; if (u.fresh) s.newIds = s.newIds.filter((x) => x !== id); }
     else { const k = queue.indexOf(id); if (k >= 0) queue.splice(k, 1); }
     if (u.first) delete s.first[id];
@@ -1954,7 +1958,7 @@
     if (gotIt) { const a = $("aura"); a.classList.add("ok"); clearTimeout(a._t); a._t = setTimeout(() => a.classList.remove("ok"), 700); }
     const u = { pr: state.progress[id] ? JSON.parse(JSON.stringify(state.progress[id])) : null, got: gotIt, first: !(id in session.first), fresh: false };
     session.undo[id] = u;
-    const pr = prog(id);
+    const pr = prog(id), owed = !pr.got || !pr.due || pr.due <= Date.now(), r0 = rk().r;
     pr.seen++;
     pr.last = Date.now();
     if (!(id in session.first)) session.first[id] = gotIt;
@@ -1968,6 +1972,9 @@
       }
       session.got[id] = true;
       session.done++;
+      // self-marked, so it pays a little and only when the card was new or due; a miss never costs anything
+      if (!session.o.free) { rate("c", id, true, { pts: u.fresh ? 3 : owed ? pr.box : 0 }); quest("cards"); if (owed && !u.fresh) quest("review"); }
+      u.rk = rk().r - r0;
     } else {
       pr.missed++;
       noteMiss(pr);
@@ -2160,6 +2167,9 @@
     if (!item.retry) {
       if (ok) quiz.right++;
       else if (item.p) quiz.missed.push(item.p);
+      if (item.p && item.type === "say") { if (ok) rate("c", "s" + item.p.id, true, { pts: 2 }); } // said and self-marked
+      else if (item.p) { rate("v", item.p.id, ok, { d: PH_D[item.p.level || 1] }); if (ok) quest("quiz"); }
+      else if (ok) { rate("v", "m" + quiz.i, true, { pts: 3 }); quest("quiz"); }
     }
     if (item.g && quiz.patRes) {
       const key = pid(item.g.pt);
@@ -2238,6 +2248,7 @@
       return;
     }
     logSession("quiz", q.asked, q.right, q.missed.map((p) => p.id));
+    if (q.o.gate) return finishRankTest(q, score);
     if (q.o.flow) { doneCards(q.o.flow, score); return; }
     const sections = [];
     if (q.missed.length) {
@@ -2537,6 +2548,8 @@
       buzz(ok ? 8 : 30);
       combo(ok);
       speak(p.hanzi, true);
+      rate("v", p.id, ok, { d: PH_D[p.level || 1] });
+      if (ok) quest("quiz");
       if (ok) {
         g.right++;
         g.streak++;
@@ -2807,6 +2820,9 @@
       if (!it.retry) s.items.splice(Math.min(s.items.length, s.i + 4), 0, { w: it.w, dir: "en2zh", type: "recall", retry: true });
     }
     if (it.retry) return;
+    if (state.settings.typing && !s.o.say) rate("v", "w" + h, pd.ok, { d: WD_D[Math.min(5, it.w.n || 3)] });
+    else if (pd.ok) rate("c", "w" + h, true, { pts: 2 });
+    if (pd.ok) quest("words");
     s.left[h]--;
     if (s.left[h] > 0) return;
     const r = wprog(h), was = r.seen;
@@ -3963,7 +3979,7 @@
     if (vocab().length < 8) { toast("Not enough words"); return; }
     const box = duelShell(), g = duelRec(), s = duelStage(n);
     const r = rush = { kind: "duel", n, s, box, hp: 100, max: 100, pow: 1, autoEvery: 1100, autoT: 600, leech: 0, stun: 0, head: 0, energy: 0, dizzy: 0, burn: 0, sim: 0, stop: 0, slow: 0, last: 0,
-      live: false, paused: false, over: false, fx: [], q: [], deck: [], streak: 0, top: 0, right: 0, level: n - 1, missed: [], recent: [], lock: true };
+      live: false, paused: false, over: false, rk0: rk().r, fx: [], q: [], deck: [], streak: 0, top: 0, right: 0, level: n - 1, missed: [], recent: [], lock: true };
     g.pw.forEach((name) => { const p = POWERS.find((x) => x[0] === name); if (p) p[2](r); });
     r.hp = r.max;
     r.energy = Math.min(4, r.head);
@@ -4051,6 +4067,8 @@
     const q = gameAsk(r, (ok) => {
       if (!r.live) return;
       r.lock = true;
+      rate("v", "w" + q.w.h, ok, { d: WD_D[Math.min(5, q.w.n || 3)], quiet: true });
+      if (ok) quest("words", 1, true);
       if (ok) duelSpecial(r, performance.now() - t0 < 2500); else { gameShake(st); duelFumble(r); }
       setTimeout(() => { if (rush === r) duelAsk(); }, ok ? 380 : 1500);
     });
@@ -4093,6 +4111,10 @@
     st.innerHTML = "";
     st.classList.remove("in", "shake"); void st.offsetWidth; st.classList.add("in", "end");
     st.appendChild(el("div", "duel-verdict" + (win ? "" : " lost"), win ? (first && s.i === RIVALS.length - 1 ? "Journey complete" : "Victory") : "Knocked out"));
+    if (win) { rate("v", "duel" + r.n, true, { pts: first ? 12 : 4, quiet: true }); quest("duel", 1, true); }
+    const dr = rk().r - (r.rk0 == null ? rk().r : r.rk0);
+    if (dr) st.appendChild(el("div", "duel-rk" + (dr < 0 ? " down" : ""), rankInfo().name + "  " + (dr > 0 ? "+" : "\u2212") + Math.abs(dr)));
+    r.rk0 = rk().r;
     if (win) {
       const row = starRow(stars, "big pop");
       [...row.children].forEach((x, k) => { x.style.animationDelay = 250 + k * 260 + "ms"; });
@@ -5411,7 +5433,8 @@
     if (state.daily[k] >= state.settings.goal * 60 && !state.metDays.includes(k)) {
       state.metDays.push(k);
       save();
-      celebrate("Goal reached", "Streak: " + plural(streak(), "day"));
+      rate("v", "goal", true, { pts: 15, quiet: true });
+      celebrate("Goal reached", "Streak: " + plural(streak(), "day") + " \u00b7 +15 rating");
     }
     if (++unsavedTicks >= 10) { unsavedTicks = 0; save(); }
     if (state.daily[k] % 5 === 0) renderGoal();
@@ -5458,16 +5481,161 @@
     if (now > (state.top || 0)) state.top = now;
     return Object.assign(levelAt(state.top || 0), { parts: x });
   }
-  function openLevel() {
-    const lv = levelInfo(), b = $("detailBody");
+  /* ---------------- rank: a rating that every answer moves ---------------- */
+  // One number, the rating. Eight ranks named after the Duel rivals, three steps each (Tortoise I ... Dragon III).
+  // Step k is 100 + 25k wide, so the last one starts at 8,625. What moves it:
+  // - Checked answers (quiz, Which one?, Climb, typed words, Duel questions) work like a chess rating: the item has
+  //   a difficulty, a right answer on something above you pays more, a miss on something below you costs more.
+  //   A miss never takes you below the start of your step.
+  // - Flashcards and anything else you mark yourself cannot be checked, so they pay a little, only when the card
+  //   was new or due, and a miss costs nothing: there is nothing to gain by tapping Got it dishonestly, and the
+  //   same phrase pays again, and more, when a quiz confirms it.
+  // - To enter a new animal you pass a short checked test on phrases you marked learned (the rank test). Rating
+  //   earned while a test is waiting is kept and counts as soon as you pass.
+  // - Each item pays once a day per kind, so repeating the same round does nothing.
+  // - Three quests a day (+10 each, +15 for all three) and +15 for the daily goal.
+  const RANKS = RIVALS.map((x) => x[1]), STEPS = ["I", "II", "III"];
+  const PH_D = [0, 500, 2200, 4800], WD_D = [0, 300, 1400, 3000, 4800, 6500]; // difficulty of a phrase level and a word tier, as a rating
+  const QUESTS = [["cards", "Mark 12 flashcards", 12], ["words", "Get 8 words right", 8], ["quiz", "Get 8 quiz answers right", 8], ["duel", "Win a Duel", 1], ["review", "Review 5 due cards", 5]];
+  function rkStart(k) { return 100 * k + 12.5 * k * (k - 1); }
+  function rk() {
+    if (!state.rk) { // first time: the old level points carry over, and nobody is asked to re-sit a test
+      const r = levelInfo().pts * 3;
+      state.rk = { r, g: rankAt(r).w, d: "", seen: {}, q: {}, qd: [] };
+    }
+    const x = state.rk, d = dayKey();
+    if (x.d !== d) { x.d = d; x.seen = {}; x.q = {}; x.qd = []; }
+    return x;
+  }
+  function rankAt(r) {
+    let k = 0;
+    while (k < 23 && r >= rkStart(k + 1)) k++;
+    const from = rkStart(k), to = rkStart(k + 1), w = Math.floor(k / 3);
+    return { k, w, r, from, to, name: RANKS[w] + " " + STEPS[k % 3], next: k < 23 ? RANKS[Math.floor((k + 1) / 3)] + " " + STEPS[(k + 1) % 3] : "",
+      pct: Math.max(0, Math.min(100, (r - from) / (to - from) * 100)), left: Math.max(0, Math.ceil(to - r)), max: k === 23 && r >= to };
+  }
+  // the rating a rank test holds you at: the start of the next animal
+  function rkCap() { const x = rk(); return x.g >= 7 ? Infinity : rkStart(3 * (x.g + 1)); }
+  function rankInfo() {
+    const x = rk(), cap = rkCap(), ready = x.r >= cap;
+    const a = rankAt(ready ? cap - 1 : x.r);
+    if (ready) { a.pct = 100; a.left = 0; }
+    a.r = x.r; a.ready = ready;
+    return a;
+  }
+  // kind "v" = checked, "c" = self-marked. o.d = the item's difficulty, or o.pts = a fixed amount.
+  function rate(kind, key, ok, o) {
+    if (rush && rush.vs) return 0;
+    const x = rk(), id = kind + key;
+    if (x.seen[id]) return 0;
+    x.seen[id] = 1;
+    let n = 0;
+    if (o.pts != null) n = ok ? o.pts : 0;
+    else {
+      const e = 1 / (1 + Math.pow(10, (o.d - x.r) / 3000)); // the chance you were expected to get it right
+      n = ok ? Math.max(1, Math.round(10 * (1 - e))) : -Math.round(6 * e);
+    }
+    if (n < 0) n = -Math.min(-n, Math.max(0, x.r - rankAt(Math.min(x.r, rkCap() - 1)).from));
+    if (!n) return 0;
+    x.r += n;
+    save();
+    if (!o.quiet) rkPop((n > 0 ? "+" : "\u2212") + Math.abs(n), n < 0);
+    return n;
+  }
+  // a small number that floats up beside the session bar
+  function rkPop(text, bad) {
+    if (reduceMotion || !document.body.classList.contains("in-run") || document.body.classList.contains("arcade")) return;
+    const host = $("runCount").parentNode, n = el("span", "rk-pop" + (bad ? " bad" : ""), text);
+    host.appendChild(n);
+    setTimeout(() => n.remove(), 1000);
+  }
+  // today's three quests, the same three all day
+  function questList() {
+    const x = rk(), d = x.d.split("-").map(Number), seed = d[0] * 372 + d[1] * 31 + d[2];
+    const skip = [seed % 5, (seed * 7 + 3) % 5];
+    if (skip[0] === skip[1]) skip[1] = (skip[1] + 1) % 5;
+    return QUESTS.filter((q, i) => !skip.includes(i)).map(([id, text, need]) => ({ id, text, need, have: Math.min(need, x.q[id] || 0), done: x.qd.includes(id) }));
+  }
+  function quest(id, n, quiet) {
+    if (rush && rush.vs) return;
+    const x = rk();
+    x.q[id] = (x.q[id] || 0) + (n || 1);
+    const q = questList().find((y) => y.id === id);
+    if (!q || q.done || x.q[id] < q.need) return;
+    x.qd.push(id);
+    x.r += 10;
+    const all = questList().every((y) => y.done);
+    if (all) x.r += 15;
+    save();
+    if (!quiet) setTimeout(() => rkPop(all ? "All quests +25" : "Quest +10"), 500);
+  }
+  // the test at the door of a new animal: ten checked questions on phrases you marked learned
+  function startRankTest(back) {
+    const lv = rankInfo();
+    if (!lv.ready) return;
+    const pool = learned().filter((p) => segment(p).length >= 2);
+    if (pool.length < 8) { rk().g++; save(); show("today"); return; } // nothing to test on yet
+    hideSheet();
+    closeSheets();
+    startQuiz(pool, { n: 11, exact: true, gate: lv.w + 1, back: back || "today" });
+  }
+  function finishRankTest(q, score) {
+    const need = Math.ceil(q.asked * 0.8), pass = q.right >= need, name = RANKS[q.o.gate];
+    if (pass) { rk().g = Math.max(rk().g, q.o.gate); save(); }
+    const sections = [];
+    if (q.missed.length) {
+      const list = el("div", "mini-list");
+      q.missed.forEach((p) => list.appendChild(miniRow(p)));
+      sections.push(["Missed", list]);
+    }
+    panel({
+      title: pass ? "You are a " + name + " now" : "Not this time",
+      text: pass ? "" : "You need " + need + " of " + q.asked + ". Nothing is lost, and you can try again whenever you like.",
+      mood: pass ? "cheer" : "happy",
+      gate: true,
+      tiles: [["Score", score, "gold"], ["To pass", need + "/" + q.asked, "blue"], ["Rating", rk().r.toLocaleString("en"), "green"]],
+      sections, cheer: pass, perfect: pass && q.right === q.asked,
+      buttons: pass ? [["Done", "btn-primary", exitRun]] : [["Try again", "btn-primary", () => startRankTest(q.o.back)], ["Done", "", exitRun]]
+    });
+    if (pass) setTimeout(() => { confetti(); sfx("goal"); }, 500);
+  }
+  function openRank() {
+    const lv = rankInfo(), b = $("detailBody");
     b.innerHTML = "";
+    const head = el("div", "rk-head"), em = el("span", "rk-em"), tx = el("div");
+    em.innerHTML = mascot("happy", 64, FIGHTERS[lv.w]);
+    tx.append(el("h1", "sheet-h", lv.name), el("b", "rk-num", lv.r.toLocaleString("en")));
+    head.append(em, tx);
     const bar = el("div", "progress"), fill = el("div");
     fill.style.width = lv.pct + "%";
     bar.appendChild(fill);
-    b.append(el("h1", "sheet-h", "Level " + lv.lvl), el("p", "muted small", lv.pts.toLocaleString() + " points · " + lv.left + " more for Level " + (lv.lvl + 1)), bar,
-      el("p", "muted small lv-how", "One point for each phrase you learn and each word you get right. Three for each pattern you drill without a miss."));
-    const v = vocab();
-    [["Phrases", lv.parts.p, ALL.length], ["Words", lv.parts.w, v.length], ["Patterns", lv.parts.t, patOrdered().length]].forEach(([name, n, of]) => {
+    b.append(head, bar, el("p", "muted small", lv.ready ? "You have the rating. Pass the test to become a " + RANKS[lv.w + 1] + "." : lv.max ? "The top of the ladder." : lv.left + " more for " + lv.next));
+    if (lv.ready) b.appendChild(btn("btn btn-primary wide", "Take the " + RANKS[lv.w + 1] + " test", () => startRankTest("today")));
+    b.appendChild(el("h2", "rk-h", "Today's quests"));
+    questList().forEach((q) => {
+      const row = el("div", "rk-quest" + (q.done ? " done" : "")), pb = el("div", "progress thin"), pf = el("div");
+      pf.style.width = q.have / q.need * 100 + "%";
+      pb.appendChild(pf);
+      const end = el("span");
+      if (q.done) end.innerHTML = ICON.check; else end.textContent = q.need > 1 ? q.have + "/" + q.need : "+10";
+      row.append(el("b", null, q.text), pb, end);
+      b.appendChild(row);
+    });
+    b.appendChild(el("h2", "rk-h", "The ladder"));
+    const lad = el("div", "rk-ladder");
+    RANKS.forEach((name, w) => {
+      const c = el("div", "rk-cell" + (w < lv.w ? " past" : w === lv.w ? " now" : " far")), pic = el("span");
+      pic.innerHTML = mascot("happy", 40, FIGHTERS[w]);
+      c.append(pic, el("b", null, name), el("span", null, rkStart(3 * w).toLocaleString("en")));
+      lad.appendChild(c);
+    });
+    b.appendChild(lad);
+    b.appendChild(el("h2", "rk-h", "How it moves"));
+    ["Quizzes, typed words, Climb and Duel are checked. Hard ones pay more, and a miss costs a little.",
+      "Flashcards pay when a card is new or due. Again never costs anything, so mark them honestly.",
+      "A new animal starts with a short test on phrases you have learned."].forEach((t) => b.appendChild(el("p", "muted small rk-how", t)));
+    const v = vocab(), parts = levelParts();
+    [["Phrases", parts.p, ALL.length], ["Words", parts.w, v.length], ["Patterns", parts.t, patOrdered().length]].forEach(([name, n, of]) => {
       const row = el("div", "lv-row"), pb = el("div", "progress thin"), pf = el("div");
       pf.style.width = (of ? n / of * 100 : 0) + "%";
       pb.appendChild(pf);
@@ -5519,10 +5687,11 @@
     $("heroTitle").textContent = [review ? review + " to review" : "", fresh ? plural(fresh, "new phrase") : ""].filter(Boolean).join(" · ") || "All caught up";
     $("btnStart").textContent = met ? "Practise more" : started ? "Continue" : "Start";
 
-    const lv = levelInfo();
-    $("lvTitle").textContent = "Level " + lv.lvl;
-    $("lvNum").textContent = lv.lvl;
-    $("lvLeft").textContent = plural(lv.left, "point") + " to Level " + (lv.lvl + 1);
+    const lv = rankInfo(), qs = questList();
+    $("lvTitle").textContent = lv.name;
+    $("lvNum").innerHTML = mascot("happy", 44, FIGHTERS[lv.w]);
+    $("lvRate").textContent = lv.r.toLocaleString("en");
+    $("lvLeft").textContent = (lv.ready ? RANKS[lv.w + 1] + " test ready" : lv.max ? "Top rank" : lv.left + " to " + lv.next) + " \u00b7 Quests " + qs.filter((x) => x.done).length + "/" + qs.length;
     $("lvFill").style.width = lv.pct + "%";
 
     renderWeek();
@@ -5854,6 +6023,8 @@
   function choiceAnswered(item, ok) {
     const c = item.c;
     if (!item.retry) {
+      rate("v", "ch" + c.id, ok, { d: PH_D[2] });
+      if (ok) quest("quiz");
       if (ok) quiz.right++;
       else { quiz.chMiss.push(c); quiz.items.push({ type: "choose", c, retry: true }); } // asked once more at the end
       const r = state.ch[c.id] || (state.ch[c.id] = [0, 0, 0]);
@@ -6207,7 +6378,7 @@
       ["today", "", "Hi, I'm Manda! Let me show you around. It only takes a minute."],
       ["today", "#btnStart", "Tap Start once a day. You get a few flashcards and then a short quiz."],
       ["today", () => $("goalFill").parentNode.parentNode, "This is today's goal. The bar fills up while you practise."],
-      ["today", "#levelCard", "Every new phrase or word you learn is worth a point. Collect enough and you move up a level."],
+      ["today", "#levelCard", "This is my rating for you. Right answers push it up, and enough of it moves you up a rank. I set three small quests a day too."],
       ["today", "#weekStrip", "This is your week. Practise a little every day and your streak keeps growing."],
       ["practice", "#modeList .nv-hero", "Flashcards are the main thing here. You read the English, say it in Mandarin out loud, then check the answer."],
       ["practice", "#modeList .nv-strip", "There are other ways to practise too: quizzes, dialogues, grammar patterns and a game. Slide this row sideways to see them all."],
@@ -6353,7 +6524,7 @@
     $("btnStart").onclick = () => askResume("cards", () => { closeSheets(); startCards(ALL, { flow: true, back: "today" }); });
     $("btnStart").addEventListener("pointerdown", () => mkHero("ready"), { passive: true });
     $("btnLight").onclick = () => askResume("cards", () => { closeSheets(); startCards(ALL, { mode: "mix", size: LIGHT_SIZE, light: true, back: "today" }); });
-    $("levelCard").onclick = openLevel;
+    $("levelCard").onclick = openRank;
     $("backNow").onclick = leaveBack;
     $("weekStrip").onclick = () => { renderCalendar(); openSheet("calSheet"); };
     $("filterBtn").onclick = () => openSheet("filterSheet");
@@ -6486,7 +6657,7 @@
   // exposed for automated tests
   window.__shuoba = { mascot, mkMount, mkPlay, duel: { startDuel, duelSpecial, duelHeavy, duelFumble, duelHitMe, duelHitFoe },
     segment, syllableCount, syllables, toneOf, numberedToMarks, patternGroups, orderPlan, patStatus, patDue, patNext, patExamples, patGroup, startPatternDrill, patRec, mascot, celebrate, mascotAct: (name, opt) => { let n = 0; mkRigs.forEach((r) => { if (r.root.isConnected && mkPlay(r, name, opt)) n++; }); return n; }, mascotActs: () => Object.keys(MK_ACTS), get mascotRigs() { return Array.from(mkRigs); },
-    vocab, wordPlan, enMatches, pinyinCheck, levelAt, levelInfo, toLearn, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
+    vocab, wordPlan, enMatches, pinyinCheck, levelAt, levelInfo, rk, rate, rankAt, rankInfo, quest, questList, startRankTest, answered, toLearn, cleanPinyin, wordOptions, get wsess() { return wsess; }, get rush() { return rush; },
     climbRules, get game() { return game; }, get quiz() { return quiz; }, get state() { return state; }, get all() { return ALL; },
     startTour, endTour, sfx, SBUF, resumable, resumeRun, novelFirst, dictSearch, dictEntry, DICT, sentSearch, sentEntry, SENT, planCards, filtered, trouble, troubleWords, heat, get session() { return session; }, icons: ICON
   };
