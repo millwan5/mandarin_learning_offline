@@ -5496,7 +5496,8 @@
   // - Three quests a day (+10 each, +15 for all three) and +15 for the daily goal.
   const RANKS = RIVALS.map((x) => x[1]), STEPS = ["I", "II", "III"];
   const PH_D = [0, 500, 2200, 4800], WD_D = [0, 300, 1400, 3000, 4800, 6500]; // difficulty of a phrase level and a word tier, as a rating
-  const QUESTS = [["cards", "Mark 12 flashcards", 12], ["words", "Get 8 words right", 8], ["quiz", "Get 8 quiz answers right", 8], ["duel", "Win a Duel", 1], ["review", "Review 5 due cards", 5]];
+  // id, label, how many, icon
+  const QUESTS = [["cards", "Flashcards", 12, "cards"], ["words", "Words right", 8, "words"], ["quiz", "Quiz answers", 8, "quiz"], ["duel", "Duel win", 1, "rush"], ["review", "Due reviews", 5, "repeat"]];
   function rkStart(k) { return 100 * k + 12.5 * k * (k - 1); }
   function rk() {
     if (!state.rk) { // first time: the old level points carry over, and nobody is asked to re-sit a test
@@ -5554,7 +5555,7 @@
     const x = rk(), d = x.d.split("-").map(Number), seed = d[0] * 372 + d[1] * 31 + d[2];
     const skip = [seed % 5, (seed * 7 + 3) % 5];
     if (skip[0] === skip[1]) skip[1] = (skip[1] + 1) % 5;
-    return QUESTS.filter((q, i) => !skip.includes(i)).map(([id, text, need]) => ({ id, text, need, have: Math.min(need, x.q[id] || 0), done: x.qd.includes(id) }));
+    return QUESTS.filter((q, i) => !skip.includes(i)).map(([id, text, need, icon]) => ({ id, text, need, icon, have: Math.min(need, x.q[id] || 0), done: x.qd.includes(id) }));
   }
   function quest(id, n, quiet) {
     if (rush && rush.vs) return;
@@ -5590,7 +5591,7 @@
     }
     panel({
       title: pass ? "You are a " + name + " now" : "Not this time",
-      text: pass ? "" : "You need " + need + " of " + q.asked + ". Nothing is lost, and you can try again whenever you like.",
+      text: pass ? "" : need + " of " + q.asked + " to pass",
       mood: pass ? "cheer" : "happy",
       gate: true,
       tiles: [["Score", score, "gold"], ["To pass", need + "/" + q.asked, "blue"], ["Rating", rk().r.toLocaleString("en"), "green"]],
@@ -5609,39 +5610,32 @@
     const bar = el("div", "progress"), fill = el("div");
     fill.style.width = lv.pct + "%";
     bar.appendChild(fill);
-    b.append(head, bar, el("p", "muted small", lv.ready ? "You have the rating. Pass the test to become a " + RANKS[lv.w + 1] + "." : lv.max ? "The top of the ladder." : lv.left + " more for " + lv.next));
-    if (lv.ready) b.appendChild(btn("btn btn-primary wide", "Take the " + RANKS[lv.w + 1] + " test", () => startRankTest("today")));
-    b.appendChild(el("h2", "rk-h", "Today's quests"));
+    b.append(head, bar);
+    if (lv.ready) b.appendChild(btn("btn btn-primary wide rk-go", "Take the " + RANKS[lv.w + 1] + " test", () => startRankTest("today")));
+    else b.appendChild(el("p", "muted small rk-left", lv.max ? "Top rank" : lv.left + " to " + lv.next));
+    // today's quests: three tiles, a picture and a count each
+    const qr = el("div", "rk-quests");
     questList().forEach((q) => {
-      const row = el("div", "rk-quest" + (q.done ? " done" : "")), pb = el("div", "progress thin"), pf = el("div");
+      const c = el("div", "rk-q" + (q.done ? " done" : "")), ic = el("span", "nv-ic"), pb = el("div", "progress thin"), pf = el("div");
+      ic.innerHTML = q.done ? ICON.check : ICON[q.icon];
       pf.style.width = q.have / q.need * 100 + "%";
       pb.appendChild(pf);
-      const end = el("span");
-      if (q.done) end.innerHTML = ICON.check; else end.textContent = q.need > 1 ? q.have + "/" + q.need : "+10";
-      row.append(el("b", null, q.text), pb, end);
-      b.appendChild(row);
+      c.append(ic, el("b", null, q.done ? "+10" : q.have + "/" + q.need), el("span", null, q.text), pb);
+      qr.appendChild(c);
     });
-    b.appendChild(el("h2", "rk-h", "The ladder"));
+    b.appendChild(qr);
     const lad = el("div", "rk-ladder");
     RANKS.forEach((name, w) => {
       const c = el("div", "rk-cell" + (w < lv.w ? " past" : w === lv.w ? " now" : " far")), pic = el("span");
       pic.innerHTML = mascot("happy", 40, FIGHTERS[w]);
-      c.append(pic, el("b", null, name), el("span", null, rkStart(3 * w).toLocaleString("en")));
+      c.append(pic, el("b", null, name));
       lad.appendChild(c);
     });
     b.appendChild(lad);
-    b.appendChild(el("h2", "rk-h", "How it moves"));
-    ["Quizzes, typed words, Climb and Duel are checked. Hard ones pay more, and a miss costs a little.",
-      "Flashcards pay when a card is new or due. Again never costs anything, so mark them honestly.",
-      "A new animal starts with a short test on phrases you have learned."].forEach((t) => b.appendChild(el("p", "muted small rk-how", t)));
-    const v = vocab(), parts = levelParts();
-    [["Phrases", parts.p, ALL.length], ["Words", parts.w, v.length], ["Patterns", parts.t, patOrdered().length]].forEach(([name, n, of]) => {
-      const row = el("div", "lv-row"), pb = el("div", "progress thin"), pf = el("div");
-      pf.style.width = (of ? n / of * 100 : 0) + "%";
-      pb.appendChild(pf);
-      row.append(el("b", null, name), pb, el("span", null, n.toLocaleString() + " / " + of.toLocaleString()));
-      b.appendChild(row);
-    });
+    // what moves the rating, as numbers
+    const how = el("div", "rk-pay");
+    [["+5", "Quiz"], ["+3", "Flashcard"], ["+10", "Quest"], ["\u22123", "Quiz miss"]].forEach(([n, t], k) => { const c = el("div", k === 3 ? "bad" : ""); c.append(el("b", null, n), el("span", null, t)); how.appendChild(c); });
+    b.appendChild(how);
     openSheet("detailSheet");
   }
 
@@ -5691,7 +5685,11 @@
     $("lvTitle").textContent = lv.name;
     $("lvNum").innerHTML = mascot("happy", 44, FIGHTERS[lv.w]);
     $("lvRate").textContent = lv.r.toLocaleString("en");
-    $("lvLeft").textContent = (lv.ready ? RANKS[lv.w + 1] + " test ready" : lv.max ? "Top rank" : lv.left + " to " + lv.next) + " \u00b7 Quests " + qs.filter((x) => x.done).length + "/" + qs.length;
+    $("lvLeft").textContent = lv.ready ? RANKS[lv.w + 1] + " test ready" : lv.max ? "Top rank" : lv.left + " to " + lv.next;
+    const dots = $("lvDots"); // today's three quests as dots
+    dots.innerHTML = "";
+    qs.forEach((x) => dots.appendChild(el("i", x.done ? "on" : "")));
+    dots.setAttribute("aria-label", qs.filter((x) => x.done).length + " of " + qs.length + " quests done");
     $("lvFill").style.width = lv.pct + "%";
 
     renderWeek();
