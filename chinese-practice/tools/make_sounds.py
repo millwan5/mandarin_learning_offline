@@ -276,10 +276,20 @@ def bubble(f, vel=1.0, length=0.09, rise=0.75):
     return end_fade(vel * y, 25)
 
 
+def tick(f, vel=1.0):
+    """The touch itself: a very short soft thump, a fingertip landing, that gives a bubble something to start from."""
+    n = int(SR * 0.03)
+    t = secs(n)
+    y = np.sin(2 * math.pi * f * (1 + 0.6 * np.exp(-t / 0.004)) * t) * np.exp(-t / 0.007) * (1 - np.exp(-t / 0.0005))
+    m = int(SR * 0.005)
+    y[:m] += 0.25 * biquad(noise(m) * np.exp(-secs(m) / 0.001), "lp", 2200, 0.6)
+    return end_fade(vel * y, 8)
+
+
 def soft(f, vel=1.0, length=0.09, rise=0.75):
-    """One click: a main bubble with a tiny one just ahead of it, so it reads as "blup" and not as a beep."""
-    y = mix([(0, bubble(f * 1.9, 0.22 * vel, length * 0.45, 0.5)), (0.012, bubble(f, vel, length, rise))])
-    return finish(y, lp=3200, drive=1.0, wet=0.07, trim_db=-36)
+    """One click: a small thump as the finger lands, then the bubble, with a tiny one just ahead of it."""
+    y = mix([(0, tick(f * 0.42, 0.75 * vel)), (0, bubble(f * 1.9, 0.2 * vel, length * 0.45, 0.5)), (0.008, bubble(f, vel, length, rise))])
+    return finish(y, lp=3200, drive=1.15, wet=0.07, trim_db=-36)
 
 
 def dull(f, vel=1.0, length=0.06):
@@ -307,11 +317,11 @@ def s_open():
 
 
 def s_pair():
-    return finish(mix([(0, bubble(520)), (0.075, bubble(660, 0.9))]), lp=3200, drive=1.0, wet=0.07, trim_db=-36)
+    return finish(mix([(0, tick(220, 0.75)), (0, bubble(520)), (0.075, tick(280, 0.5)), (0.075, bubble(660, 0.9))]), lp=3200, drive=1.15, wet=0.07, trim_db=-36)
 
 
 def s_pet():
-    return finish(mix([(0, bubble(400, 1.0, 0.12, 0.9)), (0.1, bubble(480, 0.85, 0.11, 0.9)), (0.19, bubble(600, 0.6, 0.09, 0.9))]),
+    return finish(mix([(0, tick(170, 0.6)), (0, bubble(400, 1.0, 0.12, 0.9)), (0.1, bubble(480, 0.85, 0.11, 0.9)), (0.19, bubble(600, 0.6, 0.09, 0.9))]),
                   lp=3200, drive=1.0, wet=0.07, trim_db=-36)
 
 
